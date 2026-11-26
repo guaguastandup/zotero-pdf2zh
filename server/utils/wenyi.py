@@ -62,6 +62,11 @@ def language_code(value):
 class WenyiAdapter:
     """Own only process supervision and isolated task files, not translation logic."""
 
+    # 每个 wenyi 任务的 CLI 子进程句柄, 按 task_id 登记。
+    # 取消任务只终止自己的进程; 共享 BabelDOC bridge 绝不能动——
+    # 它是所有任务共用的, 关掉它等于杀死其他正在跑的任务。
+    _task_processes: dict = {}
+
     def __init__(
         self,
         task_root,
@@ -230,6 +235,7 @@ class WenyiAdapter:
                 env=environment,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             )
+            self._task_processes[task_id] = process
             try:
                 while process.poll() is None:
                     if time.monotonic() - started > self.timeout:
@@ -245,6 +251,7 @@ class WenyiAdapter:
                     )
                 run_id = self._progress(progress, run_id, on_progress)
             finally:
+                self._task_processes.pop(task_id, None)
                 if process.poll() is None:
                     process.terminate()
                     try:
@@ -301,6 +308,20 @@ class WenyiAdapter:
 
 
 
+
+    def cancel_task(self, task_id):
+        """终止指定任务的 CLI 子进程; 不动共享 Bridge, 不影响其他任务。"""
+        process = self._task_processes.pop(task_id, None)
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+            print(f"🛑 [wenyi {task_id[:8]}] 已终止该任务的 CLI 进程")
+            return True
+        return False
 
     def close(self):
         if self.runtime is not None:

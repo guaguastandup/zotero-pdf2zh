@@ -39,6 +39,7 @@ from utils.task_manager import task_manager
 from utils.error_catalog import classify_error_blob
 from utils.execute import recent_engine_output
 from utils.execute import engine_tail_for_error
+from utils.execute import clear_engine_tail
 # 导入带进度解析的命令执行器
 from utils.execute import execute_with_progress
 from utils.table_mode import TABLE_MODES, validate_table_runtime
@@ -302,7 +303,7 @@ class PDFTranslator:
         if task.get('engine') != 'wenyi':
             return jsonify({
                 'status': 'error',
-                'message': '当前引擎暂不支持取消; wenyi 引擎可取消(会停止全部运行中的 wenyi 任务)',
+                'message': '当前引擎暂不支持取消; wenyi 引擎可取消(只停止该任务自己的进程)',
             }), 400
         cancelled = task_manager.cancel_task(task_id)
         return jsonify({'status': 'success' if cancelled else 'error',
@@ -498,10 +499,6 @@ class PDFTranslator:
             'config': config_summary,
             'warnings': list(getattr(config, 'warnings', []) or []),
         }
-        if engine == 'wenyi':
-            task_manager.register_stopper(
-                task_id, getattr(getattr(self, 'wenyi', None), 'close', None)
-            )
         return task_record
 
     @staticmethod
@@ -531,16 +528,26 @@ class PDFTranslator:
         # 新插件：POST 立刻 accepted，翻完后按 taskId 取结果，避免 Windows 长连接被掐。
         # 旧插件：阻塞到完成，再返回 {status: success, fileList, ...}。
         task_manager.add_task(task_id, task_info)
+        # stopper 只在任务真正入表后注册: 注册在 add_task 之前的话,
+        # 请求校验 400 早退(如对 -mono.pdf 发 wenyi 翻译)不会经过
+        # complete_task, 持有运行时引用的闭包会在注册表里永久泄漏。
+        # wenyi 的取消按任务终止自己的 CLI 进程, 不再关闭共享 bridge。
+        if task_info.get('engine') == 'wenyi':
+            stopper_fn = getattr(getattr(self, 'wenyi', None), 'cancel_task', None)
+            if callable(stopper_fn):
+                task_manager.register_stopper(
+                    task_id, lambda tid=task_id: self.wenyi.cancel_task(tid)
+                )
         if self._client_wants_async_job():
             def run():
                 try:
                     worker()
                 except Exception as exc:
-                    classified = self._classify_exc(exc)
+                    classified = self._classify_exc(exc, task_id=task_id)
                     user_msg = str(exc)
                     if classified.get('errorCode') != 'UNKNOWN_ERROR':
                         # 解读只是附加层: 原始错误必须保留, 便于用户反馈和作者排查。
-                        raw_tail = engine_tail_for_error(3).strip()
+                        raw_tail = engine_tail_for_error(3, task_id=task_id).strip()
                         user_msg = (
                             f"💡 {classified['userMessage']}\n"
                             f"(建议: {classified.get('hint', '')})"
@@ -550,6 +557,9 @@ class PDFTranslator:
                         print(f"💡 [Zotero PDF2zh Server] 错误解读: [{classified['errorCode']}] {classified['userMessage']}")
                     task_manager.complete_task(task_id, 'failed', user_msg, error=str(exc))
                     self._exception_payload(exc, context=context)
+                finally:
+                    # 尾部缓冲已随异常/完成消费完毕, 释放避免跨任务累积。
+                    clear_engine_tail(task_id)
 
             threading.Thread(target=run, daemon=True).start()
             payload = {'status': 'accepted', 'taskId': task_id}
@@ -572,6 +582,8 @@ class PDFTranslator:
         except Exception as exc:
             task_manager.complete_task(task_id, 'failed', str(exc), error=str(exc))
             return self._handle_exception(exc, context=context)
+        finally:
+            clear_engine_tail(task_id)
 
     def _complete_job_files(self, task_id, paths, message):
         payload = self._success_files_payload(paths)
@@ -827,7 +839,7 @@ class PDFTranslator:
         return jsonify(self._exception_payload(exc, context=context)), status_code
 
     @staticmethod
-    def _classify_exc(exc):
+    def _classify_exc(exc, task_id=None):
         """从异常（优先引擎 stderr）提取用户可读的错误解读。"""
         try:
             blob = ''
@@ -835,7 +847,9 @@ class PDFTranslator:
                 blob = str(exc.stderr)
             blob = blob or str(exc)
             # 无产物失败(引擎退出码 0 但没有文件)时, 原始错误只在引擎输出尾部。
-            blob = f"{blob}\n{recent_engine_output(30)}"
+            # 兜底读取必须限定本任务, 并发任务的输出不能混进分类依据。
+            if task_id:
+                blob = f"{blob}\n{recent_engine_output(30, task_id=task_id)}"
             return classify_error_blob(blob)
         except Exception:
             return {'errorCode': 'UNKNOWN_ERROR'}
