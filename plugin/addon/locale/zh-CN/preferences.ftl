@@ -42,7 +42,7 @@ pref-sourceLang      = 源语言
 pref-targetLang      = 目标语言
 
 # pdf1x
-pref-babeldoc        = 启用Babeldoc(Experimental)
+pref-babeldoc        = 启用Babeldoc（实验性）
 pref-skipSubsetFonts = 跳过字体子集化(渲染失败时尝试, 生成文件大小更大)
 pref-fontFile        = 上传字体文件
 pref-clear =
@@ -65,15 +65,15 @@ pref-disableGlossary = 禁用自动术语提取
 pref-glossary-file-choose = 选择术语表 CSV…
 pref-glossary-file-clear = 移除
 pref-glossary-file-help = 用于接下来的 pdf2zh_next 翻译。CSV 请用 UTF-8 编码，表头为 source,target，可选 tgt_lng。请保留原文件，翻译时会读取并发送给 Server。
-pref-noDual          = 不生成双语(Dual)文件
-pref-noMono          = 不生成单语(Mono)文件
-pref-enhanceCompatibility         = 增强兼容性(会启用跳过清理、禁用富文本翻译，并可能使译文在前)
-pref-skipClean                    = 跳过清理步骤(可能增强兼容性)
-pref-disableRichTextTranslate     = 禁用富文本翻译(可能增强兼容性)
-pref-translateTableText           = 翻译表格文本(Experimental)
+pref-noDual          = 不生成双语（Dual）文件
+pref-noMono          = 不生成单语（Mono）文件
+pref-enhanceCompatibility         = 增强兼容性（会启用跳过清理、禁用富文本翻译，并可能使译文在前）
+pref-skipClean                    = 跳过清理步骤（可能增强兼容性）
+pref-disableRichTextTranslate     = 禁用富文本翻译（可能增强兼容性）
+pref-translateTableText           = 翻译表格文本（实验性）
 pref-skipReferences = 跳过参考文献列表翻译（实验性；不影响正文引用）
 pref-prettierTables = 更美观的表格
-pref-onlyIncludeTranslatedPage    = 仅保留实际翻译的页面(仅设置跳过/选择页面时生效)
+pref-onlyIncludeTranslatedPage    = 仅保留实际翻译的页面（仅设置跳过/选择页面时生效）
 
 pref-gen           = 默认生成文件
 pref-open          = 生成后自动打开
@@ -91,7 +91,7 @@ pref-llmapi-edit      = 编辑
 pref-llmapi-activate  = 激活
 pref-llmapi-totop     = 置顶
 pref-check-connection = 检查连接
-pref-ignoreCache      = 跳过翻译缓存(重新请求翻译服务, 会产生额外费用, 默认关闭)
+pref-ignoreCache      = 跳过翻译缓存（重新请求翻译服务，会产生额外费用，默认关闭）
 
 pref-mathCompatibility = 数学公式兼容（实验性，改善部分根号、变量和分数线）
 

@@ -7,7 +7,12 @@
     #zotero-prefpane-__addonRef__-llmapi-table-container { height: 100%; width:
     100%; } .action-button { min-width:auto; height:24px;
     -moz-context-properties: fill, fill-opacity; fill: currentColor; }
-    .action-button .button-text { display: none; }
+    .action-button .button-text { display: none; } /*
+    选项下方的灰色说明文字(缩进到复选框文字列) */ .pref-note { margin: 0 0 6px
+    22px; color: var(--fill-secondary, #666); font-size: 12px; line-height: 1.5;
+    } /* 术语表文件名: 占满按钮右侧, 过长时省略号截断 */ .glossary-file-name {
+    flex: 1 1 auto; margin: 0 8px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
 </html:style>
 
 <groupbox
@@ -494,9 +499,14 @@
                 />
                 <html:span
                     id="zotero-prefpane-__addonRef__-glossaryFile-name"
+                    class="glossary-file-name"
                 />
             </hbox>
-            <description data-l10n-id="pref-glossary-file-help" />
+            <description
+                data-l10n-id="pref-glossary-file-help"
+                class="pref-note"
+                style="margin-left: 0"
+            />
         </vbox>
         <hbox align="left" flex="1">
             <hbox align="center" flex="1">
@@ -533,16 +543,6 @@
             </hbox>
             <hbox align="center" flex="1">
                 <checkbox
-                    id="zotero-prefpane-__addonRef__-enhanceCompatibility"
-                    preference="extensions.zotero.__addonRef__.enhanceCompatibility"
-                />
-                <html:label
-                    data-l10n-id="pref-enhanceCompatibility"
-                    for="zotero-prefpane-__addonRef__-enhanceCompatibility"
-                />
-            </hbox>
-            <hbox align="center" flex="1">
-                <checkbox
                     id="zotero-prefpane-__addonRef__-mathCompatibility"
                     preference="extensions.zotero.__addonRef__.mathCompatibility"
                 />
@@ -551,6 +551,16 @@
                     for="zotero-prefpane-__addonRef__-mathCompatibility"
                 />
             </hbox>
+        </hbox>
+        <hbox align="center" flex="1">
+            <checkbox
+                id="zotero-prefpane-__addonRef__-enhanceCompatibility"
+                preference="extensions.zotero.__addonRef__.enhanceCompatibility"
+            />
+            <html:label
+                data-l10n-id="pref-enhanceCompatibility"
+                for="zotero-prefpane-__addonRef__-enhanceCompatibility"
+            />
         </hbox>
         <hbox align="center" flex="1">
             <hbox align="center" flex="1">
@@ -563,26 +573,30 @@
                     for="zotero-prefpane-__addonRef__-disableRichTextTranslate"
                 />
             </hbox>
-            <hbox align="center" flex="1">
-                <checkbox
-                    id="zotero-prefpane-__addonRef__-translateTableText"
-                    preference="extensions.zotero.__addonRef__.translateTableText"
-                />
-                <html:label
-                    data-l10n-id="pref-translateTableText"
-                    for="zotero-prefpane-__addonRef__-translateTableText"
-                />
-                <checkbox
-                    id="zotero-prefpane-__addonRef__-prettierTables"
-                    class="pdf2x-config"
-                    preference="extensions.zotero.__addonRef__.prettierTables"
-                />
-                <html:label
-                    class="pdf2x-config"
-                    data-l10n-id="pref-prettierTables"
-                    for="zotero-prefpane-__addonRef__-prettierTables"
-                />
-            </hbox>
+            <vbox flex="1">
+                <hbox align="center">
+                    <checkbox
+                        id="zotero-prefpane-__addonRef__-translateTableText"
+                        preference="extensions.zotero.__addonRef__.translateTableText"
+                    />
+                    <html:label
+                        data-l10n-id="pref-translateTableText"
+                        for="zotero-prefpane-__addonRef__-translateTableText"
+                    />
+                </hbox>
+                <hbox align="center">
+                    <checkbox
+                        id="zotero-prefpane-__addonRef__-prettierTables"
+                        class="pdf2x-config"
+                        preference="extensions.zotero.__addonRef__.prettierTables"
+                    />
+                    <html:label
+                        class="pdf2x-config"
+                        data-l10n-id="pref-prettierTables"
+                        for="zotero-prefpane-__addonRef__-prettierTables"
+                    />
+                </hbox>
+            </vbox>
         </hbox>
         <hbox align="center" flex="1">
             <checkbox
