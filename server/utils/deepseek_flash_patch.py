@@ -1,11 +1,15 @@
-"""Safe temporary compatibility hook for pdf2zh-next 2.9.0 DeepSeek Flash.
+"""Safe temporary compatibility hook for DeepSeek Flash on verified engines.
 
 The upstream DeepSeekSettings.transform() only applies thinking controls to
 deepseek-v4-* models. The official deepseek-flash alias uses the same API and
 defaults to thinking enabled, so silently dropping the field can be costly.
+Upstream 2.10.2 still gates on the deepseek-v4- prefix only (verified
+2026-11-26), so this patch remains required until upstream ships native
+deepseek-flash handling.
 
 Patch only the narrow transform boundary; never modify installed package files
-or HTTP clients. Unknown engine versions fail closed.
+or HTTP clients. Unknown engine versions fail closed; a version joins
+SUPPORTED_PDF2ZH_NEXT only after re-verifying the transform mechanics.
 """
 
 from __future__ import annotations
@@ -17,7 +21,11 @@ from utils.deepseek_thinking import DEEPSEEK_EFFORT_VALUES
 from utils.deepseek_thinking import resolved_thinking_mode
 
 logger = logging.getLogger(__name__)
-SUPPORTED_PDF2ZH_NEXT = "2.9.0"
+# 已逐版本验证补丁机械结构的引擎版本(上游至今只认 deepseek-v4- 前缀)。
+# 2.10.2 与 2.9.0 的 transform 门槛一致; 区别是 2.10.2 的 validate_settings
+# 把 reasoning_effort 硬校验为 high/max, 低档位会被引擎拒绝——由
+# deepseek_thinking 的运行时档位预检在发请求前用中文明确报错。
+SUPPORTED_PDF2ZH_NEXT = {"2.9.0", "2.10.2"}
 
 
 def install_deepseek_flash_patch():
@@ -28,10 +36,11 @@ def install_deepseek_flash_patch():
             "找不到 pdf2zh-next Python 环境，无法为 deepseek-flash 安全设置思考模式；"
             "翻译已在 API 调用前停止。"
         ) from exc
-    if installed != SUPPORTED_PDF2ZH_NEXT:
+    if installed not in SUPPORTED_PDF2ZH_NEXT:
         raise RuntimeError(
             f"deepseek-flash 思考控制补丁尚未验证 pdf2zh-next {installed}，"
-            f"目前仅验证 {SUPPORTED_PDF2ZH_NEXT}；翻译已在 API 调用前停止。"
+            f"目前仅验证 {'、'.join(sorted(SUPPORTED_PDF2ZH_NEXT))}；"
+            "翻译已在 API 调用前停止。"
         )
 
     from pdf2zh_next.config.translate_engine_model import DeepSeekSettings
@@ -88,5 +97,5 @@ def install_deepseek_flash_patch():
         restore()
         raise
 
-    logger.info("DeepSeek flash compatibility enabled (pdf2zh-next 2.9.0)")
+    logger.info("DeepSeek flash compatibility enabled (pdf2zh-next %s)", installed)
     return restore

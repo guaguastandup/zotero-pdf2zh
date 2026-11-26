@@ -211,6 +211,18 @@ class RealTransformTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "尚未验证"):
                 deepseek_flash_patch.install_deepseek_flash_patch()
 
+    def test_verified_versions_all_install_and_message_lists_them(self):
+        # 白名单是集合: 2.9.0(存量用户)与 2.10.2(venv.json 新装默认)都必须放行。
+        for known in sorted(deepseek_flash_patch.SUPPORTED_PDF2ZH_NEXT):
+            with patch.object(deepseek_flash_patch, "version", return_value=known):
+                restore = deepseek_flash_patch.install_deepseek_flash_patch()
+                restore()
+        self.assertIn("2.9.0", deepseek_flash_patch.SUPPORTED_PDF2ZH_NEXT)
+        self.assertIn("2.10.2", deepseek_flash_patch.SUPPORTED_PDF2ZH_NEXT)
+        with patch.object(deepseek_flash_patch, "version", return_value="2.11.0"):
+            with self.assertRaisesRegex(RuntimeError, "2.10.2、2.9.0"):
+                deepseek_flash_patch.install_deepseek_flash_patch()
+
 
 if __name__ == "__main__":
     unittest.main()

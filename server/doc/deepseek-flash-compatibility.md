@@ -2,7 +2,8 @@
 
 ## Why
 
-pdf2zh-next 2.9.0 recognizes only the model-name prefix deepseek-v4- when
+pdf2zh-next (verified on 2.9.0 and 2.10.2) recognizes only the model-name
+prefix deepseek-v4- when
 DeepSeekSettings.transform() writes the thinking control into OpenAI extra_body.
 The current official model deepseek-flash defaults to thinking enabled if this
 field is absent. Ignoring it can increase charges.
@@ -15,7 +16,12 @@ field is absent. Ignoring it can increase charges.
 - The hook wraps only DeepSeekSettings.transform() and restores it afterwards.
 - Parent and fork/spawn translation worker both install the patch, since the
   actual translator is constructed inside PDF2ZH Next's translation child.
-- The Python engine must be pdf2zh-next 2.9.0 (uv, conda, or system Python).
+- The Python engine must be a verified pdf2zh-next version (currently 2.9.0
+  or 2.10.2; uv, conda, or system Python). New upstream versions are added
+  only after re-verifying the transform mechanics; unknown versions fail closed.
+- 2.10.2 additionally hard-validates reasoning effort to high/max at startup;
+  the Server pre-checks low-tier effort against the installed engine and stops
+  with a localized message before any API call.
 - On Windows, the standalone EXE cannot load this patch; it rejects
   deepseek-flash requests instead of silently incurring reasoning charges.
 - Old Servers and unknown Python engine versions fail closed before API calls.

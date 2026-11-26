@@ -257,6 +257,57 @@ def _runtime_supports_thinking(
     return supported
 
 
+# 2.10.0 起, 引擎的 validate_settings 把 reasoning_effort 硬限制为 high/max;
+# 低档位(如编辑器的 low)在 2.9.0 可用, 在 2.10+ 会被引擎启动校验直接拒绝,
+# 用户只会看到上游英文报错。这里在发起翻译前用真实构造探测一次当前
+# 运行时是否接受该档位(版本无关, 2.11+ 自动适配), 不接受则用中文明确停止。
+# 探测失败/无法定位解释器时放行, 由引擎自身校验兜底(fail-closed 不烧钱)。
+_EFFORT_PROBE_CODE = """
+import sys
+try:
+    from pdf2zh_next.config.translate_engine_model import DeepSeekSettings
+    settings = DeepSeekSettings(
+        deepseek_api_key="probe-no-network",
+        deepseek_model="deepseek-flash",
+        deepseek_thinking_mode="enabled",
+        deepseek_reasoning_effort=sys.argv[1],
+    )
+    settings.validate_settings()
+except Exception as exc:
+    print(f"REJECTED: {exc}")
+    sys.exit(1)
+"""
+
+
+def _runtime_accepts_effort(
+    invocation_prefix: list[str],
+    effort: str,
+    env: dict[str, str] | None = None,
+) -> bool:
+    """当前 pdf2zh_next 运行时是否接受该思考强度(行为探测, 非版本硬编码)。"""
+    python_path = _python_for_invocation_prefix(invocation_prefix)
+    if python_path is None:
+        # 独立 exe 等不可探测路径: 放行, 引擎校验兜底。
+        return True
+    isolated = bool(env and env.get("PYTHONNOUSERSITE") == "1")
+    cache_key = ("effort", str(python_path), effort, f"isolated={int(isolated)}")
+    if cache_key in _RUNTIME_CAPABILITY_CACHE:
+        return _RUNTIME_CAPABILITY_CACHE[cache_key]
+    try:
+        result = subprocess.run(
+            [str(python_path), "-c", _EFFORT_PROBE_CODE, effort],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            env=env,
+        )
+        accepted = result.returncode == 0
+    except Exception:
+        accepted = True
+    _RUNTIME_CAPABILITY_CACHE[cache_key] = accepted
+    return accepted
+
+
 def _unsupported_runtime_message(*, winexe: bool = False) -> str:
     if winexe:
         return (
@@ -321,6 +372,13 @@ def prepare_deepseek_runtime_command(
             )
 
     invocation_prefix = _invocation_prefix(final_cmd)
+    if mode == "enabled" and effort not in ("high", "max"):
+        if not _runtime_accepts_effort(invocation_prefix, str(effort), env=final_env):
+            raise ValueError(
+                f"当前 pdf2zh_next 运行时不支持「{effort}」思考强度"
+                "(新版引擎仅接受 high/max)。"
+                "请在 LLM API 配置中将思考强度改为 high 或 max，或关闭思考模式。"
+            )
     supported = _runtime_supports_thinking(invocation_prefix, env=final_env)
     # deepseek-flash defaults to thinking ON; never strip flags and proceed.
     if is_deepseek_flash_model(model) and not supported:

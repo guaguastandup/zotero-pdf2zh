@@ -148,6 +148,67 @@ class DeepSeekThinkingSafetyTest(unittest.TestCase):
         self.assertEqual(updated[pos + 1], "disabled")
         self.assertNotIn("--deepseek-reasoning-effort", updated)
 
+    def test_engine_rejecting_low_effort_fails_in_chinese_before_launch(self):
+        # 2.10+ 引擎把 effort 硬校验为 high/max; 预检应抢先给出中文报错,
+        # 而不是让用户撞上游英文 ValueError("must be high or max")。
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = self._config_path(temp_dir, "enabled")
+            data = toml.load(config_path)
+            data["deepseek_detail"]["deepseek_reasoning_effort"] = "low"
+            with config_path.open("w", encoding="utf-8") as handle:
+                toml.dump(data, handle)
+            cmd = [
+                "pdf2zh_next",
+                "paper.pdf",
+                "--deepseek",
+                "--config-file",
+                str(config_path),
+            ]
+            with (
+                patch(
+                    "utils.deepseek_thinking._runtime_supports_thinking",
+                    return_value=True,
+                ),
+                patch(
+                    "utils.deepseek_thinking._runtime_accepts_effort",
+                    return_value=False,
+                ),
+            ):
+                with self.assertRaises(ValueError) as caught:
+                    prepare_deepseek_runtime_command(cmd, {})
+            message = str(caught.exception)
+            self.assertIn("low", message)
+            self.assertIn("high/max", message)
+
+    def test_old_engine_accepting_low_effort_still_runs(self):
+        # 2.9.0 无该校验: 探测通过时 low 应原样透传, 不降级不拦截。
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = self._config_path(temp_dir, "enabled")
+            data = toml.load(config_path)
+            data["deepseek_detail"]["deepseek_reasoning_effort"] = "low"
+            with config_path.open("w", encoding="utf-8") as handle:
+                toml.dump(data, handle)
+            cmd = [
+                "pdf2zh_next",
+                "paper.pdf",
+                "--deepseek",
+                "--config-file",
+                str(config_path),
+            ]
+            with (
+                patch(
+                    "utils.deepseek_thinking._runtime_supports_thinking",
+                    return_value=True,
+                ),
+                patch(
+                    "utils.deepseek_thinking._runtime_accepts_effort",
+                    return_value=True,
+                ),
+            ):
+                updated = prepare_deepseek_runtime_command(cmd, {})
+            effort_pos = updated.index("--deepseek-reasoning-effort")
+            self.assertEqual(updated[effort_pos + 1], "low")
+
     def test_supported_runtime_can_execute_explicit_enabled_config(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = self._config_path(temp_dir, "enabled")
