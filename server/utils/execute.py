@@ -15,24 +15,41 @@ import threading as _threading
 
 # 引擎输出的尾部行缓冲: 错误分类和无产物诊断的数据源。
 # 引擎输出本身仍完整直写终端, 这里只保留最后若干行供程序化读取。
-_ENGINE_TAIL = collections.deque(maxlen=120)
+# 按任务隔离: 不同引擎的任务可并发执行, 全局缓冲会把别的任务的
+# 进度行混进本任务的错误解读, 因此以 task_id 为键各存一份。
+_ENGINE_TAILS: dict = {}
 _ENGINE_TAIL_LOCK = _threading.Lock()
+_TAIL_MAX_LINES = 120
 
 
-def _record_engine_text(text):
+def _record_engine_text(text, task_id=None):
+    if not task_id:
+        return
     for line in str(text or '').splitlines():
         line = line.strip()
         if not line:
             continue
         with _ENGINE_TAIL_LOCK:
-            _ENGINE_TAIL.append(line)
+            tail = _ENGINE_TAILS.get(task_id)
+            if tail is None:
+                tail = collections.deque(maxlen=_TAIL_MAX_LINES)
+                _ENGINE_TAILS[task_id] = tail
+            tail.append(line)
 
 
-def recent_engine_output(n=40):
-    """最近一次(或多次)引擎运行输出的尾部行, 供错误解读与诊断。"""
+def recent_engine_output(n=40, task_id=None):
+    """指定任务引擎输出的尾部行, 供错误解读与诊断。"""
     with _ENGINE_TAIL_LOCK:
-        items = list(_ENGINE_TAIL)
+        items = list(_ENGINE_TAILS.get(task_id) or ())
     return '\n'.join(items[-n:])
+
+
+def clear_engine_tail(task_id):
+    """任务结束后释放尾部缓冲, 防止字典随任务数无限增长。"""
+    if not task_id:
+        return
+    with _ENGINE_TAIL_LOCK:
+        _ENGINE_TAILS.pop(task_id, None)
 
 
 # rich 的 ANSI 颜色/超链接/光标控制序列, 展示给用户前要清除。
@@ -52,10 +69,10 @@ def _clean_engine_line(line: str) -> str:
     return " ".join(line.split()).strip()
 
 
-def engine_tail_for_error(max_lines: int = 5) -> str:
+def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
     """给用户看的引擎尾部: 只保留真正的错误行, 去掉进度条与转义码。"""
     with _ENGINE_TAIL_LOCK:
-        items = list(_ENGINE_TAIL)
+        items = list(_ENGINE_TAILS.get(task_id) or ())
     picked = []
     for raw in reversed(items):
         if len(picked) >= max_lines:
@@ -73,6 +90,34 @@ def engine_tail_for_error(max_lines: int = 5) -> str:
     return "\n".join(reversed(picked))
 from utils.environment_lifecycle import managed_python_env
 from utils.task_manager import task_manager
+
+# 参考文献跳过状态标记(短 ASCII, 不受 rich 折行影响): table_runner 子进程
+# 打印, 这里翻译成用户可读的任务消息——否则"开关没生效"只有终端日志可查,
+# Zotero 里的用户完全不知道发生了什么。
+_REF_SKIP_MARKER_RE = re.compile(r"\[ZOTERO:REF-SKIP\] (ok|fuse|native|rotated)(?::(\d+))?")
+
+_REF_SKIP_MESSAGES = {
+    "fuse": "参考文献跳过未生效：疑似误判保护触发（识别段落超过 40%），本次按原生翻译",
+    "native": "参考文献跳过未生效：当前 pdf2zh_next/BabelDOC 版本组合未经验证，本次按原生翻译",
+    "rotated": "参考文献跳过：部分页面为旋转/裁剪页，该页保留原生排版",
+}
+
+
+def _report_reference_skip_status(task_id, marker):
+    kind = marker.group(1)
+    if kind == "ok":
+        text = f"参考文献跳过生效：保留 {marker.group(2)} 个段落不翻译"
+    else:
+        text = _REF_SKIP_MESSAGES[kind]
+    task = task_manager.get_task(task_id) or {}
+    warnings = [w for w in (task.get("warnings") or []) if w != text]
+    warnings.append(text)
+    task_manager.update_task(task_id, {
+        "status": "running",
+        "message": text,
+        "warnings": warnings,
+    })
+
 
 # Match lines like: "translate ... 10/100"
 # MAIN_PROGRESS_RE = re.compile(r"\btranslate\b[^\r\n]*?(\d+)/(\d+)\b", re.IGNORECASE)
@@ -221,11 +266,11 @@ def _write_pty_chunk(data, leftover, task_id):
         sys.stdout.write(text)
         sys.stdout.flush()
         _parse_progress(text, task_id)
-        _record_engine_text(text)
+        _record_engine_text(text, task_id)
         return leftover
     text, leftover = _decode_pty_utf8(data, leftover)
     _parse_progress(text, task_id)
-    _record_engine_text(text)
+    _record_engine_text(text, task_id)
     return leftover
 
 
@@ -271,7 +316,12 @@ def _parse_progress(text, task_id):
         return
 
     clean = ANSI_ESCAPE.sub("", text)
-    
+
+    marker = _REF_SKIP_MARKER_RE.search(clean)
+    if marker:
+        _report_reference_skip_status(task_id, marker)
+        return
+
     # 【新增调试日志】把每次 PTY 读取到的"大块头"文本极其原貌（包括 \r 和 \n）打出来
     # _debug_progress_log("MAC_PTY_READ", raw_chunk=repr(clean))
 
@@ -430,7 +480,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         return_code = process.wait()
         if return_code != 0:
             raise subprocess.CalledProcessError(
-                return_code, final_cmd, stderr=recent_engine_output()
+                return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
             )
 
     except Exception:
@@ -764,7 +814,7 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
                 line = raw.decode('utf-8', errors='replace')
                 sys.stderr.write(line)
                 sys.stderr.flush()
-                _record_engine_text(line)
+                _record_engine_text(line, task_id)
         except Exception:
             pass
 
@@ -801,5 +851,5 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
 
     if return_code != 0:
         raise subprocess.CalledProcessError(
-            return_code, final_cmd, stderr=recent_engine_output()
+            return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
         )
