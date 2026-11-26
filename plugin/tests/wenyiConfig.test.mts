@@ -129,7 +129,7 @@ test("Wenyi sends typed workflow options, preserving false and ignoring retired 
 
 test("three-draft precision requires polishing without replacing the saved choice", () => {
     const prefs: Record<string, string> = {
-        "wenyi.translation_mode": "best_of_three",
+        "wenyi.translation_mode": "three_draft_synthesis",
         "wenyi.polish": "false",
     };
     const read = (key: string) => prefs[key];
@@ -138,7 +138,7 @@ test("three-draft precision requires polishing without replacing the saved choic
             .pipeline,
         {
             book_understanding: false,
-            translation_mode: "best_of_three",
+            translation_mode: "three_draft_synthesis",
             polish: true,
             review: false,
             annotation_alignment: false,
@@ -287,7 +287,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
     const preferences: Record<string, string> = {
         engine: "wenyi",
         new_serverip: "http://127.0.0.1:8890",
-        "wenyi.translation_mode": "best_of_three",
+        "wenyi.translation_mode": "three_draft_synthesis",
         "wenyi.polish": "false",
         "wenyi.thinking": "false",
         "wenyi.max_concurrency": "6",
@@ -365,7 +365,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         prompt_genre: "literary",
         pipeline: {
             book_understanding: false,
-            translation_mode: "best_of_three",
+            translation_mode: "three_draft_synthesis",
             polish: true,
             review: false,
             annotation_alignment: true,
