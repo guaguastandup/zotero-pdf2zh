@@ -54,6 +54,9 @@ def warn_native_fallback() -> None:
         "参考文献跳过仅验证 pdf2zh-next 2.9.0/BabelDOC 0.6.4 和 2.10.2/0.7.1；"
         "当前环境未经验证，本次使用原生翻译（不会修改安装的引擎）。",
     )
+    # 短标记走 stdout, server 端据此更新任务消息, 用户在 Zotero 里就能
+    # 看到"为什么开关没生效"; 长日志会被 rich 按终端宽度折行, 不能当信号。
+    print("[ZOTERO:REF-SKIP] native")
 
 
 def _normalize(text: str) -> str:
@@ -224,11 +227,15 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
             "over 40%%); preserving native translation for this document",
             len(skipped), total,
         )
+        print("[ZOTERO:REF-SKIP] fuse")
         return frozenset()
     logger.info(
         "Reference Skip: %s section(s), %s paragraph(s) preserved",
         sections, len(skipped),
     )
+    # 只在真的保留了段落时上报; 空集(无参考文献/已被保险丝拦下)无需打扰用户。
+    if skipped:
+        print(f"[ZOTERO:REF-SKIP] ok:{len(skipped)}")
     return frozenset(skipped)
 
 
