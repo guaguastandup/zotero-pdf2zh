@@ -56,7 +56,7 @@ DeepSeek V4 模型（包括 `deepseek-v4-pro` 和 `deepseek-v4-flash`）支持�
 | 参数 | 说明 | 可选值 / 默认值 |
 |------|------|-----------------|
 | `deepseek_thinking_mode` | 是否开启 DeepSeek V4 思考模式 | `disabled` / `enabled`，默认 `disabled` |
-| `deepseek_reasoning_effort` | 思考强度，仅在思考模式开启时生效 | `high` / `max`，开启后默认 `high` |
+| `deepseek_reasoning_effort` | 思考强度，仅在思考模式开启时生效 | `low` / `high` / `max`，开启后默认 `high`（2.10.x 引擎自身的 high/max 限制由 Server 兼容补丁放行） |
 | `deepseek_enable_json_mode` | 是否启用 JSON mode | 依 `pdf2zh_next` 配置 |
 
 这些值仍然使用插件原有的 `extraData` 保存和传递。下拉框只是帮助用户填写、校验字段，不是另一套协议。

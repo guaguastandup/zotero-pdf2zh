@@ -206,6 +206,61 @@ class RealTransformTests(unittest.TestCase):
         self.assertIs(DeepSeekSettings.transform, original)
         self.assertIsNone(settings("disabled").transform()._openai_extra_body)
 
+    def test_patched_validate_accepts_low_effort_only_for_api_tiers(self):
+        """2.10.2 原生启动校验硬拒 low; 补丁只对 API 支持的档位放行。"""
+        try:
+            from pdf2zh_next.config.translate_engine_model import DeepSeekSettings
+        except ImportError as exc:
+            self.skipTest(f"real upstream wheel not installed: {exc}")
+
+        original = DeepSeekSettings.validate_settings
+
+        def make(effort):
+            return DeepSeekSettings(
+                deepseek_api_key="no-network-test-key",
+                deepseek_model="deepseek-flash",
+                deepseek_thinking_mode="enabled",
+                deepseek_reasoning_effort=effort,
+            )
+
+        native_rejects_low = False
+        try:
+            make("low").validate_settings()
+        except ValueError:
+            native_rejects_low = True
+
+        with patch.object(deepseek_flash_patch, "version", return_value="2.10.2"):
+            restore = deepseek_flash_patch.install_deepseek_flash_patch()
+            try:
+                # low: 校验放行 + transform 透传(安装器自检已含此档位)
+                settings = make("low")
+                settings.validate_settings()
+                result = settings.transform()
+                self.assertEqual(result.openai_reasoning_effort, "low")
+                self.assertTrue(result.openai_send_reasoning_effort)
+                # API 档位全集照常放行
+                for tier in ("low", "high", "max"):
+                    make(tier).validate_settings()
+                # 非法档位/非法思考模式/缺 key 仍被上游校验拒绝
+                for bad, factory in (
+                    ("bogus", lambda: make("bogus")),
+                    ("mode", lambda: DeepSeekSettings(
+                        deepseek_api_key="k", deepseek_model="deepseek-flash",
+                        deepseek_thinking_mode="weird")),
+                    ("key", lambda: DeepSeekSettings(
+                        deepseek_api_key=None, deepseek_model="deepseek-flash",
+                        deepseek_thinking_mode="enabled")),
+                ):
+                    with self.assertRaises(ValueError):
+                        factory().validate_settings()
+            finally:
+                restore()
+        self.assertIs(DeepSeekSettings.validate_settings, original)
+        # 还原后回到原生行为
+        if native_rejects_low:
+            with self.assertRaises(ValueError):
+                make("low").validate_settings()
+
     def test_unknown_version_fails_closed(self):
         with patch.object(deepseek_flash_patch, "version", return_value="2.9.1"):
             with self.assertRaisesRegex(RuntimeError, "尚未验证"):

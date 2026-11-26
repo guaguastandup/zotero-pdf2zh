@@ -45,7 +45,7 @@ DeepSeek V4 models, including `deepseek-v4-pro` and `deepseek-v4-flash`, support
 | Parameter | Description | Values / default |
 |---|---|---|
 | `deepseek_thinking_mode` | Enable DeepSeek V4 thinking | `disabled` / `enabled`; default `disabled` |
-| `deepseek_reasoning_effort` | Thinking effort, used only when thinking is enabled | `high` / `max`; default `high` when enabled |
+| `deepseek_reasoning_effort` | Thinking effort, used only when thinking is enabled | `low` / `high` / `max`; default `high` when enabled (the engine-side high/max restriction in 2.10.x is relaxed by the Server compatibility hook) |
 | `deepseek_enable_json_mode` | Enable JSON mode | Depends on the `pdf2zh_next` configuration |
 
 These values still travel through the plugin's existing `extraData` mechanism.

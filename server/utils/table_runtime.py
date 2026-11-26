@@ -10,7 +10,7 @@ import re
 import shutil
 from pathlib import Path
 
-from utils.deepseek_thinking import FLASH_PATCH_FLAG
+from utils.deepseek_thinking import EFFORT_PATCH_FLAG, FLASH_PATCH_FLAG
 from statistics import median
 
 from utils.table_batching import process_page_in_table_batches
@@ -83,6 +83,7 @@ def prepare_table_runtime_command(command):
         and REFERENCE_FLAG not in command
         and FLASH_PATCH_FLAG not in command
         and MATH_FLAG not in command
+        and EFFORT_PATCH_FLAG not in command
     ):
         return command
     args = list(command)
@@ -92,9 +93,11 @@ def prepare_table_runtime_command(command):
     reference_skip = REFERENCE_FLAG in args
     if reference_skip:
         args.remove(REFERENCE_FLAG)
-    flash_patch = FLASH_PATCH_FLAG in args
-    if flash_patch:
-        args.remove(FLASH_PATCH_FLAG)
+    # effort 旗标与 flash 补丁共用同一个安装器(含 validate_settings 绕过)
+    flash_patch = FLASH_PATCH_FLAG in args or EFFORT_PATCH_FLAG in args
+    for policy_flag in (FLASH_PATCH_FLAG, EFFORT_PATCH_FLAG):
+        while policy_flag in args:
+            args.remove(policy_flag)
     mode = None
     if FLAG in args:
         index = args.index(FLAG)

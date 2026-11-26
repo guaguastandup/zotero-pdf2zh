@@ -148,9 +148,9 @@ class DeepSeekThinkingSafetyTest(unittest.TestCase):
         self.assertEqual(updated[pos + 1], "disabled")
         self.assertNotIn("--deepseek-reasoning-effort", updated)
 
-    def test_engine_rejecting_low_effort_fails_in_chinese_before_launch(self):
-        # 2.10+ 引擎把 effort 硬校验为 high/max; 预检应抢先给出中文报错,
-        # 而不是让用户撞上游英文 ValueError("must be high or max")。
+    def test_low_effort_appends_validation_bypass_flag(self):
+        # 2.10.x 引擎启动校验硬拒 low(API 三档全收)。不再拦截, 而是给
+        # 子进程追加校验绕过补丁 flag, 让 low 真正生效。
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = self._config_path(temp_dir, "enabled")
             data = toml.load(config_path)
@@ -164,50 +164,38 @@ class DeepSeekThinkingSafetyTest(unittest.TestCase):
                 "--config-file",
                 str(config_path),
             ]
-            with (
-                patch(
-                    "utils.deepseek_thinking._runtime_supports_thinking",
-                    return_value=True,
-                ),
-                patch(
-                    "utils.deepseek_thinking._runtime_accepts_effort",
-                    return_value=False,
-                ),
-            ):
-                with self.assertRaises(ValueError) as caught:
-                    prepare_deepseek_runtime_command(cmd, {})
-            message = str(caught.exception)
-            self.assertIn("low", message)
-            self.assertIn("high/max", message)
-
-    def test_old_engine_accepting_low_effort_still_runs(self):
-        # 2.9.0 无该校验: 探测通过时 low 应原样透传, 不降级不拦截。
-        with tempfile.TemporaryDirectory() as temp_dir:
-            config_path = self._config_path(temp_dir, "enabled")
-            data = toml.load(config_path)
-            data["deepseek_detail"]["deepseek_reasoning_effort"] = "low"
-            with config_path.open("w", encoding="utf-8") as handle:
-                toml.dump(data, handle)
-            cmd = [
-                "pdf2zh_next",
-                "paper.pdf",
-                "--deepseek",
-                "--config-file",
-                str(config_path),
-            ]
-            with (
-                patch(
-                    "utils.deepseek_thinking._runtime_supports_thinking",
-                    return_value=True,
-                ),
-                patch(
-                    "utils.deepseek_thinking._runtime_accepts_effort",
-                    return_value=True,
-                ),
+            with patch(
+                "utils.deepseek_thinking._runtime_supports_thinking",
+                return_value=True,
             ):
                 updated = prepare_deepseek_runtime_command(cmd, {})
             effort_pos = updated.index("--deepseek-reasoning-effort")
             self.assertEqual(updated[effort_pos + 1], "low")
+            self.assertIn("--zotero-deepseek-effort-patch", updated)
+
+    def test_high_max_and_disabled_never_add_bypass_flag(self):
+        # high/max 与关闭思考都不需要绕过补丁。
+        for effort, mode in (("high", "enabled"), ("max", "enabled"), ("high", "disabled")):
+            with tempfile.TemporaryDirectory() as temp_dir:
+                config_path = self._config_path(temp_dir, mode)
+                data = toml.load(config_path)
+                if mode == "enabled":
+                    data["deepseek_detail"]["deepseek_reasoning_effort"] = effort
+                with config_path.open("w", encoding="utf-8") as handle:
+                    toml.dump(data, handle)
+                cmd = [
+                    "pdf2zh_next",
+                    "paper.pdf",
+                    "--deepseek",
+                    "--config-file",
+                    str(config_path),
+                ]
+                with patch(
+                    "utils.deepseek_thinking._runtime_supports_thinking",
+                    return_value=True,
+                ):
+                    updated = prepare_deepseek_runtime_command(cmd, {})
+                self.assertNotIn("--zotero-deepseek-effort-patch", updated)
 
     def test_supported_runtime_can_execute_explicit_enabled_config(self):
         with tempfile.TemporaryDirectory() as temp_dir:

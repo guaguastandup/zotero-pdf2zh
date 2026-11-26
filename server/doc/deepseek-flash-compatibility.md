@@ -19,9 +19,11 @@ field is absent. Ignoring it can increase charges.
 - The Python engine must be a verified pdf2zh-next version (currently 2.9.0
   or 2.10.2; uv, conda, or system Python). New upstream versions are added
   only after re-verifying the transform mechanics; unknown versions fail closed.
-- 2.10.2 additionally hard-validates reasoning effort to high/max at startup;
-  the Server pre-checks low-tier effort against the installed engine and stops
-  with a localized message before any API call.
+- 2.10.2 additionally hard-validates reasoning effort to high/max at startup
+  (its own GUI only offers those two), although the DeepSeek API itself accepts
+  low/high/max. The patch also wraps validate_settings to relax only that one
+  check for API-documented tiers; every other validation error still raises.
+  On 2.9.0 the wrap is a no-op. Unknown engine versions fail closed.
 - On Windows, the standalone EXE cannot load this patch; it rejects
   deepseek-flash requests instead of silently incurring reasoning charges.
 - Old Servers and unknown Python engine versions fail closed before API calls.

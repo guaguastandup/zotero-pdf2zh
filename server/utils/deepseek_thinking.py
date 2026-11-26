@@ -14,6 +14,9 @@ REASONING_EFFORT_FIELD = "deepseek_reasoning_effort"
 THINKING_MODE_FLAG = "--deepseek-thinking-mode"
 REASONING_EFFORT_FLAG = "--deepseek-reasoning-effort"
 FLASH_PATCH_FLAG = "--zotero-deepseek-flash-patch"
+# low 等档位在 2.10.x 会被上游启动校验硬拒(API 本身三档全收); 该 flag 让
+# table_runner 子进程安装校验绕过补丁。flag 机制同 FLASH_PATCH_FLAG。
+EFFORT_PATCH_FLAG = "--zotero-deepseek-effort-patch"
 
 # DeepSeek 官方 reasoning effort 全集(https://api-docs.deepseek.com thinking_mode)。
 # 实测 pdf2zh-next 2.9.0: DeepSeekSettings.transform 对全部档位原样透传
@@ -257,57 +260,6 @@ def _runtime_supports_thinking(
     return supported
 
 
-# 2.10.0 起, 引擎的 validate_settings 把 reasoning_effort 硬限制为 high/max;
-# 低档位(如编辑器的 low)在 2.9.0 可用, 在 2.10+ 会被引擎启动校验直接拒绝,
-# 用户只会看到上游英文报错。这里在发起翻译前用真实构造探测一次当前
-# 运行时是否接受该档位(版本无关, 2.11+ 自动适配), 不接受则用中文明确停止。
-# 探测失败/无法定位解释器时放行, 由引擎自身校验兜底(fail-closed 不烧钱)。
-_EFFORT_PROBE_CODE = """
-import sys
-try:
-    from pdf2zh_next.config.translate_engine_model import DeepSeekSettings
-    settings = DeepSeekSettings(
-        deepseek_api_key="probe-no-network",
-        deepseek_model="deepseek-flash",
-        deepseek_thinking_mode="enabled",
-        deepseek_reasoning_effort=sys.argv[1],
-    )
-    settings.validate_settings()
-except Exception as exc:
-    print(f"REJECTED: {exc}")
-    sys.exit(1)
-"""
-
-
-def _runtime_accepts_effort(
-    invocation_prefix: list[str],
-    effort: str,
-    env: dict[str, str] | None = None,
-) -> bool:
-    """当前 pdf2zh_next 运行时是否接受该思考强度(行为探测, 非版本硬编码)。"""
-    python_path = _python_for_invocation_prefix(invocation_prefix)
-    if python_path is None:
-        # 独立 exe 等不可探测路径: 放行, 引擎校验兜底。
-        return True
-    isolated = bool(env and env.get("PYTHONNOUSERSITE") == "1")
-    cache_key = ("effort", str(python_path), effort, f"isolated={int(isolated)}")
-    if cache_key in _RUNTIME_CAPABILITY_CACHE:
-        return _RUNTIME_CAPABILITY_CACHE[cache_key]
-    try:
-        result = subprocess.run(
-            [str(python_path), "-c", _EFFORT_PROBE_CODE, effort],
-            capture_output=True,
-            text=True,
-            timeout=30,
-            env=env,
-        )
-        accepted = result.returncode == 0
-    except Exception:
-        accepted = True
-    _RUNTIME_CAPABILITY_CACHE[cache_key] = accepted
-    return accepted
-
-
 def _unsupported_runtime_message(*, winexe: bool = False) -> str:
     if winexe:
         return (
@@ -372,13 +324,6 @@ def prepare_deepseek_runtime_command(
             )
 
     invocation_prefix = _invocation_prefix(final_cmd)
-    if mode == "enabled" and effort not in ("high", "max"):
-        if not _runtime_accepts_effort(invocation_prefix, str(effort), env=final_env):
-            raise ValueError(
-                f"当前 pdf2zh_next 运行时不支持「{effort}」思考强度"
-                "(新版引擎仅接受 high/max)。"
-                "请在 LLM API 配置中将思考强度改为 high 或 max，或关闭思考模式。"
-            )
     supported = _runtime_supports_thinking(invocation_prefix, env=final_env)
     # deepseek-flash defaults to thinking ON; never strip flags and proceed.
     if is_deepseek_flash_model(model) and not supported:
@@ -399,11 +344,17 @@ def prepare_deepseek_runtime_command(
         updated.extend([REASONING_EFFORT_FLAG, str(effort)])
     if is_deepseek_flash_model(model):
         updated.append(FLASH_PATCH_FLAG)
+    if mode == "enabled" and effort not in ("high", "max"):
+        # 2.10.x 的引擎启动校验硬拒 low 等档位(2.9.0 无此校验)。不再探测拦
+        # 截, 而是让子进程安装校验绕过补丁——low 在两代引擎上都能真正生效;
+        # 未知引擎版本由补丁自身的白名单 fail-closed, 用户看到中文提示。
+        updated.append(EFFORT_PATCH_FLAG)
 
     print(
         "🧠 [DeepSeek] 已验证当前 pdf2zh_next 支持思考控制；"
         f"thinking={mode}"
         + (f", reasoning_effort={effort}" if mode == "enabled" else "")
+        + ("，低档位经兼容补丁放行" if EFFORT_PATCH_FLAG in updated else "")
     )
     return updated
 
