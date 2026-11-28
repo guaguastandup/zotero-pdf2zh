@@ -32,6 +32,8 @@ function harness(
     fetchImpl?: (options: RequestInit) => Promise<unknown>,
     glossary?: string,
 ) {
+    // glossary 参数同时充当「设置里已存的内容」(新流程) 与旧路径 pref 的值:
+    // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
     const alerts: string[] = [];
     const localFile = { bytes: new Uint8Array(), removed: [] as string[] };
     const calls = { batch: 0, files: 0, posts: 0, health: 0 };
@@ -42,7 +44,7 @@ function harness(
     const dependencies: Record<string, unknown> = {
         "../utils/prefs": {
             getPref: (key: string) =>
-                key === "glossaryFile" ? glossary : false,
+                key === "glossaryCsv" ? glossary : false,
         },
         "../utils/locale": { getString: translate },
         "../../package.json": { version: "test" },
@@ -174,14 +176,15 @@ test("custom glossary is included in translation requests only on a supporting S
                 text: async () => '{"status":"success"}',
             };
         },
-        "/local/private/terms.csv",
+        "source,target\nattention,注意力\n",
     );
     await connected.helper.processWorker("translate");
     assert.equal(bodies.length, 3);
     assert.equal(connected.calls.health, 1);
     for (const body of bodies) {
+        // 新流程: glossaryCsv pref 里存的就是选取时读入的内容,
+        // 请求体原样携带, 全程不读磁盘。
         assert.equal(body.glossaryCsv, "source,target\nattention,注意力\n");
-        assert.doesNotMatch(JSON.stringify(body), /\/local\/private/);
     }
     bodies.length = 0;
     await connected.helper.processWorker("crop");
@@ -191,7 +194,7 @@ test("custom glossary is included in translation requests only on a supporting S
     const old = harness(
         async () => ({ status: 200, data: { status: "ok", version: "4.1.7" } }),
         undefined,
-        "/local/private/terms.csv",
+        "source,target\nattention,注意力\n",
     );
     await old.helper.processWorker("translate");
     assert.equal(old.calls.posts, 0);

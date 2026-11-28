@@ -257,8 +257,10 @@ function bindPrefEvents() {
                 window,
             ).open();
             if (!path) return;
-            await readGlossaryFile(path);
+            // 内容在选取时就存进设置: 翻译时不依赖文件仍存在于原位置。
+            const content = await readGlossaryFile(path);
             setPref("glossaryFile", path);
+            setPref("glossaryCsv", content);
             refreshGlossaryName();
         } catch (error) {
             ztoolkit.getGlobal("alert")(errorMessage(error));
@@ -266,6 +268,7 @@ function bindPrefEvents() {
     });
     doc.getElementById(`${glossaryId}-clear`)?.addEventListener("click", () => {
         setPref("glossaryFile", "");
+        setPref("glossaryCsv", "");
         refreshGlossaryName();
     });
     // 与其向用户解释 CSV 表头规则, 不如直接给一份能用的模板: 下载 → 填好

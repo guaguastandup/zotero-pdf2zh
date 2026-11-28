@@ -38,6 +38,7 @@ declare namespace _ZoteroTypes {
       "noWatermark": boolean;
       "saveGlossary": boolean;
       "glossaryFile": string;
+      "glossaryCsv": string;
       "disableGlossary": boolean;
       "noDual": boolean;
       "noMono": boolean;

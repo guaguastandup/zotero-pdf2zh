@@ -109,7 +109,16 @@ export class PDF2zhHelperFactory {
                 string,
                 Awaited<ReturnType<typeof probeServerHealth>>
             >();
-            const glossaryPath = getPref("glossaryFile")?.toString() || "";
+            // 主来源: 选择文件时已存入设置的术语内容(翻译时零磁盘读取)。
+            // 路径 pref 只作旧版本升级兼容的兜底(老用户还没重新选择过)。
+            // 注意: pref 读取可能是布尔 false, `?.toString()||""` 会把它变成
+            // 字符串 "false"(truthy)——这里必须按类型过滤。
+            const prefText = (key: string) => {
+                const value = getPref(key);
+                return typeof value === "string" ? value : "";
+            };
+            const glossaryStored = prefText("glossaryCsv");
+            const glossaryPath = prefText("glossaryFile");
             let glossaryCsv: string | undefined;
             for (const task of tasks) {
                 task.config.serverUrl = normalizeServerAddress(
@@ -128,7 +137,7 @@ export class PDF2zhHelperFactory {
                     checked.set(task.config.serverUrl, health);
                 }
                 if (
-                    glossaryPath &&
+                    (glossaryStored || glossaryPath) &&
                     task.config.engine === "pdf2zh_next" &&
                     (task.endpoint === "translate" ||
                         ((task.endpoint === "compare" ||
@@ -138,7 +147,11 @@ export class PDF2zhHelperFactory {
                     if (!health.supportsGlossaryUpload) {
                         throw new Error(getString("glossary-error-server"));
                     }
-                    glossaryCsv ??= await readGlossaryFile(glossaryPath);
+                    glossaryCsv ??=
+                        glossaryStored ||
+                        (glossaryPath
+                            ? await readGlossaryFile(glossaryPath)
+                            : "");
                     task.config.glossaryCsv = glossaryCsv;
                 }
             }

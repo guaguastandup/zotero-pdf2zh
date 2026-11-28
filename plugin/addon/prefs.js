@@ -39,6 +39,8 @@ pref("__prefsPrefix__.autoOcr", true);
 pref("__prefsPrefix__.noWatermark", true);
 pref("__prefsPrefix__.saveGlossary", false);
 pref("__prefsPrefix__.glossaryFile", "");
+// 选择文件那一刻就把内容存进设置; 翻译时不再读磁盘, 原文件移动/删除均不影响。
+pref("__prefsPrefix__.glossaryCsv", "");
 pref("__prefsPrefix__.disableGlossary", false);
 pref("__prefsPrefix__.noDual", false);
 pref("__prefsPrefix__.noMono", false);
