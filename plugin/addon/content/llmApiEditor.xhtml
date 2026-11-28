@@ -822,6 +822,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "deepseek-chat / deepseek-reasoner 已停止支持，请选择 DeepSeek V4 模型。",
                     deepseekNonFlashSpellingAlert:
                         "思考控制支持精确名称 deepseek-flash 和 deepseek-v4-* 模型（如 deepseek-v4-flash）。其他写法可能导致思考设置被忽略并产生额外费用，请检查模型名大小写。",
+                    deepseekThinkingCompatWarning:
+                        "当前 Server 未带 DeepSeek flash 思考控制 hook，deepseek-flash 会默认开启思考、产生额外费用。\n\n点「确定」自动改用 deepseek-v4-flash（思考可控）；点「取消」返回修改。",
                     extraFieldsHint:
                         "当前服务支持的额外字段：{fields}。不填则使用上游默认值。点「添加参数」后从下拉列表选择，也可选「自定义」手动输入。",
                     customServiceHint:
@@ -1847,8 +1849,12 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     );
             }
 
-            // Server 版本缓存: 打开编辑器时探测一次(失败按旧版处理, fail-closed)。
+            // Server 能力缓存: 打开编辑器时探测一次(失败按旧版处理, fail-closed)。
+            // 判定优先看 /health 的能力字段(deepseekFlashThinkingPatch):
+            // 版本号会被发版节奏卡住(如 hook 已合入但版本仍为 4.1.8),
+            // 能力字段才反映真实行为; 老 server 没有该字段时回退版本比较。
             let cachedServerVersion = null;
+            let cachedFlashHookCapability = null; // true/false/未知=null
             async function probeServerVersion() {
                 try {
                     const serverUrl = String(
@@ -1864,20 +1870,29 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     if (!health.ok) return;
                     const payload = await health.json();
                     cachedServerVersion = String(payload.version || "");
+                    cachedFlashHookCapability =
+                        payload.deepseekFlashThinkingPatch === true
+                            ? true
+                            : payload.deepseekFlashThinkingPatch === false
+                              ? false
+                              : null;
                 } catch {
                     cachedServerVersion = null;
+                    cachedFlashHookCapability = null;
                 }
             }
             probeServerVersion();
 
             function serverSupportsFlashHook() {
-                // 4.1.9 起带 DeepSeek flash 思考控制 hook; 缺版本号/不可达
-                // 一律按旧版处理(宁拦勿烧)。
+                // 能力字段是权威信号: 明确报告支持/不支持都直接采信。
+                if (cachedFlashHookCapability === true) return true;
+                if (cachedFlashHookCapability === false) return false;
+                // 老 server 没有 /health 能力字段: 回退版本比较——
+                // 4.1.9 起带 flash hook; 缺版本号/不可达一律按旧版(宁拦勿烧)。
                 const match = /^(\d+)\.(\d+)(?:\.(\d+))?/.exec(
                     cachedServerVersion || "",
                 );
                 if (!match) return false;
-                // 版本三段完整比较: >= 4.1.9 即带 flash hook。
                 const version = [
                     Number(match[1]),
                     Number(match[2]),
@@ -1889,7 +1904,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         return version[i] > minimum[i];
                     }
                 }
-                return true; // 完全相等 = 支持
+                return true;
             }
 
             function saveLLMApi() {
@@ -1917,9 +1932,9 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     return;
                 }
 
-                // Guard the money-cost gap, version-aware:
-                // - Server >= 4.1.9 ships the DeepSeek flash hook, so
-                //   deepseek-flash is handled correctly — allow it.
+                // Guard the money-cost gap, capability-aware:
+                // - /health deepseekFlashThinkingPatch=true (or >= 4.1.9) means
+                //   the flash hook ships, so deepseek-flash is handled correctly.
                 // - Server 4.1.8 or unknown drops the thinking controls for
                 //   flash (provider default = thinking on = real charges),
                 //   so offer the automatic v4-flash correction.

@@ -173,6 +173,42 @@ function saveEditor(model: string, supported: boolean, accept = true) {
     return { state, elements };
 }
 
+// 能力字段优先的 flash hook 判定: 直接执行 XHTML 里的真实函数,
+// 防止"hook 已合入但版本号没 bump"这类发版节奏把自家人拦在门外。
+function flashHookDecision(
+    capability: boolean | null,
+    version: string | null,
+): boolean {
+    const source = readFileSync(
+        new URL("../addon/content/llmApiEditor.xhtml", import.meta.url),
+        "utf8",
+    );
+    const start = source.indexOf("function serverSupportsFlashHook");
+    const end = source.indexOf("function saveLLMApi");
+    const body = source.slice(start, end) + "\nserverSupportsFlashHook();";
+    return runInNewContext(body, {
+        cachedFlashHookCapability: capability,
+        cachedServerVersion: version,
+    });
+}
+
+test("health capability flag overrides the server version gate", () => {
+    // hook 已随代码合入但版本仍为 4.1.8: 能力字段 true 必须放行。
+    assert.equal(flashHookDecision(true, "4.1.8"), true);
+    // 明确报告不支持时, 即使版本号再高也拦截(老 build 误报场景)。
+    assert.equal(flashHookDecision(false, "9.9.9"), false);
+});
+
+test("without the capability flag the version gate still applies", () => {
+    assert.equal(flashHookDecision(null, "4.1.8"), false);
+    assert.equal(flashHookDecision(null, "4.1.9"), true);
+    assert.equal(flashHookDecision(null, "4.2.0"), true);
+    assert.equal(flashHookDecision(null, "5.0.0"), true);
+    // 缺版本号/不可达: fail-closed。
+    assert.equal(flashHookDecision(null, ""), false);
+    assert.equal(flashHookDecision(null, null), false);
+});
+
 test("accepting the old/unknown server correction saves V4 and closes the editor", () => {
     const { state, elements } = saveEditor("deepseek-flash", false);
     assert.equal(state.confirmations, 1);
