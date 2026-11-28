@@ -94,12 +94,13 @@ from utils.task_manager import task_manager
 # 参考文献跳过状态标记(短 ASCII, 不受 rich 折行影响): table_runner 子进程
 # 打印, 这里翻译成用户可读的任务消息——否则"开关没生效"只有终端日志可查,
 # Zotero 里的用户完全不知道发生了什么。
-_REF_SKIP_MARKER_RE = re.compile(r"\[ZOTERO:REF-SKIP\] (ok|fuse|native|rotated)(?::(\d+))?")
+_REF_SKIP_MARKER_RE = re.compile(r"\[ZOTERO:REF-SKIP\] (ok|fuse|native|rotated|none)(?::(\d+))?")
 
 _REF_SKIP_MESSAGES = {
     "fuse": "参考文献跳过未生效：疑似误判保护触发（识别段落超过 40%），本次按原生翻译",
     "native": "参考文献跳过未生效：当前 pdf2zh_next/BabelDOC 版本组合未经验证，本次按原生翻译",
     "rotated": "参考文献跳过：部分页面为旋转/裁剪页，该页保留原生排版",
+    "none": "参考文献跳过未生效：未识别到参考文献段落（本篇样式可能不匹配），本次按原生翻译",
 }
 
 # 增强表格降级标记(table_runner 子进程), 同样翻译成任务消息。

@@ -137,6 +137,8 @@ class TaskManager:
                 task["result"] = result
             if error:
                 task["error"] = str(error)
+            if task.get("warnings"):
+                task["warnings"] = list(task["warnings"])
 
             self._stoppers.pop(task_id, None)
             history_item = {
@@ -165,6 +167,8 @@ class TaskManager:
                 history_item["result"] = result
             if error:
                 history_item["error"] = str(error)
+            if task.get("warnings"):
+                history_item["warnings"] = list(task["warnings"])
 
             self.progress_history.insert(0, history_item)
             if len(self.progress_history) > 200:

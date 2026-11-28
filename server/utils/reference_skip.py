@@ -130,15 +130,18 @@ def _has_bibliography_evidence(pages, page_index, para_index, heading) -> bool:
                 return False
             if _label(paragraph) in HEADING_LABELS and not _citation_like(text):
                 return False
-            examined += 1
             if _citation_like(text):
                 examples += 1
                 if examples >= 2:
                     return True
-            else:
+            elif not re.match(r"^[a-z0-9&\"'(\[]", text):
+                # 0.7.1 的 _records 会把长条目切成续行碎片(小写/数字/URL
+                # 开头), 它们属于同一文献, 不应消耗非条目预算——否则以
+                # 页尾开头、含脚注/页码杂音的文献列表会被误拒。
                 non_entries += 1
                 if non_entries > 2:
                     return False
+            examined += 1
             if examined >= 10:
                 return False
     return False
@@ -164,6 +167,35 @@ def _exit_reference(paragraph, first_meaningful: bool, new_page: bool) -> bool:
     if new_page and first_meaningful and not _citation_like(_text(paragraph)):
         return label in HEADING_LABELS or label in CAPTION_LABELS
     return False
+
+
+def _skip_ratio(pages, skipped, total_count):
+    """被跳过内容占全文有效排版的物理高度比。
+
+    0.7.1 的 _records 会把一条长文献切成 2-4 个碎片, 段数占比被碎片
+    虚高(综述类论文文献区可达 40%+ 而被保险丝误杀)。垂直面积不随
+    切分方式变化, 是稳定的度量; 无 bounds 的旧路径退回段数占比。
+    """
+    total_h = skip_h = 0.0
+    saw_bounds = False
+    for page in pages:
+        for para in getattr(page, "pdf_paragraph", ()):
+            if getattr(para, "debug_id", None) is None or _noise(para):
+                continue
+            height = 1.0
+            lines = getattr(para, "lines", None)
+            if lines:
+                try:
+                    height = float(sum(b[3] - b[1] for b in lines))
+                    saw_bounds = True
+                except Exception:
+                    height = 1.0
+            total_h += height
+            if id(para) in skipped:
+                skip_h += height
+    if not saw_bounds:
+        return len(skipped) / max(1, total_count)
+    return skip_h / max(1e-9, total_h)
 
 
 def find_reference_paragraph_ids(document) -> frozenset[int]:
@@ -221,14 +253,17 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
         for para in getattr(page, "pdf_paragraph", ())
         if getattr(para, "debug_id", None) is not None and not _noise(para)
     )
-    if total and len(skipped) / total > 0.40:
-        logger.warning(
-            "Reference Skip: suspected false positive (%s/%s paragraphs, "
-            "over 40%%); preserving native translation for this document",
-            len(skipped), total,
-        )
-        print("[ZOTERO:REF-SKIP] fuse")
-        return frozenset()
+    if total:
+        ratio = _skip_ratio(pages, skipped, total)
+        if ratio > 0.40:
+            logger.warning(
+                "Reference Skip: suspected false positive "
+                "(%.0f%% of layout height, %s/%s fragments); "
+                "preserving native translation for this document",
+                ratio * 100, len(skipped), total,
+            )
+            print("[ZOTERO:REF-SKIP] fuse")
+            return frozenset()
     logger.info(
         "Reference Skip: %s section(s), %s paragraph(s) preserved",
         sections, len(skipped),
@@ -236,6 +271,10 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
     # 只在真的保留了段落时上报; 空集(无参考文献/已被保险丝拦下)无需打扰用户。
     if skipped:
         print(f"[ZOTERO:REF-SKIP] ok:{len(skipped)}")
+    elif not sections:
+        # 用户明确开启了跳过却一个标题都没识别到: 静默会让用户以为开关
+        # 坏了(实际是本篇样式不匹配)。给一条可操作的提示。
+        print("[ZOTERO:REF-SKIP] none")
     return frozenset(skipped)
 
 
