@@ -63,8 +63,9 @@ pref-saveGlossary    = Save automatically extracted glossary
 pref-disableGlossary = Disable auto extract glossary
 
 pref-glossary-file-choose = Choose Glossary CSV…
+pref-glossary-file-template = Download template
 pref-glossary-file-clear = Remove
-pref-glossary-file-help = Applies to future pdf2zh_next translations. Use UTF-8 CSV with source,target headers and an optional tgt_lng column. Keep the original file available so the plugin can send it to the Server when translating.
+pref-glossary-file-help = Not sure about the format? Click "Download template", fill in your terms, then upload it via "Choose Glossary CSV". The file is read and sent to the Server when translating.
 pref-noDual          = Do not generate dual file
 pref-noMono          = Do not generate mono file
 pref-skipClean       = Skip clean(maybe improve compatibility)

@@ -227,6 +227,15 @@ function bindPrefEvents() {
             }
         });
 
+    // 术语表模板: source/target 必填列 + 可选 tgt_lng(按目标语言过滤,
+    // 如 zh_CN)。示例行仅演示格式, 用户上传前自行替换。
+    const GLOSSARY_TEMPLATE_CSV = [
+        "source,target,tgt_lng",
+        "attention,注意力,zh_CN",
+        "reinforcement learning,强化学习,zh_CN",
+        "few-shot,小样本,zh_CN",
+        "",
+    ].join("\n");
     const glossaryId = `zotero-prefpane-${config.addonRef}-glossaryFile`;
     const glossaryName = doc.getElementById(`${glossaryId}-name`);
     const refreshGlossaryName = () => {
@@ -259,6 +268,40 @@ function bindPrefEvents() {
         setPref("glossaryFile", "");
         refreshGlossaryName();
     });
+    // 与其向用户解释 CSV 表头规则, 不如直接给一份能用的模板: 下载 → 填好
+    // 术语 → 上传。示例行同时演示了可选的 tgt_lng 列(按目标语言过滤)。
+    doc
+        .getElementById(`${glossaryId}-template`)
+        ?.addEventListener("click", async () => {
+            try {
+                const path = await new ztoolkit.FilePicker(
+                    getString("glossary-picker"),
+                    "save",
+                    [["CSV", "*.csv"]],
+                    "glossary-template.csv",
+                    window,
+                ).open();
+                if (!path) return;
+                const target = path.toLowerCase().endsWith(".csv")
+                    ? path
+                    : `${path}.csv`;
+                await Zotero.File.putContentsAsync(
+                    target,
+                    GLOSSARY_TEMPLATE_CSV,
+                );
+                ztoolkit.getGlobal("alert")(
+                    getString("glossary-template-saved", {
+                        args: { path: target },
+                    }),
+                );
+            } catch (error) {
+                ztoolkit.getGlobal("alert")(
+                    getString("glossary-template-failed", {
+                        args: { error: errorMessage(error) },
+                    }),
+                );
+            }
+        });
 
     // ********************* Server连接检查 *********************
     // 新增：测试Server连接按钮事件

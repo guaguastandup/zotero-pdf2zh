@@ -85,5 +85,7 @@ glossary-error-format = Select a nonempty glossary CSV.
 glossary-error-read = Could not read the glossary. Check that the UTF-8 file is still in the same location, or select it again in settings.
 glossary-error-size = The glossary must be no larger than 1 MiB.
 glossary-error-server = This PDF2zh Server does not support glossary uploads. Update the Server and try again, or remove the selected glossary in the plugin settings.
+glossary-template-saved = Template saved: {$path} — fill in your terms and upload it in the plugin settings.
+glossary-template-failed = Failed to save template: {$error}
 
 custom-service-server-required = This Server does not support custom service configurations. Update the Server and try again.
