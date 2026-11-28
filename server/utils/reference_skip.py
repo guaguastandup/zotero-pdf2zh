@@ -164,8 +164,27 @@ def _exit_reference(paragraph, first_meaningful: bool, new_page: bool) -> bool:
         r"^[a-z](?:[.)])?\s+[a-z][a-z0-9\s,:()\-]{3,}$", text
     ):
         return True
+    # 附录/正文标题出现在文献区内(如 'A' + 'Limitation and Future Work',
+    # 'B Prompts and Templates'): 标题标签本身就是最强的退出证据。
+    if (
+        label in HEADING_LABELS
+        and not _citation_like(_text(paragraph))
+        and len(_text(paragraph)) <= 120
+        and not re.search(r"\b(?:19|20)\d{2}\b", _text(paragraph))
+    ):
+        return True
     if new_page and first_meaningful and not _citation_like(_text(paragraph)):
-        return label in HEADING_LABELS or label in CAPTION_LABELS
+        text_raw = _text(paragraph)
+        # 文献条目在跨页处的三种形态都不退出:
+        #   citation-like(已查)、作者名开头(Surname, F. — 年份在续行碎片里)、
+        #   跨页续行(小写/数字开头或 URL 行)。
+        if re.match(r"^[A-Z][\w'’\-]+,\s+[A-Z]", text_raw) or re.match(
+            r"^(?:[a-z0-9]|URL\s)", text_raw
+        ):
+            return False
+        # 新页以正文/附录内容开头: 文献区到此为止。
+        # 误退的最坏情况 = 文献尾段被翻译; 误留则由面积保险丝兜底。
+        return True
     return False
 
 
