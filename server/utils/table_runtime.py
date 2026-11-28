@@ -53,6 +53,9 @@ from utils.table_structure import (
 
 FLAG = "--zotero-table-mode"
 REFERENCE_FLAG = "--zotero-reference-skip"
+# 增强表格 hook 依赖 babeldoc.format.pdf.document_il.midend.* 的内部结构;
+# 0.7.1 重构后这些模块路径已移除(2026-11-28 实测 import 失败), 在新挂点
+# 落地前保持 fail-closed, 用户通过 [ZOTERO:TABLE-SKIP] 标记看到降级原因。
 SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4")
 logger = logging.getLogger(__name__)
 
@@ -75,6 +78,8 @@ def warn_native_table_fallback():
         version("BabelDOC"),
         ", ".join(SUPPORTED_BABELDOC_VERSIONS),
     )
+    # 短标记走 stdout, server 端翻译成任务消息, 用户知道降级原因。
+    print("[ZOTERO:TABLE-SKIP] native")
 
 
 def prepare_table_runtime_command(command):

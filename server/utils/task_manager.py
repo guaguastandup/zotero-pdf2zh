@@ -58,8 +58,12 @@ class TaskManager:
 
     def update_task(self, task_id, updates):
         with self.lock:
-            if task_id in self.active_tasks:
-                self.active_tasks[task_id].update(updates)
+            task = self.active_tasks.get(task_id)
+            # 已结束(完成/已取消/失败)的任务不接受进度回调回写,
+            # 否则取消后的引擎回调会把状态改回 running。
+            if task is None or task.get("finished"):
+                return
+            task.update(updates)
 
     def get_task(self, task_id):
         with self.lock:

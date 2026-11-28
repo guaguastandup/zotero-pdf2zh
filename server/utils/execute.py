@@ -102,6 +102,9 @@ _REF_SKIP_MESSAGES = {
     "rotated": "参考文献跳过：部分页面为旋转/裁剪页，该页保留原生排版",
 }
 
+# 增强表格降级标记(table_runner 子进程), 同样翻译成任务消息。
+_TABLE_SKIP_MARKER_RE = re.compile(r"\[ZOTERO:TABLE-SKIP\] native")
+
 
 def _report_reference_skip_status(task_id, marker):
     kind = marker.group(1)
@@ -320,6 +323,17 @@ def _parse_progress(text, task_id):
     marker = _REF_SKIP_MARKER_RE.search(clean)
     if marker:
         _report_reference_skip_status(task_id, marker)
+        return
+    if _TABLE_SKIP_MARKER_RE.search(clean):
+        text = "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译"
+        task = task_manager.get_task(task_id) or {}
+        warnings = [w for w in (task.get("warnings") or []) if w != text]
+        warnings.append(text)
+        task_manager.update_task(task_id, {
+            "status": "running",
+            "message": text,
+            "warnings": warnings,
+        })
         return
 
     # 【新增调试日志】把每次 PTY 读取到的"大块头"文本极其原貌（包括 \r 和 \n）打出来

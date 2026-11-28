@@ -12,9 +12,10 @@ Two narrow wraps, both restored afterwards:
 2. validate_settings(): upstream 2.10.2 hard-rejects reasoning efforts other
    than high/max at startup, although the DeepSeek API itself accepts the full
    tier set (low/high/max; the plugin UI offers low). Upstream knows but ships
-   slowly, so the bypass relaxes only that one check and only for tiers the
-   API documents; every other validation error still raises. On 2.9.0 the
-   wrap is a no-op (there is no effort check to relax).
+   slowly, so the bypass relaxes only that one check and only for documented
+   DeepSeek tiers (canonical low/high/max plus the alias names the official
+   docs map onto them); every other validation error still raises. On 2.9.0
+   the wrap is a no-op (there is no effort check to relax).
 
 Never modify installed package files or HTTP clients. Unknown engine
 versions fail closed; a version joins SUPPORTED_PDF2ZH_NEXT only after
