@@ -242,6 +242,7 @@ class PDFTranslator:
             'tableModes': list(TABLE_MODES),
             'referenceSkip': True,  # Protocol support; engine version checked per job.
             'deepseekFlashThinkingPatch': True,  # Runtime validated per job.
+            'engines': ['pdf2zh', 'pdf2zh_next', 'wenyi'],  # Runtime validated per job.
             'supportsGlossaryUpload': True,
             'customServices': True,
             'requestScopedConfig': True,

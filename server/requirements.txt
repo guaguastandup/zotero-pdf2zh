@@ -1,6 +1,7 @@
-flask
-toml
-pypdf
-argparse
+# 版本圈 = 下界(已验证) + 上界(防大版本破坏), 参考 tencentcloud 3.1 地雷。
+# PyMuPDF 按 venv.json.example 的精确钉版保持一致; CI 环境以同一清单安装。
+flask>=3.1,<4
+toml>=0.10,<1
+pypdf>=7.1,<8
 PyMuPDF==1.28.2
-packaging
+packaging>=24,<27

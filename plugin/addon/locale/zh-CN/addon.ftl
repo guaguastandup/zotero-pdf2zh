@@ -85,6 +85,7 @@ glossary-error-format = 请选择非空的 CSV 术语表。
 glossary-error-read = 无法读取术语表。请确认文件仍在原位置且使用 UTF-8 编码，或在设置中重新选择。
 glossary-error-size = 术语表大小不能超过 1 MiB。
 glossary-error-server = 当前 PDF2zh Server 不支持上传术语表。请更新 Server 后重试，或在插件设置中移除已选术语表。
+operation-error-wenyi-server = 当前 PDF2zh Server 不支持 Wenyi 引擎。请更新 Server 后重试，或在插件设置中把翻译引擎改回 pdf2zh / pdf2zh_next。
 glossary-template-saved = 模板已保存：{$path}，填好术语后回到插件设置上传即可。
 glossary-template-failed = 模板保存失败：{$error}
 

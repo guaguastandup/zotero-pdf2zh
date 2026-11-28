@@ -2,6 +2,7 @@ name: Windows Environment CI
 
 on:
     push:
+        branches: [main]
     pull_request:
 
 permissions:

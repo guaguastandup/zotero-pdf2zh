@@ -78,6 +78,7 @@ function harness(
         "./pdf2zhGlossary": {
             readGlossaryFile: async () => "source,target\nattention,注意力\n",
         },
+        "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
         "./pdf2zhTypes": { PDFType: {} },
         "./preferenceScript": { loadLLMApisFromPrefs: () => {} },
         "./pdf2zhServerErrors": serverErrors,

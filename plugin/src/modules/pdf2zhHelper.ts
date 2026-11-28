@@ -26,6 +26,7 @@ import { loadLLMApisFromPrefs } from "./preferenceScript";
 import { translationConfig, wenyiModelOptions } from "./wenyiConfig";
 import axios from "axios";
 import { readGlossaryFile } from "./pdf2zhGlossary";
+import { supportsWenyi } from "./pdf2zhWenyiSupport";
 import {
     ServerRequestError,
     errorMessage,
@@ -135,6 +136,11 @@ export class PDF2zhHelperFactory {
                             }),
                     );
                     checked.set(task.config.serverUrl, health);
+                }
+                // Wenyi 引擎需要 server 明确声明支持(/health engines 字段):
+                // 旧 server 收到 wenyi 任务只会给出晦涩报错, 这里前置拦截。
+                if (task.config.engine === "wenyi" && !supportsWenyi(health)) {
+                    throw new Error(getString("operation-error-wenyi-server"));
                 }
                 if (
                     (glossaryStored || glossaryPath) &&

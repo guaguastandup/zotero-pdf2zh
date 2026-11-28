@@ -110,6 +110,7 @@ export async function probeServerHealth(
     serverUrl: string;
     version: string;
     supportsGlossaryUpload?: true;
+    engines?: string[];
 }> {
     const serverUrl = normalizeServerAddress(value);
     const response = await withServerTransport(serverUrl, "check", () =>
@@ -128,6 +129,7 @@ export async function probeServerHealth(
         status?: unknown;
         version?: unknown;
         supportsGlossaryUpload?: unknown;
+        engines?: unknown;
     } | null;
     if (
         !data ||
@@ -147,6 +149,9 @@ export async function probeServerHealth(
         version: data.version,
         ...(data.supportsGlossaryUpload === true
             ? { supportsGlossaryUpload: true as const }
+            : {}),
+        ...(Array.isArray(data.engines)
+            ? { engines: data.engines.filter((e) => typeof e === "string") }
             : {}),
     };
 }
