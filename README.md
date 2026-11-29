@@ -29,10 +29,6 @@
 
 
 >
-> 📢 重要通知(2026年8月19日): 本插件正在进行全面重构，预期九月份发布新版本，暂时不会在群里及时解答目前版本相关的问题，请自行向AI提问或阅读本文档～也请开发者暂时不要对本仓库提交贡献，因为无法和新版本进行合并。
->
-> 
->
 > 📦 **下载最新版本：** [Zotero 插件 XPI](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [Server](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) · [完整文档](https://zotero-pdf2zh.github.io/) · [开发者指南](CONTRIBUTING.md)
 
 </div>
@@ -75,24 +71,10 @@
 - 跳转至本项目总结的常见问题：[常见问题(FAQ)](https://github.com/guaguastandup/zotero-pdf2zh?tab=readme-ov-file#%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98faq)
 - 基础问题（例如如何安装python，如何安装conda等问题）请向AI提问
 - 在github issue区提问
-- QQ群提问:
+- QQ群提问: 1-10 群已满，请加 **11 群 1043819190** 或 **12 群 635857533**（入群口令 github）
     - 提问时需要遵循规则: **确保已经阅读过issue区和常见问题文档，重复问题不会得到回复。确定问题为新问题后, 将终端报错复制到txt文件, 并截图zotero插件设置端配置**
-    - 1群: 971960014(已满)
-    - 2群: 897867369(已满)
-    - 3群: 1064375380(已满)
-    - 4群: 443031486(已满)
-    - 5群: 1064435415(已满)
-    - 6群: 1083772600(已满)
-    - 7群: 930368730(已满)
-    - 8群: 1093571926(已满)
-    - 9群: 1108984892(已满)
-    - 10群: 1128045982(已满)
-    - 11群: 1043819190
-    - 12群: 635857533
-    - 入群口令: github
 - 📢 **翻译环境**：当前测试基线为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。交互式启动时，已有环境不匹配基线会询问是否更新；可选择保留现有环境。每个 Server 版本与依赖基线组合只提示一次。DeepSeek V4 思考控制的最低引擎版本仍为 2.9.0。
-    - 🔧 如果之前选择了 `N`、更新失败，或希望主动维护环境，可在 `server` 目录运行 `python update_packages.py`。该命令会沿用已有 uv/conda；没有现有环境时优先 uv。
-- 📢 重要通知(2026年8月19日): 本插件正在进行全面重构，预期九月份发布新版本，暂时不会在群里及时解答目前版本相关的问题，请自行向AI提问或阅读本文档～也请开发者暂时不要对本仓库提交贡献，因为无法和新版本进行合并。
+    - 🔧 环境更新方法见下方[第七步：关于包更新](#第七步-关于包更新)。
 
 # 安装说明
 
@@ -202,13 +184,7 @@ uv run --python 3.12 --with-requirements requirements.txt server.py
 ```shell
 # 1. 创建环境（仅首次需要）
 conda create -n zotero-pdf2zh-server python=3.12 -y
-> 🔄 **更新翻译环境（推荐方式）**：依赖有新版本时，在 `server` 目录运行
->
-> ```shell
-> python update_packages.py --engine all
-> ```
->
-> 该命令会自动沿用已有 uv/conda 环境、按 `config/venv.json.example` 的官方清单安装/更新（含版本约束），并自动探测可用下载源。**请勿使用本仓库 `server/warmup/` 下的旧安装脚本**，它们仅为兼容保留、清单可能滞后。
+> 🔄 **更新翻译环境**：依赖有新版本时，在 `server` 目录运行 `python update_packages.py --engine all`（详见[第七步：关于包更新](#第七步-关于包更新)）。
 # 2. 激活环境
 conda activate zotero-pdf2zh-server
 # 3. 安装依赖（仅首次需要）
@@ -236,7 +212,7 @@ python server.py --env_tool=conda
 ### 注意事项
 
 - **uv 用户**：安装后请不要移动或重命名 `server` 文件夹（会影响环境路径）。
-- **conda 用户**：环境存储在 conda 的 envs 目录中，可以安全移动 `server` 文件夹。新版 Server/`update_packages.py` 会自动沿用已有 conda 环境；新安装仍优先 uv。
+- **conda 用户**：环境存储在 conda 的 envs 目录中，可以安全移动 `server` 文件夹；更新时会自动沿用已有 conda 环境。
 - **远程 Server 用户**：默认只监听 `127.0.0.1`。确实需要其他设备访问时显式添加 `--host 0.0.0.0`，并自行配置防火墙/可信网络。
 
 ## 第四步：下载并安装插件
@@ -353,7 +329,7 @@ python server.py --env_tool=conda
 | ----------------------- | ---------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | 免费&免配置的翻译服务   | siliconflowfree  | 基于硅基流动提供的GLM4-9B模型, 仅支持翻译引擎pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务 | 1. 此服务无需选择qps，默认为20<br />2.此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持pdf2zh_next引擎 |
 | 免费&免配置的翻译服务   | bing/google      | bing/google的官方机器翻译                                    | bing和goole的翻译服务都存在限流，如果翻译失败，请将并发数设置调至2及以下重试 |
-| 具有优惠/赠送的翻译服务 | openaliked       | 加入[火山引擎协作计划](https://console.volcengine.com/ark/region:ark+cn-beijing/openManagement?OpenAuthorizeModal=true&OpenTokenDrawer=false)，个人用户每个模型每天最多赠送50w token（模型已下架，不再推荐） | 1. 协作计划的额度赠送规则是：按照前一天参加协作的token量等额计算（例如您昨天使用了10w token，那么今天的赠送额度则为10w token）上限为50w，请注意检查自己的额度使用情况，避免超额<br />2. 此服务支持高并发数：可设置并发数为500~1000 |
+| 具有优惠/赠送的翻译服务 | openaliked       | 加入[火山引擎协作计划](https://console.volcengine.com/ark/region:ark+cn-beijing/openManagement?OpenAuthorizeModal=true&OpenTokenDrawer=false)，个人用户每个模型每天最多赠送50w token | 1. 协作计划的额度赠送规则是：按照前一天参加协作的token量等额计算（例如您昨天使用了10w token，那么今天的赠送额度则为10w token）上限为50w，请注意检查自己的额度使用情况，避免超额<br />2. 此服务支持高并发数：可设置并发数为500~1000 |
 | 具有优惠/赠送的翻译服务 | silicon          | 通过邀请好友可以获得14元赠送金额                             | 1. 此服务url需填写为: `https://api.siliconflow.cn/v1`，如果后面有completions等后缀，请删除。<br />2. 此服务免费版支持的线程数较低，建议设置为6左右 |
 | 具有优惠/赠送的翻译服务 | zhipu            | 智谱部分模型可支持免费调用                                   | 免费服务的并发数不要设置过高，建议设置为6以内                |
 | 高质量服务              | aliyunDashScope  | 翻译效果较好，新用户有赠送额度，可以尝试                     | 选择LLM API配置管理中的默认模型选项                          |
