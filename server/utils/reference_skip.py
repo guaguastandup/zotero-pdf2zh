@@ -111,6 +111,19 @@ def _is_reference_heading(paragraph) -> bool:
     )
 
 
+# 证据专用: 文献条目"开头"的强形态(编号制/作者-年份/作者名, 姓氏, 逗号)。
+# 比 _citation_like 严格——后者会命中正文散文里的 doi.org/arXiv 链接,
+# 而"数据集发布段/文献计量研究"类正文恰好会密集出现这类链接。
+_ENTRY_START_RE = re.compile(
+    r"^(?:\[\s*\d{1,4}\s*\]|\d{1,4}[.)]\s|[A-Z][\w'’\-]+,\s*[A-Z]"
+    r"|[A-Z][\w'’\-]+\s+et\s+al\.)"
+)
+
+
+def _entry_start(text: str) -> bool:
+    return bool(_ENTRY_START_RE.match(str(text or "").strip()) or _AUTHOR_YEAR.match(str(text or "").strip()))
+
+
 def _has_bibliography_evidence(pages, page_index, para_index, heading) -> bool:
     """Reject a body subsection or contents entry named 'References'.
 
@@ -130,7 +143,7 @@ def _has_bibliography_evidence(pages, page_index, para_index, heading) -> bool:
                 return False
             if _label(paragraph) in HEADING_LABELS and not _citation_like(text):
                 return False
-            if _citation_like(text):
+            if _entry_start(text):
                 examples += 1
                 if examples >= 2:
                     return True
