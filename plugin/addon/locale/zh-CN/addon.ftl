@@ -56,11 +56,9 @@ server-error-invalid-address-title = PDF2zh Server 地址格式不正确
 server-error-invalid-address-help = 请打开 Zotero 设置 → PDF2zh，核对“Python Server IP”。地址需要包含 http:// 或 https://、主机和端口，例如 http://localhost:8890。请填写 Server 地址，不要填写模型服务的 API 地址或附带查询参数的网页地址。
 server-error-unreachable-title = 暂时无法连接到 PDF2zh Server
 server-error-unreachable-help =
-    Server 可能还没有启动，或插件填写的地址、端口不正确。
-    1. 先启动 PDF2zh Server，等待窗口显示服务已启动，并保持窗口打开。
-    2. 打开 Zotero 设置 → PDF2zh，核对“Python Server IP”与 Server 窗口中的地址一致。
-    3. 点击“测试连接”，连接成功后再操作。
-    如果使用另一台电脑或远程 Server，请确认该电脑的服务和网络可用。
+    1. 启动 Server，等终端显示启动完成。
+    2. 核对插件“Python Server IP”与 Server 终端打印的地址一致。
+    3. 点“测试连接”，成功后再翻译。
 server-error-timeout-title = 连接 PDF2zh Server 超时
 server-error-timeout-help = Server 没有及时响应。请确认 Server 窗口仍在运行，核对地址与端口；使用远程 Server 时也请检查网络。随后在 Zotero 设置 → PDF2zh 中点击“测试连接”。
 server-error-unexpected-response-title = Server 地址或版本可能不匹配

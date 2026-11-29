@@ -56,11 +56,9 @@ server-error-invalid-address-title = The PDF2zh Server address is invalid
 server-error-invalid-address-help = Open Zotero Settings → PDF2zh and check “Python Server IP”. Use an address with http:// or https://, a host and port, for example http://localhost:8890. Enter the PDF2zh Server address, not the model provider's API URL or a webpage URL with query parameters.
 server-error-unreachable-title = Cannot connect to PDF2zh Server right now
 server-error-unreachable-help =
-    The Server may not be running, or the address or port may be incorrect.
-    1. Start PDF2zh Server, wait until it is running, and keep its window open.
-    2. Open Zotero Settings → PDF2zh and match “Python Server IP” to the address shown in the Server window.
-    3. Click “Test Connection” and try again after it succeeds.
-    For a Server on another computer, also check that computer's service and network connection.
+    1. Start the Server and wait until the terminal shows it is ready.
+    2. Make sure "Python Server IP" matches the address printed in the Server terminal.
+    3. Click "Test Connection", then translate.
 server-error-timeout-title = The connection to PDF2zh Server timed out
 server-error-timeout-help = The Server did not respond in time. Check that its window is still running and verify the address and port. For a remote Server, check the network too. Then use “Test Connection” in Zotero Settings → PDF2zh.
 server-error-unexpected-response-title = The Server address or version may not match
