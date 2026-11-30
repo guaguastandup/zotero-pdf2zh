@@ -9,6 +9,7 @@ from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.table_runtime import prepare_table_runtime_command
+from utils.progress_display import progress_command, execute_progress
 
 import collections
 import threading as _threading
@@ -312,7 +313,16 @@ def execute_with_progress(cmd, task_id, args, env_manager):
     if sys.platform != "win32":
         _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
     else:
-        _execute_with_inherit(final_cmd, final_env, task_id, cols)
+        structured_cmd = progress_command(final_cmd, final_env)
+        if structured_cmd:
+            def record_output(line):
+                _record_engine_text(line, task_id)
+                if '[ZOTERO:' in line:
+                    _parse_progress(line, task_id)
+
+            execute_progress(structured_cmd, final_env, task_id, on_output=record_output)
+        else:
+            _execute_with_inherit(final_cmd, final_env, task_id, cols)
 
 def _parse_progress(text, task_id):
     """Parse progress info from text and update task_manager."""
