@@ -47,7 +47,7 @@ cd zotero-pdf2zh/docker2
 
 ## 第二步：启动服务
 
-在确保您位于 `zotero-pdf2zh` 文件夹内后，执行以下命令：
+在确保您位于含 Compose 文件的 `zotero-pdf2zh/docker2` 文件夹内后，执行以下命令：
 
 ```shell
 # 首次启动或需要查看日志时，在前台启动

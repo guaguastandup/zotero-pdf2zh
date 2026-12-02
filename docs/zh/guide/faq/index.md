@@ -38,8 +38,8 @@
 
 **常见问题**：
 - 需要什么前置条件？
-  - Python 3.12.0 - [下载](https://www.python.org/downloads/)
-  - Zotero 8 - [下载](https://www.zotero.org/download/)
+  - Python 3.12 - [下载](https://www.python.org/downloads/)
+  - Zotero 7–11 - [下载](https://www.zotero.org/download/)
 - Windows 用户需要管理员权限吗？
   - 常规用户目录安装可用普通账号；出现权限错误时先检查安装目录和缓存目录的写权限。
 
@@ -52,8 +52,8 @@
 **正在做什么**：正在安装 Python 虚拟环境或下载文件
 
 **常见问题**：
-- uv/conda 安装后命令不识别 → [虚拟环境问题](./virtual-env.md#condauv-安装后命令不识别)
-- server.zip 下载失败 → [网络问题](./network.md#serverzip-下载失败)
+- uv/conda 安装后命令不识别 → [虚拟环境问题](./virtual-env.md#conda-uv-安装后命令不识别)
+- server.zip 下载失败 → [网络问题](./network.md#server-zip-下载失败)
 - Python 版本不兼容 → [环境配置问题](./environment.md#python-版本不兼容)
 
 ---
@@ -64,8 +64,8 @@
 
 **常见问题**：
 - 服务启动失败 → [环境配置问题](./environment.md)
-- 端口被占用 (8890) → [网络问题](./network.md#networkerror-when-attempting-to-fetch-resource-)
-- DLL 初始化失败 → [环境配置问题](./environment.md#动态链接库dll初始化例程失败)
+- 端口被占用 (8890) → [网络问题](./network.md#networkerror-when-attempting-to-fetch-resource-🔥)
+- DLL 初始化失败 → [环境配置问题](./environment.md#动态链接库-dll-初始化例程失败-🔥)
 
 ---
 
@@ -95,8 +95,8 @@
 **正在做什么**：第一次尝试翻译 PDF
 
 **常见问题**：
-- 翻译卡住不动 → [网络问题](./network.md#翻译卡在某个地方不动)
-- 扫描版 PDF 翻译失败 → [插件功能问题](./plugin-features.md#scanned-pdf-detected-翻译失败)
+- 翻译卡住不动 → [网络问题](./network.md#翻译卡在某个地方不动-🔥)
+- 扫描版 PDF 翻译失败 → [插件功能问题](./plugin-features.md#scanned-pdf-detected-翻译失败-🔥)
 - 翻译质量不满意 → [翻译服务问题](./translation-service.md#翻译质量不满意)
 
 ---
@@ -113,7 +113,7 @@
 
 2. **搜索文档**
    - 使用 Ctrl+F / Cmd+F 在本文档中搜索错误关键词
-   - 查看 [问题索引](#-问题索引) 中的相关分类
+   - 查看 [问题索引](#📋-问题索引) 中的相关分类
 
 3. **尝试以下方案**
    - 切换端口：`python server.py --port=9999`

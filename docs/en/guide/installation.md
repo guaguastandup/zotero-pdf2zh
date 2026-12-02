@@ -1,5 +1,7 @@
 # Installation Guide
 
+The **v4.1.8** release allows `pdf2zh_next>=2.9.0,<3.0.0`. The current `main` source also reports 4.1.8 and pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+
 This guide applies to Zotero PDF2zh **v4.1.8**. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
 
 ::: tip Before You Begin
@@ -41,7 +43,7 @@ cd server
 
 ## 2. Install Server Runtime Dependencies
 
-This installs only the dependencies required to run the Server itself, such as Flask, TOML and PDF utilities. You do **not** need to install `pdf2zh_next` or BabelDOC manually:
+If you use the uv launch command in step 4, skip this step. Otherwise activate your Server environment first. This installs only the dependencies required to run the Server itself, such as Flask, TOML and PDF utilities. You do **not** need to install `pdf2zh_next` or BabelDOC manually:
 
 ```shell
 python -m pip install -r requirements.txt
@@ -55,7 +57,7 @@ If this machine does not already have a managed translation environment, install
 # macOS / Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Windows PowerShell
+# Windows CMD or PowerShell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
@@ -69,7 +71,7 @@ Existing conda users do not need to migrate to uv. The default `env_tool=auto` k
 
 ## 4. Start the Server
 
-For normal use:
+With uv, run `uv run --python 3.12 --with-requirements requirements.txt server.py` from the extracted Server directory. If you installed the requirements into an activated Python environment in step 2, use:
 
 ```shell
 python server.py
@@ -100,7 +102,7 @@ On the first real `pdf2zh_next` translation, the Server automatically:
 1. chooses the environment manager (uv for a fresh setup);
 2. probes PyPI, USTC, TUNA, Aliyun and optional custom indexes;
 3. finds or creates the canonical environment;
-4. installs the configured engine baseline (pdf2zh_next 2.10.2, BabelDOC 0.7.1 and PyMuPDF 1.28.2 for Server 4.1.8);
+4. installs the configured engine baseline (pdf2zh_next 2.10.2, BabelDOC 0.7.1 and PyMuPDF 1.28.2 on main);
 5. validates dependencies and DeepSeek V4 capability.
 
 If installation fails, retry later with `python update_packages.py`.

@@ -73,7 +73,7 @@
     - 提问时需要遵循规则：
       1. 进群后先阅读群公告
       2. **确保已经阅读过issue区和常见问题文档，重复问题不会得到回复。确定问题为新问题后, 将终端报错复制到txt文件, 并截图zotero插件设置端配置**。发送前请遮住截图中的 API Key，并删去日志里的密钥。
-- 📢 **翻译环境**：当前测试基线为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。交互式启动时，已有环境不匹配基线会询问是否更新；可选择保留现有环境。DeepSeek V4 思考控制的最低引擎版本仍为 2.9.0。
+- 📢 **翻译环境**：GitHub Releases 当前提供 **v4.1.8**。发布包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`；当前 `main` 源码同样显示 4.1.8，但固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。源码版交互式启动时，已有环境不匹配基线会询问是否更新；可选择保留现有环境。DeepSeek V4 思考控制的最低引擎版本仍为 2.9.0。
     - 🔧 环境更新方法见下方[第七步：关于包更新](#第七步-关于包更新)。
 
 # 安装说明
@@ -87,7 +87,7 @@
 ## 第零步：安装Python和Zotero
 
 - **Python**：[下载链接](https://www.python.org/downloads/)，建议安装 3.12 版本
-- **Zotero**：支持 Zotero 7 至 Zotero 11（见[兼容性验收记录](./docs/maintenance/4.1.8-beta.1-testing.md)），如无意外插件会持续支持最新版本，如果Zotero内自动更新失败，请下载最新插件文件重新安装尝试。
+- **Zotero**：正式版 XPI 声明兼容 Zotero 7 至 Zotero 11（各项实测情况见[兼容性验收记录](./docs/maintenance/4.1.8-beta.1-testing.md)），如无意外插件会持续支持最新版本，如果Zotero内自动更新失败，请下载最新插件文件重新安装尝试。
 
 - **打开终端**：
   - **Windows**：按 `Win + R`，输入 `cmd` 打开命令提示符，或从开始菜单打开 PowerShell。按所用终端选择下方命令。
@@ -270,10 +270,8 @@ python server.py --env_tool=conda
 
     - >具体数值请参考您的LLM服务商提供的参数（例如[zhipu](https://www.bigmodel.cn/dev/howuse/rate-limits)）
         >
-        >- 计算公式: `qps = rpm / 60` (RPM = Request Per Minute)
-        >- 对于上游为**qps/rpm限速**：pool size = qps * 10; 
-        >- 对于上游为**并发数限制**: pool size = max(向下取整(0.9*官方并发数限制), 官方并发数限制-20)，qps = pool size
-        >- 如果您不知道怎么设置, 请直接设置qps即可, pool size设置为默认值0即可
+        >- 服务商按 RPM（每分钟请求数）限速时，可用 RPM ÷ 60 估算平均 QPS；如果仍遇到限流，再降低速率。
+        >- Pool Size 通常保留默认值 0，由引擎决定并发。服务商另有同时请求数上限时，再按该上限设置。
     
     - 翻译引擎pdf2zh的自定义字体：
     
@@ -317,13 +315,13 @@ python server.py --env_tool=conda
 | **自定义字体** | ✅ 支持更换自定义字体 | ❌ 不支持 |
 | **配置文件** | `config.json` | `config.toml` |
 | **双语模式** | 原文与译文交替分页（TB） | 默认为 Left&Right |
-| **术语表功能** | ❌ 不支持 | ✅ 自动提取术语，也可导入自定义 CSV |
+| **术语表功能** | ❌ 不支持 | ✅ 自动提取术语；用当前 main 的配套插件和 Server 还可导入自定义 CSV |
 | **表格翻译** | ❌ 不支持 | ✅ 支持表格内容翻译 |
 | **OCR兼容** | ❌ 不支持 | ✅ 支持 OCR 兼容模式和自动 OCR |
 | **支持的翻译服务** | 支持海量翻译服务 | 提供免费 siliconflowfree |
 | **上游项目** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
 
-插件也支持文译（Wenyi）。[Wenyi GitHub 项目与特性](https://github.com/BigDawnGhost/wenyi) · [在 Zotero 中使用文译](./docs/zh/guide/wenyi.md)
+当前 `main` 的插件和 Server 也支持文译（Wenyi）；正式发布的 v4.1.8 安装包提供 PDF2zh 和 PDF2zh_next。[Wenyi GitHub 项目与特性](https://github.com/BigDawnGhost/wenyi) · [在 Zotero 中使用文译](./docs/zh/guide/wenyi.md)
 
 **翻译服务配置**
 
@@ -348,10 +346,10 @@ python server.py --env_tool=conda
 
 | 服务类型                | 服务名称         | 服务介绍                                                     | 💡注意事项                                                    |
 | ----------------------- | ---------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
-| 免费&免配置的翻译服务   | siliconflowfree  | 基于硅基流动提供的GLM4-9B模型, 仅支持翻译引擎pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务 | 1. 初次试译可保留插件默认 QPS<br />2.此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持pdf2zh_next引擎 |
+| 免费&免配置的翻译服务   | siliconflowfree  | 免 Key 服务，仅支持翻译引擎pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务 | 1. 初次试译可保留插件默认 QPS<br />2.此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持pdf2zh_next引擎 |
 | 免费&免配置的翻译服务   | bing/google      | bing/google的官方机器翻译                                    | bing和google的翻译服务都存在限流，如果翻译失败，请将并发数设置调至2及以下重试 |
-| 具有优惠/赠送的翻译服务 | openailiked       | 加入[火山引擎协作计划](https://console.volcengine.com/ark/region:ark+cn-beijing/openManagement?OpenAuthorizeModal=true&OpenTokenDrawer=false)，个人用户每个模型每天最多赠送50w token | 1. 协作计划的额度赠送规则是：按照前一天参加协作的token量等额计算（例如您昨天使用了10w token，那么今天的赠送额度则为10w token）上限为50w，请注意检查自己的额度使用情况，避免超额<br />2. 此服务支持高并发数：可设置并发数为500~1000 |
-| 具有优惠/赠送的翻译服务 | silicon          | 通过邀请好友可以获得14元赠送金额                             | 1. 此服务url需填写为: `https://api.siliconflow.cn/v1`，如果后面有completions等后缀，请删除。<br />2. 此服务免费版支持的线程数较低，建议设置为6左右 |
+| 具有优惠/赠送的翻译服务 | openailiked       | 加入[火山引擎协作计划](https://console.volcengine.com/ark/region:ark+cn-beijing/openManagement?OpenAuthorizeModal=true&OpenTokenDrawer=false)，可在账户中查看适用额度 | 在服务商控制台确认所用模型的余额、RPM 和并发限制，再设置 QPS 和 Pool Size |
+| 具有优惠/赠送的翻译服务 | silicon          | 邀请奖励以服务商当前活动为准                             | 1. 此服务url需填写为: `https://api.siliconflow.cn/v1`，如果后面有completions等后缀，请删除。<br />2. 此服务并发限制以账号和模型为准 |
 | 具有优惠/赠送的翻译服务 | zhipu            | 智谱部分模型可支持免费调用                                   | 免费服务的并发数不要设置过高，建议设置为6以内                |
 | 高质量服务              | AliyunDashScope  | 翻译效果较好，新用户有赠送额度，可以尝试                     | 选择LLM API配置管理中的默认模型选项                          |
 | 高质量服务              | deepseek（推荐！） | 翻译效果好，有缓存命中机制                                   | 推荐 `deepseek-v4-flash`；新配置默认关闭思考。开关控制均需要 `pdf2zh_next >= 2.9.0` |
@@ -395,7 +393,7 @@ Python 翻译环境（`pdf2zh_next` / BabelDOC）是另一件事。普通用户�
 python update_packages.py
 ```
 
-它会沿用已有 uv/conda，按随 Server 提供的配置安装固定测试组合：`pdf2zh_next==2.10.2`、`BabelDOC==0.7.1`、`PyMuPDF==1.28.2`。固定版本可能将更高版本调整回这组基线；更新前可运行 `python manage_packages.py status` 查看当前版本。交互式启动只有在三项均匹配时才跳过更新提示；选择暂不更新仍可继续使用已有环境。
+它会沿用已有 uv/conda，并按安装包随附的配置更新。当前 `main` 源码的固定测试组合为：`pdf2zh_next==2.10.2`、`BabelDOC==0.7.1`、`PyMuPDF==1.28.2`。固定版本可能将更高版本调整回这组基线；更新前可运行 `python manage_packages.py status` 查看当前版本。交互式启动只有在三项均匹配时才跳过更新提示；选择暂不更新仍可继续使用已有环境。
 
 Server 的裁剪库与翻译引擎环境可能不同。`update_packages.py` 只维护翻译环境；请在**实际启动 Server 的 Python 环境**中运行 `python -m pip install -r requirements.txt` 更新裁剪依赖。使用 `uv run --python 3.12 --with-requirements requirements.txt server.py` 启动时，uv 会按该文件准备 Server 依赖。
 
@@ -462,7 +460,7 @@ uv venv --seed zotero-pdf2zh-server --python 3.12
 source ./zotero-pdf2zh-server/bin/activate
 
 # 安装 Server 和所选引擎的依赖
-python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 "bitstring>=4.3.0,<5"
+python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 启动服务
 python server.py --enable_venv=False
@@ -478,7 +476,7 @@ conda create -n zotero-pdf2zh-server python=3.12 -y
 conda activate zotero-pdf2zh-server
 
 # 安装 Server 和所选引擎的依赖
-python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 "bitstring>=4.3.0,<5"
+python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 启动服务
 python server.py --env_tool=conda --enable_venv=False
@@ -587,6 +585,8 @@ source ~/.bashrc
 
 # 常见问题（FAQ）
 
+Server 重启后一直等待、裁剪长文件名失败，或设置对部分服务不生效时，可查[当前源码版已知问题和处理方法](https://zotero-pdf2zh.github.io/zh/guide/faq/plugin-features.html#known-issues)。
+
 ### 关于网络
 
 -   **【🔥高频问题】Q：我遇到了网络问题（NetworkError when attempting to fetch resource），该怎么办？**
@@ -608,7 +608,7 @@ source ~/.bashrc
 -   A：
     -   如果终端显示正在下载字体或模型，首次启动可能需要等待；出现 `assets download failed` 时再按下面的方法排查。
     -   您可以：
-        -   Windows 用户可访问 pdf2zh_next 的 release: https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases, 下载其中的exe包，例如：pdf2zh-v2.6.4-BabelDOC-xxx-with-assets-win64.zip
+        -   Windows 用户可访问 pdf2zh_next 的 release: https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases, 选择与实际引擎及 BabelDOC 版本匹配的 Windows `with-assets` 包；在同一账号下确认资源缓存位置
             -   如果由于网络问题无法下载, 请加入QQ群下载群文件
         -   解压后打开其中的pdf2zh.exe，然后打开命令行中提示的gui路径(`http://127.0.0.1:7860/`)，翻译一篇文章后退出。
         -   回到插件重新翻译。
@@ -757,6 +757,8 @@ source ~/.bashrc
 [![tcpsoftware](https://img.shields.io/static/v1?label=@tcpsoftware&message=Contributor&color=2d5a27&labelColor=f5fbf0&style=flat-square&logo=github&logoColor=2d5a27)](https://github.com/tcpsoftware)
 
 # 如何支持我
+
+下方邀请活动的奖励和价格由服务商调整，参与前请以活动页面为准。
 
 💐 免费开源插件，您的支持是我继续开发的动力～祝您科研/工作/学习顺利!
 - 赞助时, 请在备注中留下您希望出现在赞助者名单的姓名或昵称💗

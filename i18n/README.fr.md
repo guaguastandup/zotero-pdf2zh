@@ -1,21 +1,21 @@
 <div align="center">
 
-![Zotero PDF2zh](./favicon@0.5x.svg)
+![Zotero PDF2zh](../favicon@0.5x.svg)
 
 <h2 id="title">Zotero PDF2zh</h2>
 
-[![zotero target version](https://img.shields.io/badge/Zotero-8-blue?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/download/)
+[![zotero target version](https://img.shields.io/badge/Zotero-7--11-blue?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/download/)
 [![Using Zotero Plugin Template](https://img.shields.io/badge/Using-Zotero%20Plugin%20Template-blue?style=flat-square&logo=github)](https://github.com/windingwind/zotero-plugin-template)
 ![Downloads release](https://img.shields.io/github/downloads/guaguastandup/zotero-pdf2zh/total?color=yellow)
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 
 Utilisez [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) et [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) dans Zotero pour la traduction de PDF
 
-Version v4.0.0 | [Ancienne version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+Version v4.1.8 | [Ancienne version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
 
 **📝 Langues disponibles:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
-> **Note:** Cette traduction a été générée par l'IA et peut contenir des imprécisions. Pour les informations les plus précises, veuillez vous référer à la [version chinoise originale](README.md).
+> **Note:** Cette traduction a été générée par l'IA et peut contenir des imprécisions. Pour les informations les plus précises, veuillez vous référer à la [version chinoise originale](../README.md).
 
 </div>
 
@@ -29,17 +29,21 @@ Ce guide vous accompagnera dans l'installation et la configuration du plugin Zot
 - Allez aux FAQ : [Questions Fréquentes](#frequently-asked-questions-faq)
 - Posez des questions de base (comme installer Python, conda, etc.) à l'IA
 - Posez des questions dans les GitHub Issues
-- Rejoignez le groupe QQ : Groupe 5 : 1064435415（code d'entrée : voir la page GitHub / Gitee officielle）
+- [Groupes QQ actuels](../README.md#如何使用本插件)
 
 # Guide d'Installation
 
+**Message à copier dans votre agent**
+
+> Suis le guide officiel <https://zotero-pdf2zh.github.io/zh/guide/agent-install.html> pour configurer Zotero PDF2zh. Vérifie mon installation, aide-moi à choisir le service et laisse-moi saisir ma clé API si nécessaire. Montre-moi comment traduire une page et, pour un Server local, crée et teste avec moi un raccourci de lancement.
+
 ## Étape 0 : Installer Python et Zotero
 
-- [Lien de téléchargement Python](https://www.python.org/downloads/) - Version 3.12.0 recommandée
+- [Lien de téléchargement Python](https://www.python.org/downloads/) - Version 3.12 recommandée
 
-- Le plugin prend en charge [Zotero 8](https://www.zotero.org/download/)
+- Le plugin prend en charge [Zotero 7–11](https://www.zotero.org/download/)
 
-- Ouvrez un terminal/cmd (les utilisateurs Windows doivent utiliser cmd.exe en mode **Administrateur**)
+- Ouvrez CMD ou PowerShell avec votre compte Windows habituel.
 
 ## Étape 1 : Installer uv/conda
 
@@ -49,7 +53,7 @@ Ce guide vous accompagnera dans l'installation et la configuration du plugin Zot
 ```shell
 # Méthode 1 : Installation par script (recommandé)
 # macOS/Linux
-wget -qO- https://astral.sh/uv/install.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh
 # Windows
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 
@@ -74,12 +78,14 @@ conda --version
 
 ## Étape 2 : Télécharger les Fichiers du Projet
 
+Sous Windows, téléchargez [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip), décompressez-le et ouvrez CMD ou PowerShell dans le dossier contenant server.py et requirements.txt. Les commandes ci-dessous concernent macOS/Linux.
+
 ```shell
 # 1. Créez et entrez dans le dossier zotero-pdf2zh
 mkdir zotero-pdf2zh && cd zotero-pdf2zh
 
 # 2. Téléchargez et extrayez le dossier server
-wget https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/refs/heads/main/server.zip
+curl -fLO https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
 unzip server.zip
 
 # 3. Entrez dans le dossier server
@@ -96,7 +102,7 @@ Vous devez seulement choisir un outil d'environnement virtuel : `uv` ou `conda`
 
 ```shell
 # uv run créera automatiquement l'environnement virtuel et installera les dépendances nécessaires
-uv run --with flask --with toml --with pypdf --with pymupdf --with packaging server.py
+uv run --python 3.12 --with-requirements requirements.txt server.py
 ```
 
 **2. Si vous choisissez conda**
@@ -119,7 +125,7 @@ conda activate zotero-pdf2zh-server
 **Étape 3 : Installer les dépendances**
 
 ```shell
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 **Étape 4 : Démarrer le service**
@@ -154,7 +160,7 @@ La fonction de traduction dépend de ce script Python, **vous devez garder le sc
 | `--update_source` | Sélection de la source de mise à jour | `python server.py --update_source="github"` |
 | `--enable_mirror` | Accélération miroir | `python server.py --enable_mirror=False` |
 | `--mirror_source` | Source miroir personnalisée | `python server.py --mirror_source="URL"` |
-| `--enable_winexe` | Mode Windows exe | `python server.py --enable_winexe=True --winexe_path='PATH'` |
+| `--enable_winexe` | Mode Windows exe | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
 ::: tip Note
 - update_source options : `github` / `gitee` (par défaut)
@@ -169,7 +175,7 @@ La fonction de traduction dépend de ce script Python, **vous devez garder le sc
 
 ## Étape 4 : Télécharger et Installer le Plugin
 
-Téléchargez v4.0.0 [ici](https://github.com/guaguastandup/zotero-pdf2zh/releases/download/v4.0.0/zotero-pdf-2-zh.xpi)
+Téléchargez v4.1.8 [ici](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
 
 Dans Zotero, ouvrez "Outils → Plugins", faites glisser le fichier xpi pour installer. Redémarrez Zotero si nécessaire.
 
@@ -206,9 +212,9 @@ Sauf si vous avez besoin de polices personnalisées ou exigez une vitesse maxima
 
 | Type de Service | Nom du Service | Description |
 |--------------|--------------|-------------|
-| Gratuit & Pas de Config | siliconflowfree | Basé sur le modèle GLM4-9B de SiliconFlow (pdf2zh_next uniquement) |
+| Gratuit & Pas de Config | siliconflowfree | pdf2zh_next |
 | Gratuit & Pas de Config | bing/google | Traduction automatique officielle |
-| Réduit | openaliked | Plan de collaboration Volcano Engine - 500k tokens/jour |
+| Réduit | openailiked | Consultez les quotas actuels dans votre compte fournisseur. |
 | Réduit | silicon | Récompenses d'invitation disponibles |
 | Haute Qualité | deepseek | Bonne traduction, mécanisme de cache |
 | Haute Qualité | aliyunDashScope | Bons résultats, bonus nouveaux utilisateurs |
@@ -227,8 +233,11 @@ Options :
 
 Le plugin et le server prennent en charge la mise à jour automatique. Pour les mises à jour manuelles :
 
-1. Entrez dans l'environnement virtuel
-2. Exécutez : `pip install --upgrade pdf2zh_next babeldoc`
+Dans le dossier du Server, avec le Python utilisé pour le lancer :
+
+```shell
+python update_packages.py
+```
 
 ### Script de Lancement en Un Clic
 
@@ -239,8 +248,8 @@ Vous pouvez configurer un lancement en un clic pour plus de commodité :
 1. Créez un nouveau fichier texte sur le bureau, avec :
 ```bat
 @echo off
-cd /d D:\zotero-pdf2zh\server
-python server.py
+cd /d "D:\zotero-pdf2zh\server" || exit /b 1
+uv run --python 3.12 --with-requirements requirements.txt server.py
 pause
 ```
 
@@ -260,7 +269,7 @@ nano ~/.bashrc
 
 2. Ajoutez un alias à la fin (modifiez le chemin si nécessaire) :
 ```shell
-alias pdf2zh-start='cd /path/to/zotero-pdf2zh/server && python server.py'
+alias pdf2zh-start='cd /path/to/zotero-pdf2zh/server && uv run --python 3.12 --with-requirements requirements.txt server.py'
 ```
 
 3. Sauvegardez et exécutez :
@@ -278,7 +287,7 @@ source ~/.bashrc
 
 **Q : Installation uv/conda échouée, puis-je sauter l'environnement virtuel ?**
 
-R : Si vous n'utilisez qu'un seul moteur et avez Python 3.12.0 globalement, vous pouvez désactiver la gestion de l'environnement virtuel :
+R : Si vous n'utilisez qu'un seul moteur et avez Python 3.12 globalement, vous pouvez désactiver la gestion de l'environnement virtuel :
 ```shell
 python server.py --enable_venv=False
 ```
@@ -288,7 +297,7 @@ python server.py --enable_venv=False
 **Q : NetworkError lors de la tentative de récupération de ressources ?**
 
 R :
-- Assurez-vous que le plugin est en version 3.0.x
+- Vérifiez les versions du plugin et du Server sur la page de la dernière version.
 - Gardez server.py en cours d'exécution
 - Vérifiez si le port 8890 est occupé
 - Essayez de changer de port
@@ -303,9 +312,7 @@ R : pdf2zh_next télécharge les assets lors de la première exécution. C'est l
 **Q : Routine d'initialisation DLL échouée ?**
 
 R :
-- Downgradez le paquet onnx à la version `1.16.1` dans l'environnement virtuel
-- Essayez d'installer vs_redist.x86.exe au lieu de x64
-- Pour macOS anciennes versions, utilisez Python 3.11
+- Identifiez la DLL et l’architecture de Python, puis consultez le [guide de dépannage](https://zotero-pdf2zh.github.io/en/guide/faq/environment.html).
 
 ### À Propos des Services Distants
 
@@ -315,7 +322,7 @@ R : Seuls les services gratuits comme siliconflowfree ou bing/google fonctionnen
 
 **Q : Trop de tokens consommés ?**
 
-R : Un document de 10 pages consomme typiquement 70-100k tokens. Essayez de désactiver l'extraction de terminologie dans les paramètres pdf2zh_next.
+Vérifiez la consommation réelle auprès du fournisseur. Le glossaire et les nouvelles tentatives peuvent l’augmenter.
 
 ### À Propos des Fonctions du Plugin
 

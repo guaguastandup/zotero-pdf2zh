@@ -9,8 +9,8 @@
 **正在做什么**：准备开始安装插件
 
 **需要准备**：
-- [Python 3.12.0](https://www.python.org/downloads/)
-- [Zotero 8](https://www.zotero.org/download/)
+- [Python 3.12](https://www.python.org/downloads/)
+- [Zotero 7–11](https://www.zotero.org/download/)
 - Windows 用户请选择当前账号可写、空间充足的安装目录
 
 **下一步**：[安装指南](../installation)
@@ -25,8 +25,8 @@
 
 | 问题 | 解决方案 |
 |------|----------|
-| uv/conda 安装后命令不识别 | [虚拟环境问题 →](./virtual-env.md#condauv-安装后命令不识别) |
-| server.zip 下载失败 | [网络问题 →](./network.md#serverzip-下载失败) |
+| uv/conda 安装后命令不识别 | [虚拟环境问题 →](./virtual-env.md#conda-uv-安装后命令不识别) |
+| server.zip 下载失败 | [网络问题 →](./network.md#server-zip-下载失败) |
 | Python 版本不兼容 | [环境配置问题 →](./environment.md#python-版本不兼容) |
 
 ---
@@ -40,8 +40,8 @@
 | 问题 | 解决方案 |
 |------|----------|
 | 服务启动失败 | [环境配置问题 →](./environment.md) |
-| 端口被占用 (8890) | [网络问题 →](./network.md#networkerror-when-attempting-to-fetch-resource-) |
-| DLL 初始化失败 | [环境配置问题 →](./environment.md#动态链接库dll初始化例程失败) |
+| 端口被占用 (8890) | [网络问题 →](./network.md#networkerror-when-attempting-to-fetch-resource-🔥) |
+| DLL 初始化失败 | [环境配置问题 →](./environment.md#动态链接库-dll-初始化例程失败-🔥) |
 
 **检查清单**：
 - [ ] server.py 正在运行
@@ -81,7 +81,7 @@
 **检查清单**：
 - [ ] Python Server IP 设置为 `http://127.0.0.1:8890`
 - [ ] 已选择翻译引擎 (pdf2zh 或 pdf2zh_next)
-- [ ] 已配置或激活 LLM API
+- [ ] 使用自有 API 时已配置并激活；SiliconFlowFree 可以免 Key 试译
 
 ---
 
@@ -93,10 +93,10 @@
 
 | 问题 | 解决方案 |
 |------|----------|
-| 翻译卡住不动 | [网络问题 →](./network.md#翻译卡在某个地方不动) |
-| 扫描版 PDF 翻译失败 | [插件功能问题 →](./plugin-features.md#scanned-pdf-detected-翻译失败) |
+| 翻译卡住不动 | [网络问题 →](./network.md#翻译卡在某个地方不动-🔥) |
+| 扫描版 PDF 翻译失败 | [插件功能问题 →](./plugin-features.md#scanned-pdf-detected-翻译失败-🔥) |
 | 翻译质量不满意 | [翻译服务问题 →](./translation-service.md#翻译质量不满意) |
-| bing/google 中途报错 | [网络问题 →](./network.md#binggoogle-翻译报错或中止) |
+| bing/google 中途报错 | [网络问题 →](./network.md#bing-google-翻译报错或中止-🔥) |
 
 **检查清单**：
 - [ ] server.py 终端有日志输出
@@ -127,7 +127,7 @@ DeepSeek API Key is Required
 OSError: Microsoft Visual C++ Redistributable is not installed
 ```
 **含义**：缺少 Visual C++ 运行库
-**解决**：[环境配置问题](./environment.md#动态链接库dll初始化例程失败)
+**解决**：[环境配置问题](./environment.md#动态链接库-dll-初始化例程失败-🔥)
 
 **示例 3**：
 ```
@@ -181,7 +181,7 @@ python server.py
 
 | 错误信息 | 可能原因 | 快速解决 |
 |----------|----------|----------|
-| `NetworkError` | 端口/防火墙 | 切换端口到 9999 |
+| `NetworkError` | 连接、端口或防火墙 | 先检查实际 Server 地址的 `/health`；确认占用后同步修改 Server 和插件端口 |
 | `DLL initialization failed` | 缺少 VC++ | [安装 VC++ 运行库](https://aka.ms/vs/17/release/vc_redist.x64.exe) |
 | `Failed to canonicalize` | 移动了 server 文件夹 | 重新安装或删除虚拟环境文件夹 |
 | `Scanned PDF detected` | 需要先 OCR | 用其他工具 OCR 后再翻译 |

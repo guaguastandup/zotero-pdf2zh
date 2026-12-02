@@ -12,4 +12,4 @@ Yes! Use **siliconflowfree** service with pdf2zh_next engine for free translatio
 
 - **siliconflowfree** - Free, no configuration required
 - **deepseek** - High quality, with caching mechanism (recommended)
-- **openaliked** - Volcano Engine, 50w token daily quota
+- **openailiked** - Use an OpenAI-compatible provider. Check the model quota and rate limits in your provider account.

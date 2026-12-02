@@ -161,7 +161,7 @@ npm run docs:dev
 
 ## Get Help
 
-- 💬 Join [QQ Group](https://github.com/guaguastandup/zotero-pdf2zh): Group 5: 1064435415, Group 6: 1083772600 (join code: see the official GitHub/Gitee page)
+- [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 - 📖 Check [FAQ](/en/guide/faq/)
 - 🐛 [Submit an Issue](https://github.com/guaguastandup/zotero-pdf2zh/issues)
 

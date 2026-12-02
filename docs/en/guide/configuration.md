@@ -1,6 +1,6 @@
 # Configuration
 
-This page describes Zotero PDF2zh **v4.1.1** configuration (including v4.1.0 features).
+This page covers v4.1.8 and the current main source. The release and source builds have different capabilities; see [Installation](./installation.md).
 
 ## Plugin Settings
 
@@ -40,7 +40,7 @@ and optional side-by-side bilingual output. Cropping, separate comparison action
 skipped pages and OCR are not supported.
 Your PDF2zh settings are retained when switching back.
 
-1. Update both the plugin and Server, then select **Wenyi** as the engine.
+1. Use matching plugin and Server builds from main. The v4.1.8 release predates Wenyi. Check that `/health` lists `wenyi` in `engines`, then select **Wenyi** as the engine.
 2. Add and activate **DeepSeek** in **LLM API Configuration Management**, supplying
    a key and choosing thinking mode and reasoning effort. The model is fixed to
    `deepseek-flash`; the configured model name, API URL and other extra parameters
@@ -243,7 +243,7 @@ Thinking Control requires a compatible actual `pdf2zh_next` runtime. New configu
 - **Pool Size** limits concurrent workers.
 - **Pool Size = 0 (recommended)** leaves `pool_max_workers` unset so `pdf2zh_next` follows its normal QPS-based behavior.
 
-The old `pool size = qps × 10` guidance is obsolete.
+The old `pool size = qps × 10` guidance is obsolete. For the Bing and Google limitations on a single worker and translated pages, see [known issues](./faq/plugin-features.md#known-issues).
 
 ## Dual PDF Layouts
 

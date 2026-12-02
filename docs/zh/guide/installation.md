@@ -1,5 +1,7 @@
 # 安装指南
 
+GitHub Releases 当前提供 **v4.1.8**。发布包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`；当前 `main` 源码同样显示 4.1.8，但固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
+
 本文档适用于 Zotero PDF2zh **v4.1.8**。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
 
 已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
@@ -118,7 +120,7 @@ python server.py --host 0.0.0.0
 1. 选择环境管理器（无旧环境时优先 uv）；
 2. 测试 PyPI / USTC / TUNA / 阿里云等下载源；
 3. 找到或创建正式环境；
-4. 在当前环境中安装随 Server 配置的版本（4.1.8 测试组合为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`）；
+4. 在当前环境中安装随 Server 配置的版本（当前 main 源码的测试组合为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`）；
 5. 验证依赖和 DeepSeek V4 capability。
 
 如果安装失败，可稍后运行 `python update_packages.py` 重试。

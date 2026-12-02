@@ -31,10 +31,10 @@
 为了获得更好的翻译体验和稳定性，建议您优先自己配置 API Key。
 
 可用的免费/优惠服务：
-- [siliconflowfree](/zh/guide/configuration.md#siliconflowfree) - 硅基流动免费服务
-- [openaliked](/zh/guide/configuration.md#openaliked) - 火山引擎协作计划，每天赠送 50w token
-- [silicon](/zh/guide/configuration.md#silicon) - 通过邀请好友获得赠送金额
-- [zhipu](/zh/guide/configuration.md#zhipu) - 智谱部分模型免费调用
+- [siliconflowfree](/zh/guide/configuration.md#llm-api-配置) - 硅基流动免费服务
+- [openailiked](/zh/guide/configuration.md#llm-api-配置) - 火山引擎协作计划，额度以账号为准
+- [silicon](/zh/guide/configuration.md#llm-api-配置) - 通过邀请好友获得赠送金额
+- [zhipu](/zh/guide/configuration.md#llm-api-配置) - 智谱部分模型免费调用
 
 ---
 
@@ -69,7 +69,7 @@
 
 3. **选择更经济的服务**
    - [deepseek](/zh/guide/configuration.md#deepseek) - 有缓存命中机制，性价比高
-   - [openaliked](/zh/guide/configuration.md#openaliked) - 火山引擎协作计划，每天赠送额度
+   - [openailiked](/zh/guide/configuration.md#llm-api-配置) - 火山引擎协作计划，赠送规则以活动页面为准
 
 ---
 
@@ -96,8 +96,8 @@
 
 | 服务 | 优点 | 缺点 |
 |------|------|------|
-| **openaliked** | 每天 50w token 额度，高并发 | 需要注册火山引擎 |
-| **silicon** | 邀请好友获得 14 元赠送 | 免费版线程数较低 |
+| **openailiked** | 可接入火山引擎，额度和限流以实际模型及账号为准 | 需要注册火山引擎 |
+| **silicon** | 邀请奖励以服务商活动为准 | 免费版线程数较低 |
 | **zhipu** | 部分模型免费调用 | 免费服务并发数限制 |
 
 ### 高质量服务（推荐）
@@ -110,7 +110,7 @@
 ### 选择建议
 
 - **初次尝试**：使用 siliconflowfree
-- **轻度使用**：使用 openaliked（火山引擎）或 zhipu
+- **轻度使用**：使用 openailiked（火山引擎）或 zhipu
 - **长期使用**：使用 deepseek，性价比最高
 
 ---
@@ -174,13 +174,13 @@ QPS 控制每秒发送的请求数。若服务商给出 RPM（每分钟请求数
 
 ### 原因
 
-openaliked 服务选项可以填写所有兼容 OpenAI 格式的 LLM 服务。
+openailiked 服务选项可以填写所有兼容 OpenAI 格式的 LLM 服务。
 
 ### 解决方案
 
 ### 配置步骤
 
-1. 在 LLM API 配置管理中选择服务类型为 **openaliked**
+1. 在 LLM API 配置管理中选择服务类型为 **openailiked**
 2. 填写以下信息：
    - **URL**：您的 LLM 服务供应商提供的 API 地址
    - **API Key**：您的 API 密钥
@@ -216,7 +216,7 @@ URL 后面不要有 `/completions` 或 `/chat/completions` 等后缀，直接填
 ### 解决方案
 
 1. **更换高质量服务**
-   - 使用 [deepseek](/zh/guide/configuration.md#deepseek) 或 [aliyunDashScope](/zh/guide/configuration.md#aliyunDashScope)
+   - 使用 [deepseek](/zh/guide/configuration.md#deepseek) 或 [aliyunDashScope](/zh/guide/configuration.md#llm-api-配置)
    - 这些服务翻译质量更好
 
 2. **检查 PDF 质量**
@@ -241,7 +241,7 @@ URL 后面不要有 `/completions` 或 `/chat/completions` 等后缀，直接填
 
 ### 原因
 
-siliconflowfree 是基于硅基流动提供的 GLM4-9B 模型，可能存在漏翻译的情况。
+siliconflowfree 是免 Key 服务，可能存在漏翻译的情况。
 
 ### 解决方案
 
@@ -251,7 +251,7 @@ siliconflowfree 是基于硅基流动提供的 GLM4-9B 模型，可能存在漏�
 
 2. **更换服务**
    - 配置自己的 API Key 使用付费服务
-   - 或使用 openaliked 配置其他兼容服务
+   - 或使用 openailiked 配置其他兼容服务
 
 3. **重新翻译**
    - 有时候重新翻译一次可以改善结果

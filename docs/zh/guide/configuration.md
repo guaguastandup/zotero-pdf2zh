@@ -1,6 +1,6 @@
 # 配置说明
 
-本文档对应 Zotero PDF2zh **v4.1.1**（含 v4.1.0 功能）。
+本文说明 v4.1.8 与当前 main 源码中的设置。源码版新增功能请以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
 ## 插件设置
 
@@ -73,6 +73,8 @@ Server 为每个任务生成独立的临时配置，任务结束后清理，不�
 
 ## 自定义术语表
 
+自定义 CSV 上传需要配套插件和 Server。正式发布的 v4.1.8 未包含该接口；可在实际 Server 的 `/health` 中确认 `supportsGlossaryUpload` 为 `true`。
+
 在 Zotero 设置 → PDF2zh 中选择 `pdf2zh_next`，点击「选择术语表 CSV…」。文件需用 UTF-8 编码，最大 1 MiB，包含 `source` 和 `target` 两列。例如：
 
 ```csv
@@ -124,7 +126,7 @@ Thinking Control 需要实际 `pdf2zh_next` runtime 支持。新配置默认关�
 - **Pool Size**：限制并发 Worker 数。
 - **Pool Size = 0（推荐）**：不显式指定 `pool_max_workers`，交给 `pdf2zh_next` 根据 QPS 处理。
 
-旧版的 `pool size = qps × 10` 已废弃，不要继续使用。
+旧版的 `pool size = qps × 10` 已废弃，不要继续使用。 Bing / Google 下单个 Worker 和“仅保留实际翻译页面”的限制见[已知问题](./faq/plugin-features.md#known-issues)。
 
 ## Dual PDF 布局
 

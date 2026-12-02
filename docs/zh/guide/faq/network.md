@@ -81,7 +81,7 @@ pdf2zh_next 在首次启动时，需要远程下载字体和模型文件，这�
 
 2. **Windows 手动下载资源文件**
    - 访问 [pdf2zh_next 最新 release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases)
-   - 下载其中的 exe 包，例如：`pdf2zh-v2.6.4-BabelDOC-xxx-with-assets-win64.zip`
+   - 下载其中的 exe 包，选择与当前引擎及 BabelDOC 版本匹配的 Windows `with-assets` 包
    - 如果由于网络问题无法下载，请加入 QQ 群下载群文件
    - 解压后打开其中的 pdf2zh.exe
    - 浏览器会自动打开 GUI 页面（`http://127.0.0.1:7860/`）
@@ -211,7 +211,7 @@ bing 和 google 的翻译服务都存在**限流**，当请求频率过高时会
 2. **更换翻译服务**
    - bing/google 的限流较为严重，不适合长期使用
    - 建议使用更加稳定的服务：
-     - [siliconflowfree](/zh/guide/configuration.md#siliconflowfree) - 免费但可能漏翻译
+     - [siliconflowfree](/zh/guide/configuration.md#llm-api-配置) - 免费但可能漏翻译
      - [deepseek](/zh/guide/configuration.md#deepseek) - 翻译效果好，有缓存机制
      - 其他付费服务
 

@@ -124,6 +124,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 | Server 在线，任务却停在依赖下载或引擎启动 | 按第 4 步查看 `status`；支持 `doctor` 的版本再做依赖检查，分清 Server 自身的 Python 和实际翻译环境；下载失败再查包源。 | [环境维护](./package-update.md) · [虚拟环境 FAQ](./faq/virtual-env.md) |
 | 首次翻译或预热停在 10/100，日志显示正在下载字体、模型或 BabelDOC assets | 看最新日志的文件名、下载字节或缓存文件大小是否还在增长。有进展就保留当前任务并等候；只凭进度条上的数字无法判断卡死。 | [首次翻译卡住](./faq/network.md#第一次翻译时进度条一直卡在某一处) |
 | 出现 `assets download failed`、下载反复中断或校验失败 | 在实际运行引擎的环境中测试日志里的资源地址，核对缓存目录可写、所在盘空间充足。网络恢复后用同一环境内的 `babeldoc --warmup` 补齐资源，再试原来的一页。持续下不动时，Windows 可按 FAQ 选与当前引擎和 BabelDOC 匹配的上游 `with-assets` 包；用同一账号并确认缓存可复用。保留已下载的资源。 | [资源下载与离线办法](./faq/network.md) |
+| Server 重启后进度停住，或仅部分设置失效 | 先查任务记录、结果目录及本次服务选项，再决定是否需要重试。 | [当前源码版已知问题](./faq/plugin-features.md#known-issues) |
 | 获取模型或试译时，模型服务域名解析失败、连接超时或 TLS 报错 | 从报错的那一端检查 Base URL、域名、代理和证书。Zotero 编辑器获取模型列表和 Server 调用翻译 API 可能经过不同的网络；用出错的一端复测。 | [网络 FAQ](./faq/network.md) |
 | API 返回 401、无效密钥，或 403、模型无权限 | 看服务商返回的错误正文。认证失败时，请用户在当前账号的官方控制台确认 Key 有效，并在正确的激活配置中重填；权限错误或模型不存在时，核对账号、模型完整 ID 和访问权限。 | [翻译服务 FAQ](./faq/translation-service.md) |
 | API 明确提示余额不足、额度耗尽或欠费 | 让用户核对对应 API 账号或项目的余额、赠送额度有效期和用量限制。暂停批量重试。由用户选择充值、调整额度，或切到 `pdf2zh_next + siliconflowfree`；再用同一页验证。 | [服务选择与配置](./configuration.md) |

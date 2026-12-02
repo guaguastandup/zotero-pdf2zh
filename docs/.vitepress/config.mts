@@ -13,6 +13,7 @@ export default defineConfig({
   locales: {
     root: {
       label: '简体中文',
+      link: '/zh/',
       lang: 'zh-CN',
       themeConfig: {
         nav: [
@@ -83,12 +84,12 @@ export default defineConfig({
         },
 
         footer: {
-          message: '基于 MIT 许可发布',
+          message: '基于 GNU AGPLv3 许可发布',
           copyright: 'Copyright © 2024-present Zotero PDF2zh'
         },
 
         editLink: {
-          pattern: 'https://github.com/guaguastandup/zotero-pdf2zh/edit/main/docs/zh/:path',
+          pattern: 'https://github.com/guaguastandup/zotero-pdf2zh/edit/main/docs/:path',
           text: '在 GitHub 上编辑此页'
         },
 
@@ -119,7 +120,7 @@ export default defineConfig({
       description: "Translate PDFs using PDF2zh and PDF2zh_next in Zotero",
       themeConfig: {
         nav: [
-          { text: 'Quick Start', link: '/en/' },
+          { text: 'Quick Start', link: '/en/guide/quick-start' },
           { text: 'Installation', link: '/en/guide/installation' },
           { text: 'Configuration', link: '/en/guide/configuration' },
           { text: 'FAQ', link: '/en/guide/faq/' },
@@ -134,8 +135,8 @@ export default defineConfig({
               text: 'Getting Started',
               items: [
                 { text: 'Installation', link: '/en/guide/installation' },
-                { text: 'Docker Deployment', link: '/en/guide/docker' },
-                { text: 'Homebrew Deployment', link: '/en/guide/homebrew' }
+                { text: 'Docker Deployment (中文)', link: '/zh/guide/docker' },
+                { text: 'Homebrew Deployment (中文)', link: '/zh/guide/homebrew' }
               ]
             },
             {
@@ -152,7 +153,7 @@ export default defineConfig({
               collapsed: false,
               items: [
                 { text: 'Categories', link: '/en/guide/faq/' },
-                { text: 'By Stage', link: '/en/guide/faq/by-stage' },
+                { text: 'By Stage (中文)', link: '/zh/guide/faq/by-stage' },
                 { text: 'Virtual Environment', link: '/en/guide/faq/virtual-env' },
                 { text: 'Network', link: '/en/guide/faq/network' },
                 { text: 'Environment', link: '/en/guide/faq/environment' },
@@ -184,12 +185,12 @@ export default defineConfig({
         },
 
         footer: {
-          message: 'Released under MIT License',
+          message: 'Released under the GNU AGPLv3',
           copyright: 'Copyright © 2024-present Zotero PDF2zh'
         },
 
         editLink: {
-          pattern: 'https://github.com/guaguastandup/zotero-pdf2zh/edit/main/docs/en/:path',
+          pattern: 'https://github.com/guaguastandup/zotero-pdf2zh/edit/main/docs/:path',
           text: 'Edit this page on GitHub'
         },
 
@@ -215,7 +216,8 @@ export default defineConfig({
   },
 
   themeConfig: {
-    // 跨语言共享的配置
+    // Some guides exist in only one language. Switch to the selected language’s home.
+    i18nRouting: false,
     socialLinks: [
       { icon: 'github', link: 'https://github.com/guaguastandup/zotero-pdf2zh' }
     ],

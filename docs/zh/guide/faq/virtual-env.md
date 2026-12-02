@@ -91,12 +91,12 @@ python update_packages.py --env-tool conda
 
 ### 原因
 
-虚拟环境管理是推荐的安装方式，但不是必须的。如果您只使用 pdf2zh_next/pdf2zh 引擎中的一个，并且全局 Python 版本为 3.12.0，可以跳过虚拟环境管理。
+虚拟环境管理是推荐的安装方式，但不是必须的。如果您只使用 pdf2zh_next/pdf2zh 引擎中的一个，并且全局 Python 版本为 3.12，可以跳过虚拟环境管理。
 
 ### 解决方案
 
 ```shell
-# 0. 安装 python3.12.0
+# 0. 安装 python3.12
 # 0. 安装 uv（可选，参考指南中的 uv 安装教程）
 
 # 1. 创建并进入 zotero-pdf2zh 文件夹
@@ -109,21 +109,15 @@ unzip server.zip
 # 3. 进入 server 文件夹
 cd server
 
-# 4. 安装执行包
-pip install -r requirements.txt
-# 如果只使用 pdf2zh:
-pip install pdf2zh==1.9.11 numpy==2.2.0
-# 如果只使用 pdf2zh_next:
-pip install pdf2zh_next
-# 或者（如果已经安装了 uv）
-uv tool install --python 3.12 pdf2zh-next
+# 4. 本例使用 pdf2zh_next，在运行 Server 的同一 Python 环境安装
+python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 5. 执行脚本（关闭虚拟环境管理）
 python server.py --enable_venv=False
 ```
 
 ::: tip 建议
-即使不使用虚拟环境管理，建议依然安装 uv 或 conda，方便后续管理其他 Python 项目。
+以上是当前 main 的 next 引擎测试组合。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
 :::
 
 ---
@@ -221,7 +215,7 @@ export PATH="$PATH:/path/to/conda/bin"
 
 3. **手动下载资源** - 如果网络问题导致下载失败：
    - 访问 [pdf2zh_next 最新 release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases)
-   - 下载其中的 exe 包（例如 `pdf2zh-v2.6.4-BabelDOC-xxx-with-assets-win64.zip`）
+   - 下载其中的 exe 包（与当前引擎及 BabelDOC 版本匹配的 Windows `with-assets` 包）
    - 解压后运行 pdf2zh.exe，打开 GUI 路径翻译一篇文章后退出
    - 回到插件重新翻译
 

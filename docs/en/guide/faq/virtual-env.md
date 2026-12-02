@@ -10,9 +10,12 @@ Upgrade, then run `python update_packages.py --env-tool conda`. This release ins
 
 ## Can I skip virtual environment management?
 
-If you only use one engine (pdf2zh_next or pdf2zh) and have Python 3.12.0 globally, you can skip virtual environment management:
+If you only use one engine (pdf2zh_next or pdf2zh) and have Python 3.12 globally, you can skip virtual environment management:
 
 ```shell
-pip install pdf2zh_next
+# Current main baseline for pdf2zh_next, in the Python environment used for the Server
+python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 python server.py --enable_venv=False
 ```
+
+The legacy pdf2zh engine needs a different PyMuPDF version. Use a separate [managed environment](../installation.md) for it.

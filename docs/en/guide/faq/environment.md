@@ -8,4 +8,4 @@ English documentation is under construction. Please switch to Chinese for comple
 
 **Cause**: Missing Visual C++ Redistributable or onnx version incompatibility.
 
-**Solution**: Install [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) or downgrade onnx to 1.16.1.
+**Solution**: Check the failing DLL, the engine environment and Python architecture. Install the matching Visual C++ runtime if missing. See the [detailed environment guide](/zh/guide/faq/environment.md) before changing package versions.
