@@ -82,7 +82,7 @@
 
 如果你已经有能操作这台电脑的 AI Agent，把下面整段话复制给它即可。想自己安装，可以从下面的第零步开始。
 
-> 请帮我在这台电脑上安装 Zotero PDF2zh。先阅读官方 Agent 安装指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，然后直接操作：安装 Zotero 插件和本地 Server，启动服务并在 Zotero 中检查连接。已有的安装和设置请尽量复用。只有遇到必须由我确认的步骤时再叫我；完成后告诉我从哪里开始翻译，以及下次开机怎么启动。
+> 请按官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html 帮我把 Zotero PDF2zh 配到能用。先预检我已有的插件和 Server，缺什么再装。带我选择免 Key 试译或配置自己的 API，按我的阅读习惯推荐设置，并在 Zotero 里验证。需要登录、输入密钥或选用付费服务时叫我，其余能代办的请直接操作。最后告诉我怎么翻译下一篇，以及下次开机怎么启动。
 
 ## 第零步：安装Python和Zotero
 
