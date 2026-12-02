@@ -50,14 +50,13 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 1. 在用户正在使用的 Zotero 中打开“工具 → 插件”。若需要安装或更新，将下载的 XPI 拖入该窗口，或在齿轮菜单中选择“从文件安装插件”。完成后核实插件名称、启用状态和版本。如果只能操作终端，就把 XPI 下载到用户容易找到的位置，并告知完整路径，只请用户完成界面中剩下的点击。[Zotero 官方插件安装说明](https://www.zotero.org/support/plugins)
 2. 在 Zotero 设置中选择“Zotero PDF2zh”，填入刚才验证的 Server 地址。请用户亲手点一次“检查连接”，一起看返回的状态。告诉用户：下次点翻译没反应，可以先回这里检查。如果单独访问 `/health` 成功而这里失败，请先核对地址和端口。需要重启 Zotero 时，先让用户保存正在编辑的内容。
-3. 核对插件中的源语言、目标语言、翻译引擎和该引擎下选中的服务。先记下要调整的旧值。对本机已有的完整 Server 安装，在含 `manage_packages.py` 的目录用启动 Server 的 Python 执行下列命令。示例检查 `pdf2zh_next`；按用户实际引擎替换。使用 Docker 时在运行服务的容器内检查，远程 Server 则在其主机上检查。首次运行还没建好翻译环境时，结合首次启动日志判断进度。
+3. 核对插件中的源语言、目标语言、翻译引擎和该引擎下选中的服务。先记下要调整的旧值。对本机已有的完整 Server 安装，在含 `manage_packages.py` 的目录用启动 Server 的 Python 执行下列命令。先运行 `python manage_packages.py --help` 看当前安装包提供哪些检查。正式发布的 4.1.8 包提供 `status`；若帮助里另列有 `doctor`，再使用它检查依赖。示例检查 `pdf2zh_next`；按用户实际引擎替换。使用 Docker 时在运行服务的容器内检查，远程 Server 则在其主机上检查。首次启动可能显示“暂无托管环境，首次使用时将自动创建”。此时只要插件已连通，就继续第 6 步提交一页原文；从 Server 窗口观察它创建环境和安装依赖，完成后再回来看版本。
 
    ```text
    python manage_packages.py status --engine pdf2zh_next
-   python manage_packages.py doctor --engine pdf2zh_next
    ```
 
-   这两项预检可读取环境与依赖状态，无需模型密钥。若安装包未提供某条命令，核对随包的 `--help` 和版本。依赖下载失败时再运行 `python manage_packages.py network` 检测软件包源。向用户分别说明“插件已连上 Server”“引擎检查通过”“用所选服务生成了译文”中哪些已经验证。[翻译环境与诊断](./package-update.md)
+   支持深度检查的版本可继续运行 `python manage_packages.py doctor --engine pdf2zh_next`。这些预检无需模型密钥。若安装包未提供某条命令，核对随包的 `--help` 和版本。依赖下载失败时再运行 `python manage_packages.py network` 检测软件包源。向用户分别说明“插件已连上 Server”“引擎检查通过”“用所选服务生成了译文”中哪些已经验证。[翻译环境与诊断](./package-update.md)
 
 ### 5. 带用户选服务、配置 API 和阅读方式
 
@@ -90,7 +89,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 用自制的一页无敏感文字 PDF，或用户指定的原文附件。云端翻译会向所选服务发送待译内容，自有 API 可能产生用量；用户只想做预检时，到第 4 步即可。若需要推荐付费服务，先让用户决定是否用该账号试译。
 
-把操作留给用户：请他在 Zotero 展开一篇论文，选中**原文 PDF 附件**，右键点「PDF2zh → 翻译PDF」。有进度但长时间未结束时，打开设置中实际 Server 地址的首页查看任务和当前阶段。完成后请用户在同一条目下找到新附件，亲手打开看一眼，核对译文语言和布局。这样下次换一篇论文，就知道从哪里开始、去哪里看结果。结束时告诉用户实际启用的引擎、服务、模型（如可选）、输出形式、验证结果，以及下次启动 Server 的实际命令或快捷方式。若只验证到连接或模型列表，就写清还差哪一步。
+如果文献库还是空的，Agent 先准备一页含可选中文字的英文 PDF，建一个测试条目，把文件拖到条目上，确认展开条目能看到 PDF 子附件。把操作留给用户：请他在 Zotero 展开一篇论文，选中**原文 PDF 附件**，右键点「PDF2zh → 翻译PDF」。有进度但长时间未结束时，打开设置中实际 Server 地址的首页查看任务和当前阶段。完成后请用户在同一条目下找到新附件，亲手打开看一眼，核对译文语言和布局。这样下次换一篇论文，就知道从哪里开始、去哪里看结果。结束时告诉用户实际启用的引擎、服务、模型（如可选）、输出形式、验证结果，以及下次启动 Server 的实际命令或快捷方式。若只验证到连接或模型列表，就写清还差哪一步。
 
 ### 7. 给本地 Server 做一个双击启动图标
 
@@ -101,7 +100,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 | 系统 | Agent 交付给用户的入口 |
 | --- | --- |
 | Windows | 在固定目录创建启动用的 `.cmd`，用 `cd /d` 切到 Server 目录；在该用户实际的桌面文件夹创建指向它的 `.lnk` 快捷方式。启动失败时保留窗口，让用户能看到报错。 |
-| macOS | 创建带 shebang 和执行权限的 `.command` 启动文件，在 Finder 中为它制作桌面替身。用 Finder 双击验证，尤其要核对从桌面启动时能否找到 uv 或 Conda。 |
+| macOS | 创建带 shebang 和执行权限的 `.command` 启动文件，在 Finder 中为它制作桌面替身。用 Finder 双击验证，除了启动命令使用绝对路径，还要让脚本的 `PATH` 包含 uv 或 Conda 的实际目录：Server 首次创建引擎环境时也要调用它。 |
 | Linux 桌面 | 创建可执行的启动脚本，在用户的应用菜单或实际桌面放置 `.desktop` 启动器。用 `Exec` 指向脚本；需要显示启动日志时设置 `Terminal=true`。若桌面要求“允许启动”，说明原因并带用户点一次。 |
 
 **验收要从图标开始。** 启动脚本先请求配置地址的 `/health`。若返回 PDF2zh 的健康响应，提示“服务已运行，可以打开 Zotero”，直接结束；若端口被其他程序占用，显示地址和冲突原因。首次验证时，若服务正处理任务，等任务结束；若是本次安装临时启动的空闲服务，可正常停止它，再请用户双击图标。等服务就绪后，让用户在 Zotero 点“检查连接”。再点一次图标，确认会复用已运行的服务。若只能验证复用，请如实说明“从停止状态启动”尚待验证。
@@ -116,7 +115,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 | --- | --- | --- |
 | Zotero 中没有插件或右键菜单 | 看「工具 → 插件」的启用状态；选一个已下载到本机的原文 PDF 附件重试。 | [安装指南](./installation.md) · [分阶段 FAQ](./faq/by-stage.md) |
 | 插件「检查连接」失败 | 从 Zotero 所在电脑访问设置里同一地址的 `/health`，对照启动日志中的监听地址、端口和 Docker 端口映射。 | [网络 FAQ](./faq/network.md) · [Docker 指南](./docker.md) |
-| Server 在线，任务却停在依赖下载或引擎启动 | 对当前引擎跑第 4 步的 `doctor`，分清 Server 自身的 Python 和实际翻译环境；下载失败再查包源。 | [环境维护](./package-update.md) · [虚拟环境 FAQ](./faq/virtual-env.md) |
+| Server 在线，任务却停在依赖下载或引擎启动 | 按第 4 步查看 `status`；支持 `doctor` 的版本再做依赖检查，分清 Server 自身的 Python 和实际翻译环境；下载失败再查包源。 | [环境维护](./package-update.md) · [虚拟环境 FAQ](./faq/virtual-env.md) |
 | 取不到模型，或翻译报 401/403、余额不足、模型不存在 | 核对对应服务的 Base URL、激活项、模型 ID、账号权限和额度。模型列表能返回后，仍用一页试译验证推理权限。 | [翻译服务 FAQ](./faq/translation-service.md) · [配置说明](./configuration.md) |
 | 报 429、超时，或免费服务偶尔漏译 | 记录错误来自依赖下载还是模型请求。模型限流时降低请求速率，等平台恢复；若要换服务，先配好新服务并用同一页对比。 | [翻译服务 FAQ](./faq/translation-service.md) · [网络 FAQ](./faq/network.md) |
 | 显示完成但找不到译文、布局不对、裁剪操作被拒 | 核对任务结果、勾选的输出、原条目下附件和实际输入类型。改语言或模型后重译要回到原文 PDF。 | [翻译选项](./translation-options.md) · [插件功能 FAQ](./faq/plugin-features.md) |
