@@ -127,36 +127,9 @@
 
 ### 解决方案
 
-### 计算公式
+QPS 控制每秒发送的请求数。若服务商给出 RPM（每分钟请求数），可用 RPM ÷ 60 估算平均速率。例如额度为 60 RPM 时，可从 1 QPS 开始。遇到限流时，按服务商提示等待，再降低速率复测。
 
-```
-qps = rpm / 60
-```
-
-### Pool Size 设置规则
-
-| 限制类型 | 计算公式 |
-|----------|----------|
-| qps/rpm 限速 | `pool size = qps * 10` |
-| 并发数限制 | `pool size = max(向下取整(0.9*官方并发数限制), 官方并发数限制-20)`，`qps = pool size` |
-
-::: tip 不确定如何设置？
-如果您不知道怎么设置，请直接设置 qps 即可，pool size 设置为默认值 0。
-:::
-
-### 示例：智谱 AI
-
-1. 查看官方文档：[智谱 AI 速率限制](https://www.bigmodel.cn/dev/howuse/rate-limits)
-2. 假设 RPM = 60，则 `qps = 60 / 60 = 1`
-3. `pool size = 1 * 10 = 10`
-
-### 示例：DeepSeek
-
-DeepSeek 官方 RPM 以[官方文档](https://api-docs.deepseek.com/)为准。例如某档位为 150 RPM 时：
-- `qps = 150 / 60 = 2.5`，可以设置为 2
-- `pool size = 2 * 10 = 20`
-
-当前推荐模型为 DeepSeek V4（`deepseek-v4-flash` / `deepseek-v4-pro`）。PDF 翻译默认关闭 Thinking。
+使用 `pdf2zh_next` 时，Pool Size 通常保留默认值 0，让引擎管理并发。服务商另有限制同时进行的请求数时，再按该限制设置 Worker 上限。具体设置见[配置说明](../configuration.md#qps-与-pool-size)。
 
 ---
 
