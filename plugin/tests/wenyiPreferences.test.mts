@@ -52,7 +52,10 @@ function setup(saved: Record<string, unknown> = {}) {
     );
     const listeners = new Map<
         string,
-        (event: { target: { checked: boolean; value: string } }) => void
+        (event: {
+            currentTarget?: { value: string };
+            target: { checked: boolean; value: string };
+        }) => void
     >();
     const controls = new Map(
         Object.keys(WENYI_DEFAULTS).map((key) => [
@@ -64,6 +67,7 @@ function setup(saved: Record<string, unknown> = {}) {
                 addEventListener: (
                     event: string,
                     listener: (event: {
+                        currentTarget?: { value: string };
                         target: { checked: boolean; value: string };
                     }) => void,
                 ) => listeners.set(`wenyi-${key}:${event}`, listener),
@@ -116,14 +120,14 @@ function setup(saved: Record<string, unknown> = {}) {
         assert.ok(listener, `${name} command listener`);
         assert.equal(control(name).disabled, false);
         control(name).checked = checked;
-        listener({ target: control(name) });
+        listener({ target: control(name), currentTarget: control(name) });
     };
     const select = (name: string, value: string) => {
-        const listener = listeners.get(`${name}:change`);
-        assert.ok(listener, `${name} change listener`);
+        const listener = listeners.get(`${name}:command`);
+        assert.ok(listener, `${name} command listener`);
         assert.equal(control(name).disabled, false);
         control(name).value = value;
-        listener({ target: control(name) });
+        listener({ target: control(name), currentTarget: control(name) });
     };
     return {
         change: exports.changeEngine,
@@ -137,7 +141,7 @@ function setup(saved: Record<string, unknown> = {}) {
 
 test("prompt genre defaults to academic and the dropdown retains either CLI style", () => {
     const dropdown = xhtml.match(
-        /<html:select\s+id="zotero-prefpane-__addonRef__-wenyi-prompt_genre"[^>]*>([\s\S]*?)<\/html:select>/,
+        /<menulist\s+id="zotero-prefpane-__addonRef__-wenyi-prompt_genre"[^>]*>([\s\S]*?)<\/menulist>/,
     );
     assert.ok(dropdown);
     assert.deepEqual(
@@ -211,7 +215,7 @@ test("Wenyi editions reuse PDF2zh's per-type open behavior, not its generation p
         );
     }
     const dropdown = xhtml.match(
-        /<html:select\s+id="zotero-prefpane-__addonRef__-wenyi-bilingual_order"[^>]*>([\s\S]*?)<\/html:select>/,
+        /<menulist\s+id="zotero-prefpane-__addonRef__-wenyi-bilingual_order"[^>]*>([\s\S]*?)<\/menulist>/,
     );
     assert.ok(dropdown);
     assert.deepEqual(

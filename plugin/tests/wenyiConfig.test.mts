@@ -472,3 +472,16 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
     );
     assert.equal(fetchCount, 2);
 });
+
+test("upgrades the persisted Wenyi pipeline name on read", () => {
+    const config = translationConfig(
+        { engine: "wenyi" } as ServerConfig,
+        (key) =>
+            key === "wenyi.translation_mode" ? "best_of_three" : undefined,
+    );
+    assert.equal(
+        config.wenyi?.pipeline?.translation_mode,
+        "three_draft_synthesis",
+    );
+    assert.equal(config.wenyi?.pipeline?.polish, true);
+});

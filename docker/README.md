@@ -13,54 +13,15 @@ docker compose version
 
 ---
 
-## 1. 下载并解压 `docker.zip`
+## 1. 获取部署源码
 
-### Windows（CMD）
-
-```cmd
-mkdir zotero-pdf2zh_docker
-cd zotero-pdf2zh_docker
-
-REM 下载
-curl -L -o docker.zip https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker.zip
-
-REM 解压（任选一种；如命令行解压失败，可在资源管理器中右键解压到当前目录）
-powershell -Command "Expand-Archive -Path '.\docker.zip' -DestinationPath '.' -Force"
-REM 或者（如果 tar 可用）
-REM tar -xf docker.zip
-
-REM 进入 docker 子目录（里面有 Dockerfile 和 docker-compose.yaml）
-cd docker
+```sh
+git clone https://github.com/guaguastandup/zotero-pdf2zh.git
+cd zotero-pdf2zh/docker
 ```
 
-### macOS / Linux（终端）
-
-```bash
-mkdir -p zotero-pdf2zh_docker
-cd zotero-pdf2zh_docker
-
-# 下载
-curl -L -o docker.zip https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker.zip
-
-# 解压（任选其一）
-unzip -o docker.zip -d .
-# 或
-# tar -xf docker.zip
-
-# 进入 docker 子目录（里面有官方 Dockerfile 和 docker-compose.yaml）
-cd docker
-```
-
-解压后的 `docker/` 目录包含：
-
-```txt
-Dockerfile
-docker-compose.yaml
-config/         （空文件夹，用于挂载配置）
-translated/     （空文件夹，用于挂载输出）
-```
-
----
+已有仓库时，更新代码后进入仓库的 `docker/` 目录。镜像默认从当前仓库内的
+`server/` 构建，配置和翻译文件仍保存在部署目录的 `config/` 和 `translated/` 下。
 
 ## 2. 预拉取 `pdf2zh_next` 镜像
 
@@ -99,7 +60,7 @@ Linux：编辑 /etc/docker/daemon.json：
 
 ---
 
-## 3. 启动服务（在 `zotero-pdf2zh_docker/docker` 目录内）
+## 3. 启动服务（在 `docker/` 目录内）
 
 ```bash
 docker compose up -d --build
@@ -178,7 +139,7 @@ RUN printf '%s\n' \
   > /usr/local/bin/pdf2zh && chmod +x /usr/local/bin/pdf2zh
 ```
 
-> 其它内容（server.zip 下载、requirements 安装、entrypoint）保持不变。
+> 其它构建和启动步骤保持不变。
 
 ## 2) 修改 `docker-compose.yaml`
 
@@ -225,92 +186,15 @@ docker logs -f zotero-pdf2zh   # 查看实时日志/排错
 
 ## 镜像使用教程
 
-本项目在构建镜像时需要从 GitHub 下载 `server.zip`。默认使用**官方源**，如果你的网络访问 GitHub 生效较慢或失败，可按需启用以下两种镜像方式（二选一）：
+镜像默认使用本地源码。如果要构建正式版或镜像站提供的 Server 包，可在
+`docker/` 下的 `.env` 中设置下载地址，例如：
 
-- **方法 1：给原始链接加“代理前缀”**（如 `ghproxy.net`）
-- **方法 2：直接把下载地址换成 jsDelivr CDN**
-
-> 每次修改构建源后，都请重新构建：
-> `docker compose build --no-cache && docker compose up -d`
-
-### 0. 默认不改（官方源 + pip 自动回退）
-
-- 默认使用：`https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/server.zip`
-- `pip` 安装依赖时：**先官方 PyPI**，失败自动回退 **USTC**。
-  （无需任何改动即可工作，适合网络正常时使用。）
-
-## 1）方法一：开启“代理前缀”镜像
-
-**适用**：希望保留原始 `raw.githubusercontent.com` 链接，只在前面加个国内可达的**反代前缀**（例如 `https://ghproxy.net/`）。
-
-**操作步骤**
-
-1. 打开 `docker-compose.yml`，在 `build.args` 下**取消注释**并设置：
-
-    ```yaml
-    services:
-        pdf2zh-server:
-            build:
-                args:
-                    GITHUB_PROXY_PREFIX: "https://ghproxy.net/"
-    ```
-
-    > 你也可以换成你常用的其他前缀域名。
-
-2. 重新构建并启动：
-
-    ```bash
-    docker compose build --no-cache
-    docker compose up -d
-    ```
-
-3. 验证：构建日志中会出现：
-
-    ```bash
-    Download server from: https://ghproxy.net/https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/server.zip
-    ```
-
-    说明代理前缀已生效。
-
-> 备注：代理前缀服务通常为第三方社区反代，**稳定性与可用性请自评估**。无法访问时可更换域名或改用方法二。
-
-### 2）方法二：改用 jsDelivr（CDN）
-
-**适用**：公开仓库中的单个文件下载，CDN 稳定缓存，速度通常更好。
-
-**操作步骤**
-
-1. 打开 `docker-compose.yml`，在 `build.args` 下**改写** `SERVER_ZIP_URL`（并且确保 `GITHUB_PROXY_PREFIX` 留空或注释）：
-
-    ```yaml
-    services:
-        pdf2zh-server:
-            build:
-                args:
-                    SERVER_ZIP_URL: "https://cdn.jsdelivr.net/gh/guaguastandup/zotero-pdf2zh@main/server.zip"
-                    # GITHUB_PROXY_PREFIX:  # 留空或注释
-    ```
-
-2. 重新构建并启动：
-
-    ```bash
-    docker compose build --no-cache
-    docker compose up -d
-    ```
-
-3. 验证：构建日志中会出现：
-
-    ```bash
-    Download server from: https://cdn.jsdelivr.net/gh/guaguastandup/zotero-pdf2zh@main/server.zip
-    ```
-
-**可复现性建议**：将 `@main` 固定为版本 **tag** 或 **commit**，如：
-
-```yaml
-SERVER_ZIP_URL: "https://cdn.jsdelivr.net/gh/guaguastandup/zotero-pdf2zh@v3.0.0/server.zip"
-# 或
-SERVER_ZIP_URL: "https://cdn.jsdelivr.net/gh/guaguastandup/zotero-pdf2zh@<commit-sha>/server.zip"
+```dotenv
+ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL=https://github.com/guaguastandup/zotero-pdf2zh/releases/download/v4.1.8/server.zip
 ```
+
+需要 URL 代理时，可以另外设置 `ZOTERO_PDF2ZH_GITHUB_PROXY_PREFIX`。运行
+`docker compose build --no-cache && docker compose up -d` 应用配置。
 
 ## 常见检查与排错
 
@@ -373,10 +257,8 @@ Windows PowerShell：
 挂载保留。构建或引擎拉取失败时不重启现有服务。重建阶段会短暂中断服务，
 不是零停机更新。最后检查 `docker compose logs --tail=50 pdf2zh-server` 确认启动成功。
 
-更新使用 Compose 中原有的下载地址、代理和镜像配置。若固定到某个旧版本，
-重复更新仍会得到该版本，需要先修改配置。开发分支代码尚未发布为 `server.zip` 时，
-此命令不会自动部署这些源码；仍以构建时下载的包为准。
-旧版 docker.zip 不含这些脚本，需先取得更新后的部署脚本。
+脚本从当前检出的源码构建镜像。使用 Git 更新仓库后执行脚本即可部署该次修改。
+设置了明确的 Server ZIP 下载地址时，脚本会继续使用该地址。
 
 Docker 内不要运行 `python update_packages.py` 来替代镜像更新：该工具管理
 uv/Conda 环境，不负责重建 Docker 镜像。运行容器内直接改包也会在重建后丢失。
@@ -387,12 +269,12 @@ uv/Conda 环境，不负责重建 Docker 镜像。运行容器内直接改包也
 3.5.3，仍满足 Requests 的 `>=2,<4`；后者为 7.7.0，可能超出旧 Requests 的
 `>=3.0.2,<6` 检查范围。不能仅凭警告里同时出现 charset 就判断前者过高。
 
-用**实际报错的引擎 Python**执行 `python /path/to/server/check_charset.py`，
+用**实际报错的引擎 Python**执行 `python -m pip show requests charset-normalizer chardet`，
 会列出版本并捕获 Requests 导入警告，不修改依赖。Docker 的 Server 和子引擎是
 不同容器，应在报错对应的镜像中检查。也可以查看镜像的包列表：
 
 ```sh
-docker compose exec -T pdf2zh-server python /app/server/check_charset.py
+docker compose exec -T pdf2zh-server python -m pip show requests charset-normalizer chardet
 # 子引擎请将镜像名换成实际配置值；诊断脚本需使用包含该脚本的新 Server 包。
 docker run --rm --entrypoint python awwaawwa/pdfmathtranslate-next:latest -m pip show requests charset-normalizer chardet
 ```

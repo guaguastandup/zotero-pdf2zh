@@ -15,7 +15,7 @@ test("scanned PDF errors classify with actionable hint", () => {
     ]) {
         const r = classifyErrorFromText(text);
         assert.equal(r.errorCode, "PDF_UNREADABLE_TEXT");
-        assert.ok(r.userMessage.includes("读不出"));
+        assert.ok(r.userMessage.includes("无法提取"));
         assert.ok(r.hint.includes("OCR"));
     }
 });
@@ -54,12 +54,15 @@ test("presentableError prefers server userMessage/hint", () => {
         userMessage: "扫描版 PDF。",
         hint: "请先 OCR。",
     });
-    assert.equal(out, "扫描版 PDF。\n请先 OCR。");
+    assert.equal(
+        out,
+        "扫描版 PDF。\n\n请先 OCR。\n\n原始错误：raw engine error",
+    );
 });
 
 test("presentableError falls back to local classification", () => {
     const out = presentableError("The document contains no graphs");
-    assert.ok(out.includes("读不出"));
+    assert.ok(out.includes("无法提取"));
     assert.ok(out.includes("OCR"));
 });
 
@@ -98,4 +101,27 @@ test("legacy Tencent SDK import failure is explained without guessing", () => {
         classifyErrorFromText("ImportError: some unrelated module").errorCode,
         "UNKNOWN_ERROR",
     );
+});
+
+test("known Server errors render once in the Zotero language and keep the raw detail", () => {
+    const globals = globalThis as Record<string, unknown>;
+    const original = globals.Zotero;
+    globals.Zotero = { locale: "en-US" };
+    try {
+        const raw = "AuthenticationError: invalid_api_key";
+        const out = presentableError(raw, {
+            errorCode: "API_AUTH_FAILED",
+            userMessage: "模型服务商拒绝了 API 认证。",
+            hint: "在翻译服务配置中检查密钥。",
+        });
+        assert.equal(out.split("\n\n").length, 3);
+        assert.match(out, /^The model provider rejected API authentication/);
+        assert.match(
+            out,
+            /Technical details: AuthenticationError: invalid_api_key$/,
+        );
+        assert.doesNotMatch(out, /模型服务商/);
+    } finally {
+        globals.Zotero = original;
+    }
 });

@@ -118,7 +118,7 @@ Server 配置迁移会移除旧的托管 Wenyi 包版本锁定，并保留用户
 python update_packages.py --engine wenyi --index-url https://pypi.org/simple
 ```
 
-维护后重启 Server。首次使用见 [Wenyi 配置](./configuration.md#wenyi-引擎第一版)。
+维护后重启 Server。首次使用见 [文译使用指南](./wenyi.md)。
 
 ## 高级诊断
 
@@ -214,7 +214,7 @@ python server.py --update_source=github
 python server.py --update_source=gitee
 ```
 
-GitHub 与 Gitee 都会用来检查版本和下载 `server.zip`。`--update_source` 只决定**优先尝试哪一个**；失败或该源版本更旧时，会自动改用另一个源。下载后仍会校验 zip 和 Server 版本。
+GitHub 与 Gitee 都会用来检查版本和下载 `server.zip`。`--update_source` 只决定**优先尝试哪一个**；失败或该源版本更旧时，会自动改用另一个源。版本检查使用两边的正式发行记录，下载后会校验 ZIP 和 Server 版本。
 
 Gitee Release 附件可能弹出安全验证或返回 404，因此还会尝试 Gitee `raw/vX.Y.Z/server.zip`、GitHub Release，以及仓库里的 `raw.githubusercontent.com/.../vX.Y.Z/server.zip`。不要使用 Gitee 源码归档（`repository/archive/*.zip`），该地址经常返回 HTML 页面。
 

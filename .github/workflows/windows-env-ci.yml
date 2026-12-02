@@ -22,7 +22,10 @@ jobs:
 
             - name: Install Server validation deps
               shell: pwsh
-              run: python -m pip install --disable-pip-version-check -r server/requirements.txt pydantic "bitstring==4.4.0"
+              run: |
+                  $baseline = Get-Content server/config/venv.json.example -Encoding UTF8 -Raw | ConvertFrom-Json
+                  $engineRequirements = $baseline.pdf2zh_next.uv.packages
+                  python -m pip install --disable-pip-version-check -r server/requirements.txt @engineRequirements
 
             - name: Test Windows uv and Conda layouts
               shell: pwsh

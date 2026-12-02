@@ -226,3 +226,29 @@ test("connection error popups omit the configured address and redact URLs from d
     assert.doesNotMatch(message, /alice|secret|private/);
     assert.doesNotMatch(message, /example\.test|server-error-address/);
 });
+
+test("connection tests omit upload context, and explicit rejections do not look like pending submissions", () => {
+    const stopped = new ServerRequestError(
+        "unreachable",
+        address,
+        "check",
+        "Failed to fetch",
+    );
+    const connection = formatServerRequestError(
+        stopped,
+        text,
+        "connection-test",
+    )!;
+    assert.match(connection, /server-error-unreachable-help/);
+    assert.doesNotMatch(connection, /server-error-phase/);
+    const rejected = new ServerRequestError(
+        "http",
+        address,
+        "submit",
+        "HTTP 413",
+        413,
+    );
+    const upload = formatServerRequestError(rejected, text)!;
+    assert.match(upload, /server-error-phase-rejected/);
+    assert.doesNotMatch(upload, /server-error-phase-submit/);
+});

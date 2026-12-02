@@ -161,6 +161,7 @@ type Translate = (key: string, args?: Record<string, unknown>) => string;
 export function formatServerRequestError(
     error: unknown,
     text: Translate,
+    context: "task" | "connection-test" = "task",
 ): string | null {
     if (!(error instanceof ServerRequestError)) return null;
     let kind: string = error.kind;
@@ -178,8 +179,23 @@ export function formatServerRequestError(
         text(`server-error-${kind}-title`, { status: error.status ?? "" }),
         text(`server-error-${kind}-help`),
     ];
-    parts.push(text(`server-error-phase-${error.phase}`));
-    if (error.message) {
+    if (context === "task") {
+        const rejected =
+            error.phase === "submit" &&
+            (kind === "file-too-large" || kind === "access-denied");
+        if (kind !== "file-missing") {
+            parts.push(
+                text(
+                    rejected
+                        ? "server-error-phase-rejected"
+                        : `server-error-phase-${error.phase}`,
+                ),
+            );
+        }
+    }
+    const alreadyShown =
+        kind === "http" && error.message === `HTTP ${error.status}`;
+    if (error.message && !alreadyShown) {
         const detail = error.message
             .replace(/https?:\/\/[^\s]+/gi, "[URL]")
             .replace(/\s+/g, " ")

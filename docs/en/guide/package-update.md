@@ -218,7 +218,7 @@ python server.py --update_source=github
 python server.py --update_source=gitee
 ```
 
-Both GitHub and Gitee are tried for version checks and `server.zip` downloads. `--update_source` only chooses **which source is tried first**; if it fails or is older, the other source is used. The unpacked Server version is still verified.
+Both GitHub and Gitee are tried for version checks and `server.zip` downloads. `--update_source` only chooses **which source is tried first**; if it fails or is older, the other source is used. Version checks use published release records, and the updater verifies the downloaded ZIP and the Server version.
 
 Gitee Release attachments may show a security captcha or 404, so the updater also tries Gitee `raw/vX.Y.Z/server.zip`, GitHub Releases, and the versioned file in the GitHub repo. Do not use Gitee source archives (`repository/archive/*.zip`); that endpoint often returns HTML.
 

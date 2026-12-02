@@ -1,6 +1,6 @@
 # 翻译选项
 
-本文档对应 Zotero PDF2zh **v4.1.1**（含 v4.1.0 功能）。
+本文档对应 Zotero PDF2zh **v4.1.8**。
 
 在 Zotero 中选中论文条目或 PDF 附件，右键打开「PDF2zh」菜单。
 
@@ -34,10 +34,7 @@ origin
 - mono
 - dual
 
-输出通常为：
-
-- `mono-cut`
-- `dual-cut`
+按输入类型分别生成 `origin-cut`、`mono-cut` 或 `dual-cut`。
 
 对于 `pdf2zh_next` 的 **LR dual（左右同页）**，v4.1.0 会先在内部规范化为适合裁剪的 TB/交替页结构，然后继续完成真正的 `dual-cut`。
 

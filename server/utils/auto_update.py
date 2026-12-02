@@ -10,6 +10,8 @@ import tempfile
 import urllib.request
 import zipfile
 
+from packaging.version import InvalidVersion, Version
+
 
 OWNER = "guaguastandup"
 REPO = "zotero-pdf2zh"
@@ -18,9 +20,11 @@ NOTICE_RELATIVE_PATH = "server/notice.json"
 NOTICE_TIMEOUT = 8
 
 
-def _version_tuple(value):
-    parts = re.findall(r"\d+", str(value or ""))
-    return tuple(int(part) for part in parts[:4]) or (0,)
+def _parse_version(value):
+    try:
+        return Version(str(value or "").strip())
+    except InvalidVersion:
+        return None
 
 
 def _server_version_from_file(path):
@@ -245,7 +249,10 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
             downloaded_version = _server_version_from_file(
                 os.path.join(new_server_path, "server.py")
             )
-            if expected_version and downloaded_version != expected_version:
+            if expected_version and (
+                not _parse_version(downloaded_version)
+                or _parse_version(downloaded_version) != _parse_version(expected_version)
+            ):
                 raise RuntimeError(
                     f"下载的 Server 版本不匹配: expected={expected_version}, got={downloaded_version}"
                 )
@@ -299,76 +306,29 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
 
 
 def _version_from_json_release(payload):
-    if not isinstance(payload, dict):
+    if not isinstance(payload, dict) or payload.get("draft") or payload.get("prerelease"):
         return ""
-    return str(payload.get("tag_name", "") or "").lstrip("v")
+    tag = str(payload.get("tag_name") or "").strip()
+    version = _parse_version(tag)
+    if version is None or version.is_prerelease or version.local is not None:
+        return ""
+    return tag.removeprefix("v")
 
 
-def _version_from_server_py(text):
-    match = re.search(r'__version__\s*=\s*["\'](.+?)["\']', text)
-    return match.group(1) if match else ""
-
-
-def _latest_version_from_github():
-    versions = []
-    try:
-        payload_bytes, content_type = _http_get(
-            f"https://api.github.com/repos/{OWNER}/{REPO}/releases/latest",
-            timeout=30,
-        )
-        if _payload_is_html(payload_bytes, content_type):
-            raise RuntimeError("GitHub API 返回了 HTML")
-        version = _version_from_json_release(json.loads(payload_bytes.decode("utf-8")))
-        if version:
-            versions.append(version)
-    except Exception as exc:
-        print(f"  - ⚠️ GitHub Release API 不可用: {exc}")
-    try:
-        payload_bytes, content_type = _http_get(
-            f"https://raw.githubusercontent.com/{OWNER}/{REPO}/main/server/server.py",
-            timeout=30,
-        )
-        if _payload_is_html(payload_bytes, content_type):
-            raise RuntimeError("GitHub raw 返回了 HTML")
-        version = _version_from_server_py(payload_bytes.decode("utf-8"))
-        if version:
-            versions.append(version)
-    except Exception as exc:
-        print(f"  - ⚠️ GitHub raw 版本检查不可用: {exc}")
-    if not versions:
-        raise RuntimeError("GitHub 无法确定远程版本")
-    return max(versions, key=_version_tuple)
-
-
-def _latest_version_from_gitee():
-    versions = []
-    try:
-        payload_bytes, content_type = _http_get(
-            f"https://gitee.com/api/v5/repos/{OWNER}/{REPO}/releases/latest",
-            timeout=30,
-        )
-        if _payload_is_html(payload_bytes, content_type):
-            raise RuntimeError("Gitee API 返回了 HTML 安全验证页")
-        version = _version_from_json_release(json.loads(payload_bytes.decode("utf-8")))
-        if version:
-            versions.append(version)
-    except Exception as exc:
-        print(f"  - ⚠️ Gitee Release API 不可用: {exc}")
-    try:
-        payload_bytes, content_type = _http_get(
-            f"https://gitee.com/{OWNER}/{REPO}/raw/main/server/server.py",
-            timeout=30,
-        )
-        if _payload_is_html(payload_bytes, content_type):
-            raise RuntimeError("Gitee raw 返回了 HTML 安全验证页")
-        version = _version_from_server_py(payload_bytes.decode("utf-8"))
-        if version:
-            versions.append(version)
-    except Exception as exc:
-        print(f"  - ⚠️ Gitee raw 版本检查不可用: {exc}")
-    if not versions:
-        raise RuntimeError("Gitee 无法确定远程版本")
-    return max(versions, key=_version_tuple)
+def _latest_release_version(source):
+    host, api = {
+        "github": ("https://api.github.com", "repos"),
+        "gitee": ("https://gitee.com", "api/v5/repos"),
+    }[source]
+    payload, content_type = _http_get(
+        f"{host}/{api}/{OWNER}/{REPO}/releases/latest", timeout=30,
+    )
+    if _payload_is_html(payload, content_type):
+        raise RuntimeError(f"{source} Release API 返回了 HTML")
+    version = _version_from_json_release(json.loads(payload.decode("utf-8")))
+    if not version:
+        raise RuntimeError(f"{source} 未返回有效的正式发布版本")
+    return version
 
 
 def _notice_urls(update_source="gitee"):
@@ -394,13 +354,16 @@ def _notice_applies(notice, local_version):
         if normalized and "*" not in normalized and "all" not in normalized:
             if local not in normalized:
                 return False
-    local_tuple = _version_tuple(local)
-    min_version = notice.get("min_version")
-    max_version = notice.get("max_version")
-    if min_version and local_tuple < _version_tuple(min_version):
-        return False
-    if max_version and local_tuple > _version_tuple(max_version):
-        return False
+    local_release = _parse_version(local)
+    minimum, maximum = notice.get("min_version"), notice.get("max_version")
+    if minimum:
+        bound = _parse_version(minimum)
+        if bound is None or local_release is None or local_release < bound:
+            return False
+    if maximum:
+        bound = _parse_version(maximum)
+        if bound is None or local_release is None or local_release > bound:
+            return False
     return True
 
 
@@ -508,13 +471,14 @@ def fetch_and_show_notices(local_version, update_source="gitee"):
 def check_for_updates(local_version, update_source="github"):
     print("🔍 [自动更新] 正在检查 Server 更新...")
     print("   将同时尝试 GitHub 与 Gitee，优先使用配置的更新源。")
+    local_release = _parse_version(local_version)
+    if local_release is None:
+        print("⚠️ [自动更新] 当前 Server 版本无法解析，已跳过。")
+        return None
     found = []
     for source in _source_order(update_source):
         try:
-            if source == "github":
-                version = _latest_version_from_github()
-            else:
-                version = _latest_version_from_gitee()
+            version = _latest_release_version(source)
             print(f"  - {source}: {version}")
             found.append((source, version))
         except Exception as exc:
@@ -522,8 +486,8 @@ def check_for_updates(local_version, update_source="github"):
     if not found:
         print("⚠️ [自动更新] 所有更新源都无法确定远程版本，已跳过。\n")
         return None
-    source, remote_version = max(found, key=lambda item: _version_tuple(item[1]))
-    if _version_tuple(remote_version) > _version_tuple(local_version):
+    source, remote_version = max(found, key=lambda item: Version(item[1]))
+    if Version(remote_version) > local_release:
         if source != _source_order(update_source)[0]:
             print(f"💡 配置源没有更新的版本，将使用 {source} 上的 {remote_version}。")
         return local_version, remote_version

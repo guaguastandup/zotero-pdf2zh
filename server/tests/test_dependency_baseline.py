@@ -20,11 +20,11 @@ class DependencyBaselineTests(unittest.TestCase):
     def test_server_and_new_engine_use_the_same_pymupdf(self):
         server_reqs = {
             req.name.lower(): req
-            for line in map(str.strip, (SERVER / "requirements.txt").read_text().splitlines())
+            for line in map(str.strip, (SERVER / "requirements.txt").read_text(encoding="utf-8").splitlines())
             if line and not line.startswith("#")
             for req in [Requirement(line)]
         }
-        defaults = json.loads((SERVER / "config/venv.json.example").read_text())
+        defaults = json.loads((SERVER / "config/venv.json.example").read_text(encoding="utf-8"))
         for tool in ("uv", "conda"):
             requirements = {
                 req.name.lower().replace("_", "-"): req

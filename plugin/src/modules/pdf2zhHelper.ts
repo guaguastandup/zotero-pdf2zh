@@ -62,6 +62,45 @@ export class PDF2zhHelperFactory {
             );
             return;
         }
+        let config: ServerConfig;
+        try {
+            if (getPref("engine") === "wenyi" && endpoint !== "translate") {
+                throw new Error(
+                    getString("operation-error-wenyi-translate-only"),
+                );
+            }
+            config = this.getServerConfig();
+            if (endpoint === "translate") {
+                const otherOutputs = [
+                    config.mono,
+                    config.dual,
+                    config.mono_cut,
+                    config.dual_cut,
+                    config.crop_compare,
+                ];
+                const hasOtherOutput = otherOutputs.some((value) =>
+                    this.isTrue(value),
+                );
+                if (!hasOtherOutput && !this.isTrue(config.compare)) {
+                    throw new Error(
+                        getString("operation-error-no-output-selected"),
+                    );
+                }
+                if (
+                    !hasOtherOutput &&
+                    config.engine === "pdf2zh" &&
+                    this.isTrue(config.babeldoc)
+                ) {
+                    throw new Error(
+                        getString("operation-error-babeldoc-compare"),
+                    );
+                }
+            }
+        } catch (error) {
+            ztoolkit.getGlobal("alert")(this.userFacingError(error));
+            return;
+        }
+        const seenAttachments = new Set<number>();
         const tasks: Array<{
             fileName: string;
             item: Zotero.Item;
@@ -70,7 +109,10 @@ export class PDF2zhHelperFactory {
         }> = [];
         for (const item of selectedItems) {
             try {
-                const filepath = await this.validatePDFAttachment(item);
+                const { attachment, filepath } =
+                    await this.validatePDFAttachment(item);
+                if (seenAttachments.has(attachment.id)) continue;
+                seenAttachments.add(attachment.id);
                 const fileName = PathUtils.filename(filepath);
                 const inputType = this.getFileType(fileName);
                 const operationError = this.getOperationValidationError(
@@ -80,23 +122,15 @@ export class PDF2zhHelperFactory {
                 if (operationError) {
                     throw new Error(operationError);
                 }
-                const config = this.getServerConfig();
                 tasks.push({
                     fileName,
-                    item,
-                    config,
+                    item: attachment,
+                    config: { ...config },
                     endpoint,
                 });
             } catch (error) {
-                const message =
-                    error instanceof Error
-                        ? error.message
-                        : getString("operation-error-unknown");
-                ztoolkit.getGlobal("alert")(
-                    getString("operation-error-prefix", {
-                        args: { message },
-                    }),
-                );
+                ztoolkit.log("PDF selection failed:", error);
+                ztoolkit.getGlobal("alert")(this.userFacingError(error));
             }
         }
         if (tasks.length === 0) {
@@ -175,7 +209,11 @@ export class PDF2zhHelperFactory {
             const result = await fileProcessor.processBatch(tasks, (update) => {
                 progress.updateFile(update);
             });
-            progress.complete(result.succeeded, result.failed);
+            progress.complete(
+                result.succeeded,
+                result.failed,
+                result.cancelled,
+            );
         } catch (error) {
             progress.complete(0, tasks.length);
             throw error;
@@ -248,6 +286,11 @@ export class PDF2zhHelperFactory {
                     args: { fileName: update.fileName },
                 });
                 break;
+            case "file-cancelled":
+                text = getString("operation-progress-file-cancelled", {
+                    args: { fileName: update.fileName },
+                });
+                break;
             case "file-failed":
                 text = getString("operation-progress-file-failed", {
                     args: {
@@ -264,7 +307,7 @@ export class PDF2zhHelperFactory {
     }
 
     static shortProgressError(message: string): string {
-        const compact = message.replace(/\s+/g, " ").trim();
+        const compact = message.split(/\r?\n/, 1)[0].trim();
         if (compact.length <= 80) {
             return compact;
         }
@@ -340,7 +383,7 @@ export class PDF2zhHelperFactory {
         onProgress?: (
             update: Omit<JobProgressUpdate, "current" | "total">,
         ) => void,
-    ) {
+    ): Promise<"cancelled" | void> {
         const { fileName, item, config, endpoint } = params; // config
         ztoolkit.log(
             `Processing Single File: ${fileName}, ServerConfig: ${config}`,
@@ -351,14 +394,18 @@ export class PDF2zhHelperFactory {
                     getString("operation-error-wenyi-translate-only"),
                 );
             }
-            onProgress?.({ phase: "submitting", fileName, endpoint });
             const fileData = await this.prepareFileData(item);
+            onProgress?.({ phase: "submitting", fileName, endpoint });
             const response = await this.sendRequest(
                 fileData,
                 config,
                 endpoint,
                 onProgress,
             );
+            if (response.status === "cancelled") {
+                onProgress?.({ phase: "file-cancelled", fileName, endpoint });
+                return "cancelled";
+            }
             onProgress?.({ phase: "importing", fileName, endpoint });
             await this.handleResponse(response, item, config);
             onProgress?.({ phase: "file-done", fileName, endpoint });
@@ -373,8 +420,8 @@ export class PDF2zhHelperFactory {
             });
             // alert 是模态框: 超长引擎输出会把对话框撑满屏幕且难以关闭。
             const alertMessage =
-                message.length > 300
-                    ? `${message.slice(0, 300)}\n…(已截断，完整错误请查看 server 终端日志)`
+                message.length > 500
+                    ? `${message.slice(0, 500).trimEnd()}…\n\n${getString("operation-error-detail-truncated")}`
                     : message;
             ztoolkit.getGlobal("alert")(
                 getString("operation-error-single-file", {
@@ -392,9 +439,19 @@ export class PDF2zhHelperFactory {
     static async prepareFileData(
         item: Zotero.Item,
     ): Promise<{ fileName: string; base64: string }> {
-        const filepath = await this.validatePDFAttachment(item);
+        const { filepath } = await this.validatePDFAttachment(item);
         const fileName = PathUtils.filename(filepath);
-        const base64 = await this.readPDFAsBase64(filepath);
+        let base64: string;
+        try {
+            base64 = await this.readPDFAsBase64(filepath);
+        } catch (error) {
+            ztoolkit.log("Failed to read the source PDF:", error);
+            throw new Error(
+                getString("operation-error-source-read", {
+                    args: { detail: errorMessage(error) },
+                }),
+            );
+        }
         return { fileName, base64 }; // 返回PDF数据用于传输, 返回fileName
     }
 
@@ -459,15 +516,34 @@ export class PDF2zhHelperFactory {
                 wantsCustomService
             ) {
                 const serverUrl = this.normalizeServerUrl(config.serverUrl);
-                const health = await fetch(serverUrl + "/health", {
-                    cache: "no-store",
-                });
-                if (!health.ok) {
-                    throw new Error(
-                        "Server capability check failed: HTTP " + health.status,
+                const health = await withServerTransport(
+                    serverUrl,
+                    "check",
+                    () =>
+                        axios.get(`${serverUrl}/health`, {
+                            timeout: 10_000,
+                            validateStatus: () => true,
+                            headers: { "Cache-Control": "no-cache" },
+                        }),
+                );
+                if (health.status < 200 || health.status >= 300) {
+                    throw new ServerRequestError(
+                        "http",
+                        serverUrl,
+                        "check",
+                        `HTTP ${health.status}`,
+                        health.status,
                     );
                 }
-                const capabilities: any = await health.json();
+                const capabilities = health.data;
+                if (capabilities?.status !== "ok") {
+                    throw new ServerRequestError(
+                        "unexpected-response",
+                        serverUrl,
+                        "check",
+                        "Unexpected health response",
+                    );
+                }
                 if (
                     wantsCustomService &&
                     capabilities?.customServices !== true
@@ -480,9 +556,7 @@ export class PDF2zhHelperFactory {
                     wantsFlashPatch &&
                     !supportsDeepSeekFlashPatch(capabilities)
                 ) {
-                    throw new Error(
-                        "当前 Server 不支持 deepseek-flash 安全关闭思考。为避免产生额外思考费用，本次未发送翻译请求。请先更新 Server 后再试。",
-                    );
+                    throw new Error(getString("operation-error-flash-server"));
                 }
                 if (wantsTableMode && config.tableMode) {
                     if (supportsTableMode(config.tableMode, capabilities)) {
@@ -566,6 +640,20 @@ export class PDF2zhHelperFactory {
                     return { response, text: await response.text() };
                 },
             );
+            if (response.status === 413) {
+                ztoolkit.log(
+                    "Server rejected the upload:",
+                    response.status,
+                    text,
+                );
+                throw new ServerRequestError(
+                    "http",
+                    config.serverUrl,
+                    "submit",
+                    "HTTP 413",
+                    413,
+                );
+            }
             let result: {
                 status?: string;
                 message?: string;
@@ -591,7 +679,7 @@ export class PDF2zhHelperFactory {
             ) {
                 ztoolkit.log(`response`, response, result);
                 if (result.message)
-                    throw new Error(presentableError(result.message));
+                    throw new Error(this.formatJobError(result));
                 throw new ServerRequestError(
                     "http",
                     config.serverUrl,
@@ -619,7 +707,7 @@ export class PDF2zhHelperFactory {
                 (taskId && result.status !== "success")
             ) {
                 if (!taskId) {
-                    throw new Error("服务器已接收任务，但没有返回 taskId");
+                    throw new Error(getString("operation-error-no-task-id"));
                 }
                 onProgress?.({
                     phase: "accepted",
@@ -708,6 +796,10 @@ export class PDF2zhHelperFactory {
         );
     }
 
+    static formatJobError(payload: Record<string, unknown>): string {
+        return presentableError(String(payload.message || ""), payload);
+    }
+
     static completedTaskPayload(
         task: Record<string, unknown> | undefined,
         taskId: string,
@@ -724,6 +816,13 @@ export class PDF2zhHelperFactory {
                 ? (task.result as Record<string, unknown>)
                 : null;
         const status = String(task.status || nested?.status || "");
+        if (
+            status === "已取消" ||
+            status === "cancelled" ||
+            nested?.status === "cancelled"
+        ) {
+            return { status: "cancelled" };
+        }
         const failed =
             status === "失败" ||
             status === "failed" ||
@@ -734,14 +833,10 @@ export class PDF2zhHelperFactory {
         if (failed) {
             return {
                 status: "error",
-                message: presentableError(
-                    String(
-                        nested?.message ||
-                            task.error ||
-                            task.message ||
-                            "翻译失败",
-                    ),
-                ),
+                message: this.formatJobError({
+                    ...nested,
+                    message: nested?.message || task.error || task.message,
+                }),
             };
         }
         const files = this.stringList(nested?.fileList ?? task.fileList);
@@ -873,11 +968,17 @@ export class PDF2zhHelperFactory {
             }
             const payload = this.completedTaskPayload(task, taskId);
             if (payload) {
+                if (payload.status === "cancelled") return payload;
                 if (payload.status === "error") {
+                    ztoolkit.log("Server task failed:", task);
                     throw new Error(
-                        presentableError(payload.message || "翻译失败"),
+                        payload.message || getString("operation-error-unknown"),
                     );
                 }
+                this.notifyServerWarnings(
+                    { warnings: payload.warnings ?? task?.warnings },
+                    config,
+                );
                 const files = this.stringList(payload.fileList);
                 ztoolkit.log(
                     `任务 ${taskId} 已完成，准备导入 ${files.length} 个文件`,
@@ -909,7 +1010,7 @@ export class PDF2zhHelperFactory {
             }
             await Zotero.Promise.delay(1000);
         }
-        throw new Error("等待翻译结果超时");
+        throw new Error(getString("operation-error-wait-timeout"));
     }
 
     static async handleResponse(
@@ -919,13 +1020,16 @@ export class PDF2zhHelperFactory {
     ) {
         ztoolkit.log("response", response);
         if (response.status === "accepted") {
-            throw new Error("任务仍在处理中，尚未完成");
+            throw new Error(getString("operation-error-task-pending"));
         }
         if (response.status !== "success") {
             ztoolkit.log(`服务器返回错误: ${response.message}`);
-            throw new Error(String(response.message || "服务器返回错误"));
+            throw new Error(this.formatJobError(response));
         }
-        if (!Array.isArray(response.fileList)) {
+        if (
+            !Array.isArray(response.fileList) ||
+            response.fileList.length === 0
+        ) {
             ztoolkit.log(`服务器返回的 fileList 不是数组`);
             throw new Error(getString("operation-error-no-files"));
         }
@@ -935,7 +1039,7 @@ export class PDF2zhHelperFactory {
         const filePaths = Array.isArray(response.filePaths)
             ? (response.filePaths as string[])
             : [];
-        const errors: Error[] = [];
+        const errors = new Set<string>();
         let attached = 0;
         const attachKeys = new Set<string>();
         for (let i = 0; i < fileList.length; i++) {
@@ -957,21 +1061,16 @@ export class PDF2zhHelperFactory {
                 attached++;
             } catch (error) {
                 ztoolkit.log(`处理文件 ${fileName} 时出错:`, error);
-                errors.push(new Error(this.userFacingError(error)));
+                errors.add(this.userFacingError(error));
             }
         }
-        if (errors.length > 0) {
-            throw new Error(
-                getString("operation-error-partial-attachments", {
-                    args: {
-                        attached,
-                        total: fileList.length,
-                        message: errors
-                            .map((error) => error.message)
-                            .join("; "),
-                    },
-                }),
-            );
+        if (errors.size > 0) {
+            const summary = attached
+                ? getString("operation-error-partial-attachments", {
+                      args: { attached, total: fileList.length },
+                  })
+                : getString("operation-error-no-attachments");
+            throw new Error([summary, ...errors].join("\n\n"));
         }
         if (attached > 0) {
             return;
@@ -1010,15 +1109,22 @@ export class PDF2zhHelperFactory {
         return attachItem;
     }
 
-    static async validatePDFAttachment(item: Zotero.Item): Promise<string> {
-        const attachItem = await this.getAttachmentItem(item); // 获取item对应的attchItem
-        if (!attachItem) return "No valid attachment found";
-        const filepath = attachItem.getFilePath().toString();
-        if (!isPDFPath(filepath))
-            throw new Error("Please select a PDF attachment");
-        const exists = await this.safeExists(filepath);
-        if (!exists) throw new Error("PDF file not found");
-        return filepath;
+    static async validatePDFAttachment(item: Zotero.Item) {
+        const attachItem = await this.getAttachmentItem(item);
+        if (!attachItem) {
+            throw new Error(getString("operation-error-no-attachment"));
+        }
+        const filepath = attachItem.getFilePath();
+        if (!filepath) {
+            throw new Error(getString("operation-error-source-missing"));
+        }
+        if (!isPDFPath(filepath)) {
+            throw new Error(getString("operation-error-not-pdf"));
+        }
+        if (!(await this.safeExists(filepath))) {
+            throw new Error(getString("operation-error-source-missing"));
+        }
+        return { attachment: attachItem, filepath };
     }
 
     static async readPDFAsBase64(filepath: string): Promise<string> {
@@ -1071,16 +1177,33 @@ export class PDF2zhHelperFactory {
             },
         );
         if (!buffer || buffer.byteLength === 0) {
-            throw new Error(`下载文件为空: ${fileName}`);
+            throw new Error(
+                getString("operation-error-result-empty", {
+                    args: { fileName: this.storageLeafName(fileName) },
+                }),
+            );
         }
         const bytes = new Uint8Array(buffer);
-        validatePDFBytes(bytes, fileName);
+        try {
+            validatePDFBytes(bytes, fileName);
+        } catch (error) {
+            ztoolkit.log("Invalid PDF returned by Server:", error);
+            throw new Error(
+                getString("operation-error-result-invalid", {
+                    args: {
+                        fileName: this.storageLeafName(fileName),
+                        detail: errorMessage(error),
+                    },
+                }),
+            );
+        }
         return bytes;
     }
 
     static storageLeafName(fileName: string): string {
         const leaf = String(fileName || "")
             .replace(/^.*[/\\]/, "")
+            .replace(/^job-[0-9a-f]{32}\./, "")
             .trim();
         return leaf || "translated.pdf";
     }
@@ -1200,8 +1323,9 @@ export class PDF2zhHelperFactory {
                         fileName,
                         config,
                     );
-                    const tempPath = await this.writeTempPdf(bytes);
+                    let tempPath: string | undefined;
                     try {
+                        tempPath = await this.writeTempPdf(bytes);
                         const attached = await this.addAttachment({
                             item,
                             filePath: tempPath,
@@ -1212,17 +1336,30 @@ export class PDF2zhHelperFactory {
                             attachKeys: params.attachKeys,
                         });
                         if (!attached) {
-                            throw new Error(`未能添加附件: ${fileName}`);
+                            throw new Error(
+                                getString("operation-error-import-no-item"),
+                            );
                         }
                         ztoolkit.log(`已通过 HTTP 添加文件: ${fileName}`);
+                    } catch (error) {
+                        throw new Error(
+                            getString("operation-error-import-file", {
+                                args: {
+                                    fileName: this.storageLeafName(fileName),
+                                    detail: errorMessage(error),
+                                },
+                            }),
+                        );
                     } finally {
-                        try {
-                            await IOUtils.remove(tempPath);
-                        } catch (error) {
-                            ztoolkit.log(
-                                `清理临时文件失败: ${tempPath}`,
-                                error,
-                            );
+                        if (tempPath) {
+                            try {
+                                await IOUtils.remove(tempPath);
+                            } catch (error) {
+                                ztoolkit.log(
+                                    `清理临时文件失败: ${tempPath}`,
+                                    error,
+                                );
+                            }
                         }
                     }
                 },
@@ -1232,7 +1369,10 @@ export class PDF2zhHelperFactory {
             return;
         } catch (error) {
             httpError = error;
-            ztoolkit.log(`HTTP 下载附件失败 ${fileName}，尝试本机路径:`, error);
+            ztoolkit.log(
+                `下载或导入结果失败 ${fileName}，尝试本机路径:`,
+                error,
+            );
         }
 
         for (const localPath of this.localPathCandidates(
@@ -1260,7 +1400,14 @@ export class PDF2zhHelperFactory {
 
         throw httpError instanceof Error
             ? httpError
-            : new Error(`无法导入文件: ${fileName}`);
+            : new Error(
+                  getString("operation-error-import-file", {
+                      args: {
+                          fileName: this.storageLeafName(fileName),
+                          detail: errorMessage(httpError),
+                      },
+                  }),
+              );
     }
 
     static async addAttachment(params: {
@@ -1391,7 +1538,9 @@ export class PDF2zhHelperFactory {
             onlyIncludeTranslatedPage:
                 getPref("onlyIncludeTranslatedPage")?.toString() || "",
         };
-        return translationConfig(config, getPref);
+        return translationConfig(config, getPref, () =>
+            getString("operation-error-no-output-selected"),
+        );
     }
 
     static getActiveLLMApiConfig(service: string): any {
@@ -1636,7 +1785,11 @@ class JobProgressPopup {
                       : "default",
             progress: fileProgress,
         });
-        if (update.phase === "file-done" || update.phase === "file-failed") {
+        if (
+            ["file-done", "file-failed", "file-cancelled"].includes(
+                update.phase,
+            )
+        ) {
             if (!this.finishedFiles.has(update.current)) {
                 this.finishedFiles.add(update.current);
                 this.done = Math.min(this.total, this.done + 1);
@@ -1669,7 +1822,7 @@ class JobProgressPopup {
         });
     }
 
-    complete(succeeded: number, failed: number) {
+    complete(succeeded: number, failed: number, cancelled = 0) {
         if (!this.enabled) {
             return;
         }
@@ -1678,18 +1831,21 @@ class JobProgressPopup {
                 args: {
                     succeeded,
                     failed,
+                    cancelled,
                     kind:
-                        failed > 0 && succeeded === 0
-                            ? "failed"
-                            : failed > 0
-                              ? "mixed"
-                              : "success",
+                        cancelled > 0
+                            ? "cancelled"
+                            : failed > 0 && succeeded === 0
+                              ? "failed"
+                              : failed > 0
+                                ? "mixed"
+                                : "success",
                 },
             }),
             type:
-                failed > 0 && succeeded === 0
+                failed > 0 && succeeded === 0 && cancelled === 0
                     ? "error"
-                    : failed > 0
+                    : failed > 0 || cancelled > 0
                       ? "default"
                       : "success",
             progress: 100,

@@ -34,7 +34,7 @@ class TaskManager:
         # 停止回调旁路注册表: 任务信息要保持可 JSON 序列化, 运行时句柄放这里。
         self._stoppers = {}
         self.active_tasks = {}
-        self.lock = threading.Lock()
+        self.lock = threading.RLock()
         self.progress_history = []
 
     @staticmethod
@@ -51,9 +51,11 @@ class TaskManager:
         }
         return json.dumps(snapshot, ensure_ascii=False, sort_keys=True)
 
-    def add_task(self, task_id, info):
+    def add_task(self, task_id, info, stopper=None):
         with self.lock:
             self.active_tasks[task_id] = info
+            if callable(stopper):
+                self._stoppers[task_id] = stopper
             # _debug_progress_log("TASK_ADD", task=self._task_snapshot(task_id, self.active_tasks[task_id]))
 
     def update_task(self, task_id, updates):
@@ -70,31 +72,22 @@ class TaskManager:
             task = self.active_tasks.get(task_id)
             return dict(task) if task else None
 
-    def register_stopper(self, task_id, stopper):
-        """注册任务的可选停止回调(wenyi 共享运行时的 close)。"""
-        if callable(stopper):
-            with self.lock:
-                self._stoppers[task_id] = stopper
-
-
     def cancel_task(self, task_id, message='Cancelled by user'):
         """标记任务取消并触发注册的停止回调。
 
-        wenyi 的 CLI 子进程已按任务独立(wenyi.cancel_task 只终止目标
-        任务的进程), 因此只取消目标任务本身; 共享 bridge 时代"停一个
-        等于停全部"的连带取消已随之移除。
+        先记录终态，再发出取消信号，避免 worker 的退出回调覆盖取消。
         """
         with self.lock:
             task = self.active_tasks.get(task_id)
             if not task or task.get('finished'):
                 return False
             stopper = self._stoppers.get(task_id)
+            self.complete_task(task_id, 'cancelled', message=message)
         if callable(stopper):
             try:
                 stopper()
             except Exception as exc:
                 print(f"⚠️ 停止任务 {task_id} 的运行时失败: {exc}")
-        self.complete_task(task_id, 'cancelled', message=message)
         return True
                 # _debug_progress_log(
                 #     "TASK_UPDATE",
@@ -126,7 +119,7 @@ class TaskManager:
             task["progress"] = 100 if status == "success" else task.get("progress", 0)
             if message:
                 task["message"] = message
-            task["endTime"] = datetime.now().isoformat()
+            task["endTime"] = datetime.now().astimezone().isoformat()
             if file_list:
                 task["fileList"] = list(file_list)
             if file_paths:

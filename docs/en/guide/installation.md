@@ -1,11 +1,11 @@
 # Installation Guide
 
-This guide applies to Zotero PDF2zh **v4.1.1** (including v4.1.0 features). Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
+This guide applies to Zotero PDF2zh **v4.1.8**. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
 
 ::: tip Before You Begin
 Recommended:
 - **Python 3.12**
-- **Zotero 7 / 8 / 9 / 10**
+- **Zotero 7–11**
 - **uv** for new installations, or an existing conda setup
 :::
 
@@ -100,7 +100,7 @@ On the first real `pdf2zh_next` translation, the Server automatically:
 1. chooses the environment manager (uv for a fresh setup);
 2. probes PyPI, USTC, TUNA, Aliyun and optional custom indexes;
 3. finds or creates the canonical environment;
-4. installs a compatible `pdf2zh_next` (`>=2.9.0,<3.0.0`) and its dependencies in that environment;
+4. installs the configured engine baseline (pdf2zh_next 2.10.2, BabelDOC 0.7.1 and PyMuPDF 1.28.2 for Server 4.1.8);
 5. validates dependencies and DeepSeek V4 capability.
 
 If installation fails, retry later with `python update_packages.py`.
@@ -182,7 +182,7 @@ Steps:
 1. Zotero → **Tools → Add-ons**;
 2. drag the downloaded `.xpi` into the Add-ons window;
 3. restart Zotero after installation;
-4. open **Tools → PDF2zh Preferences**;
+4. open Zotero settings and select **Zotero PDF2zh**;
 5. keep the Python Server URL at `http://127.0.0.1:8890` unless you intentionally changed it.
 
 ## 10. Default Server Arguments

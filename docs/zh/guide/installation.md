@@ -1,11 +1,13 @@
 # 安装指南
 
-本文档适用于 Zotero PDF2zh **v4.1.1**（含 v4.1.0 功能）。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
+本文档适用于 Zotero PDF2zh **v4.1.8**。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
+
+已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
 
 ::: tip 开始之前
 建议准备：
 - **Python 3.12**（推荐）
-- **Zotero 7 / 8 / 9 / 10**
+- **Zotero 7–11**
 - **uv**（推荐的新用户环境管理器）或已有的 conda
 :::
 
@@ -15,7 +17,7 @@
 
 ## 1. 下载 Server
 
-请从 GitHub Release 下载 `server.zip`，不要再使用仓库 `main` 分支中的静态 zip：
+优先从 GitHub Release 下载 `server.zip`。GitHub 下载失败时可使用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)。
 
 ```text
 https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
@@ -33,13 +35,15 @@ zotero-pdf2zh/
     └── utils/
 ```
 
-进入 `server` 目录：
+进入包含 `server.py` 和 `requirements.txt` 的目录。Windows 用户可以在这个文件夹的资源管理器地址栏输入 `cmd` 或 `powershell` 后回车。如果当前终端在解压目录的上一级，运行：
 
 ```shell
 cd server
 ```
 
 ## 2. 安装 Server 自身依赖
+
+第 4 步使用 `uv run --with-requirements` 的用户可以跳过这一步。使用 Conda 时，请先激活准备运行 Server 的环境。
 
 这一步只安装 Flask、TOML、PDF 基础库等 **Server 运行依赖**，不会要求您手工安装 `pdf2zh_next` / BabelDOC：
 
@@ -55,7 +59,7 @@ python -m pip install -r requirements.txt
 # macOS / Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
 
-# Windows PowerShell
+# Windows CMD 或 PowerShell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
 ```
 
@@ -69,7 +73,21 @@ uv --version
 
 ## 4. 启动 Server
 
-普通用户直接运行：
+**uv 用户**在 `server` 目录运行：
+
+```text
+uv run --python 3.12 --with-requirements requirements.txt server.py
+```
+
+如需使用清华 PyPI 镜像，先在同一终端执行与系统对应的一行，再运行上面的启动命令。
+
+| 终端 | 设置当前终端的镜像 |
+|---|---|
+| Windows CMD | `set "UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple"` |
+| Windows PowerShell | `$env:UV_DEFAULT_INDEX = "https://pypi.tuna.tsinghua.edu.cn/simple"` |
+| macOS / Linux | `export UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple` |
+
+如果已经按照第 2 步安装 Server 依赖，在同一个 Python 环境中也可以直接运行：
 
 ```shell
 python server.py
@@ -100,14 +118,14 @@ python server.py --host 0.0.0.0
 1. 选择环境管理器（无旧环境时优先 uv）；
 2. 测试 PyPI / USTC / TUNA / 阿里云等下载源；
 3. 找到或创建正式环境；
-4. 在当前环境中安装兼容的 `pdf2zh_next`（`>=2.9.0,<3.0.0`）及其依赖；
+4. 在当前环境中安装随 Server 配置的版本（4.1.8 测试组合为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`）；
 5. 验证依赖和 DeepSeek V4 capability。
 
 如果安装失败，可稍后运行 `python update_packages.py` 重试。
 
 ## 6. 老用户升级到 v4.1.0 / v4.1.1
 
-已有 uv / conda 翻译环境的用户启动新版 Server 时，会询问一次是否安全更新：
+交互式启动新版 Server 时，如果已有翻译环境与随附基线不匹配，会询问是否更新。旧版本的提示示例如下：
 
 ```text
 🔄 检测到已有 Python 翻译环境
@@ -182,8 +200,9 @@ https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-p
 1. Zotero →「工具」→「插件」；
 2. 将下载的 `.xpi` 拖入插件窗口；
 3. 安装后重启 Zotero；
-4. 打开「工具 → PDF2zh 首选项」；
-5. Python Server IP 保持 `http://127.0.0.1:8890`（除非您自己修改过地址）。
+4. 打开 Zotero 设置，选择「Zotero PDF2zh」；
+5. Python Server IP 保持 `http://127.0.0.1:8890`（除非您自己修改过地址），点击“检查连接”。
+6. 保持默认引擎 `pdf2zh_next` 和免 Key 服务 `siliconflowfree`，右键一份论文的原文 PDF，选择“PDF2zh → 翻译PDF”。完成后在论文条目下查看结果附件。
 
 ## 10. 默认启动参数
 

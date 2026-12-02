@@ -51,7 +51,9 @@ export function wenyiPipelineOptions(
     ] as const) {
         pipeline[key] = booleanValue(preference(read, key));
     }
-    const mode = preference(read, "translation_mode");
+    const storedMode = preference(read, "translation_mode");
+    const mode =
+        storedMode === "best_of_three" ? "three_draft_synthesis" : storedMode;
     if (mode !== "standard" && mode !== "three_draft_synthesis") {
         throw new Error(
             "Wenyi translation_mode must be standard or three_draft_synthesis",
@@ -116,11 +118,12 @@ export function wenyiModelOptions(
 export function translationConfig(
     config: ServerConfig,
     read: ReadPreference = () => undefined,
+    missingOutputMessage = () => "Select at least one Wenyi PDF output",
 ): ServerConfig {
     if (config.engine !== "wenyi") return config;
     const output = wenyiExportOptions(read);
     if (!output.mono && !output.bilingual) {
-        throw new Error("Select at least one Wenyi PDF output");
+        throw new Error(missingOutputMessage());
     }
     return {
         ...config,

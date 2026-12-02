@@ -202,6 +202,8 @@ test("health capability flag overrides the server version gate", () => {
 test("without the capability flag the version gate still applies", () => {
     assert.equal(flashHookDecision(null, "4.1.8"), false);
     assert.equal(flashHookDecision(null, "4.1.9"), true);
+    assert.equal(flashHookDecision(null, "v4.1.9"), true);
+    assert.equal(flashHookDecision(null, "4.1.9-beta.1"), false);
     assert.equal(flashHookDecision(null, "4.2.0"), true);
     assert.equal(flashHookDecision(null, "5.0.0"), true);
     // 缺版本号/不可达: fail-closed。

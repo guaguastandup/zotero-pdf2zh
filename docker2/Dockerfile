@@ -20,16 +20,18 @@ RUN sed -i 's/deb.debian.org/mirrors.aliyun.com/g' /etc/apt/sources.list.d/debia
     apt-get install -y --no-install-recommends wget unzip && \
     rm -rf /var/lib/apt/lists/*
 
-# 安装 server.py 运行需要的 flask 和 pypdf 等
-# 注意：这里不再需要安装 pdf2zh-next
-RUN uv pip install --system --no-cache-dir flask pypdf toml
-
-# 接收 server.py 的下载地址作为构建参数
-ARG SERVER_URL=https://github.com/guaguastandup/zotero-pdf2zh/releases/download/v3.0.32/server.zip
-# 下载并解压 server.zip
-RUN wget -O server.zip $SERVER_URL && \
-    unzip server.zip && \
-    rm server.zip
+# Default to the checked-out source, or use an explicitly selected Server archive.
+ARG SERVER_URL=""
+COPY server/ /app/server/
+RUN set -eu; \
+    if [ -n "$SERVER_URL" ]; then \
+        wget -O /tmp/server.zip "$SERVER_URL"; \
+        rm -rf /app/server; \
+        unzip -q /tmp/server.zip -d /app; \
+        rm -f /tmp/server.zip; \
+    fi; \
+    test -f /app/server/server.py; \
+    uv pip install --system --no-cache-dir -r /app/server/requirements.txt
 
 # 为配置文件和翻译结果声明挂载点
 VOLUME ["/app/config", "/app/server/translated"]

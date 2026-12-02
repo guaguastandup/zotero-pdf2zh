@@ -97,9 +97,9 @@ from utils.task_manager import task_manager
 _REF_SKIP_MARKER_RE = re.compile(r"\[ZOTERO:REF-SKIP\] (ok|fuse|native|rotated|none)(?::(\d+))?")
 
 _REF_SKIP_MESSAGES = {
-    "fuse": "参考文献跳过未生效：疑似误判保护触发（识别段落超过 40%），本次按原生翻译",
+    "fuse": "参考文献跳过未生效：疑似误判保护触发（文献区域占比过高），本次按原生翻译",
     "native": "参考文献跳过未生效：当前 pdf2zh_next/BabelDOC 版本组合未经验证，本次按原生翻译",
-    "rotated": "参考文献跳过：部分页面为旋转/裁剪页，该页保留原生排版",
+    "rotated": "参考文献跳过未生效：检测到旋转或裁剪页，本次按原生翻译",
     "none": "参考文献跳过未生效：未识别到参考文献段落（本篇样式可能不匹配），本次按原生翻译",
 }
 
@@ -304,8 +304,13 @@ def execute_with_progress(cmd, task_id, args, env_manager):
     # extraData, while pdf2zh_next 2.9+ exposes that choice as explicit CLI
     # flags. Validate the exact runtime that will be executed, then add those
     # flags before any translation/API request begins.
-    final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
-    final_cmd = prepare_table_runtime_command(final_cmd)
+    delegated = (
+        not args.enable_venv and cmd[0] == "pdf2zh_next"
+        and final_env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1"
+    )
+    if not delegated:
+        final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
+        final_cmd = prepare_table_runtime_command(final_cmd)
 
     print(f"[execute_with_progress] {' '.join(final_cmd)}\n")
 
@@ -868,3 +873,14 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
         raise subprocess.CalledProcessError(
             return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
         )
+
+
+def run_delegated_next():
+    """Prepare policies inside the separate Docker engine environment."""
+    command = prepare_deepseek_runtime_command(["pdf2zh_next", *sys.argv[1:]], os.environ)
+    command = prepare_table_runtime_command(command)
+    os.execvp(command[0], command)
+
+
+if __name__ == "__main__":
+    run_delegated_next()

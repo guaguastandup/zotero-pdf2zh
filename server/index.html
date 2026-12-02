@@ -192,6 +192,9 @@
       .task-badge.active { background: #e3fcef; color: #00a86b; }
       .task-badge.completed { background: #e8f5e9; color: #2e7d32; }
       .task-badge.failed { background: #ffebee; color: #c62828; }
+      .task-badge.cancelled { background: #eee; color: #555; }
+      .task-card.cancelled, .history-item.cancelled { border-left-color: #888; }
+      .status-dot.cancelled { background-color: #888; }
       .task-progress-bar { width: 100%; height: 8px; background: #e0e0e0; border-radius: 4px; overflow: hidden; }
       .task-progress-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); transition: width 0.3s; }
       .task-info {
@@ -437,6 +440,7 @@
                 <button class="seg-btn" data-filter="all">全部</button>
                 <button class="seg-btn" data-filter="success">成功</button>
                 <button class="seg-btn" data-filter="failed">失败</button>
+                <button class="seg-btn" data-filter="cancelled">已取消</button>
               </div>
               <div class="status-badge idle" id="taskCount">0 个活动任务</div>
             </div>
@@ -468,7 +472,7 @@
       let reconnectAttempts = 0;
       const maxReconnectAttempts = 5;
       let activeTasks = {};
-      let taskTimers = {};
+      let renderedTaskSnapshot = null;
       let currentTaskFilter = "active";
       let lastTasksList = [];
       const notifiedTaskIds = new Set();
@@ -564,7 +568,8 @@
       }
       function calculateDuration(startTime, endTime) {
         if (!startTime || !endTime) return "-";
-        return formatDuration(Math.floor((new Date(endTime) - new Date(startTime)) / 1000));
+        const seconds = Math.floor((new Date(endTime) - new Date(startTime)) / 1000);
+        return Number.isFinite(seconds) ? formatDuration(Math.max(0, seconds)) : "-";
       }
       function formatDuration(seconds) {
         const m = Math.floor(seconds / 60), s = seconds % 60;
@@ -586,22 +591,6 @@
           if (typeof v === 'boolean') val = v ? '是' : '否';
           return `<div class="config-row"><span class="config-key">${label}</span><span class="config-val">${val}</span></div>`;
         }).join('');
-      }
-
-      // ================= 任务计时器 =================
-      function updateTaskTimer(taskId, startTimeStr) {
-        if (taskTimers[taskId]) clearInterval(taskTimers[taskId]);
-        if (!startTimeStr) return;
-        const startTime = new Date(startTimeStr).getTime();
-        const el = document.getElementById(`elapsedTime-${taskId}`);
-        if (!el) return;
-        el.textContent = formatDuration(Math.floor((Date.now() - startTime) / 1000));
-        taskTimers[taskId] = setInterval(() => {
-          el.textContent = formatDuration(Math.floor((Date.now() - startTime) / 1000));
-        }, 1000);
-      }
-      function stopTaskTimer(taskId) {
-        if (taskTimers[taskId]) { clearInterval(taskTimers[taskId]); delete taskTimers[taskId]; }
       }
 
       // ================= PDF 预览 =================
@@ -632,7 +621,8 @@
         return merged;
       }
       async function cancelTask(taskId) {
-        if (!confirm("确认取消该任务? wenyi 运行时是共享的, 全部运行中的 wenyi 任务都会被停止。")) return;
+        const fileName = activeTasks[taskId]?.fileName || "这份 PDF";
+        if (!confirm(`取消「${fileName}」的文译任务？其他任务将继续运行。`)) return;
         try {
           const res = await fetch("/api/task/cancel", {
             method: "POST",
@@ -665,7 +655,7 @@
         const low = raw.toLowerCase();
         if (raw==="完成"||raw==="翻译成功"||low==="success") return { state:"success", badgeText:"成功", badgeClass:"completed" };
         if (raw==="失败"||raw==="翻译失败"||raw==="报错"||low==="failed"||low==="error") return { state:"failed", badgeText:"失败", badgeClass:"failed" };
-        if (low==="cancelled"||raw==="已取消") return { state:"cancelled", badgeText:"已取消", badgeClass:"failed" };
+        if (low==="cancelled"||raw==="已取消") return { state:"cancelled", badgeText:"已取消", badgeClass:"cancelled" };
         return { state:"idle", badgeText: raw||"等待中", badgeClass:"" };
       }
       function sortTasks(tasks) {
@@ -678,15 +668,23 @@
       function filterTasks(tasks) {
         if (currentTaskFilter==="all") return tasks;
         if (currentTaskFilter==="active") return tasks.filter(t => !!t.active);
-        if (currentTaskFilter==="success") return tasks.filter(t => normalizeTaskState(t).state==="success");
-        if (currentTaskFilter==="failed") return tasks.filter(t => normalizeTaskState(t).state==="failed");
-        return tasks;
+        return tasks.filter(t => normalizeTaskState(t).state===currentTaskFilter);
       }
 
       // ================= 更新任务列表 =================
       function updateTasks(tasksList) {
-        lastTasksList = Array.isArray(tasksList) ? tasksList : [];
+        if (!Array.isArray(tasksList)) return;
+        lastTasksList = tasksList;
         const tasksContainer = document.getElementById("tasksContainer");
+        // Server 每秒推送快照。状态相同时仅刷新耗时，保留按钮焦点和展开的配置。
+        const snapshot = JSON.stringify([currentTaskFilter, tasksList]);
+        if (snapshot === renderedTaskSnapshot) {
+          for (const el of tasksContainer.querySelectorAll(".task-elapsed")) {
+            el.textContent = calculateDuration(el.dataset.startTime, Date.now());
+          }
+          return;
+        }
+        renderedTaskSnapshot = snapshot;
         const taskCount = document.getElementById("taskCount");
         const taskStats = document.getElementById("taskStats");
         const badge = document.getElementById("tabTaskBadge");
@@ -694,9 +692,11 @@
         const activeCount = tasksList.filter(t => !!t.active).length;
         const successCount = tasksList.filter(t => normalizeTaskState(t).state==="success").length;
         const failedCount = tasksList.filter(t => normalizeTaskState(t).state==="failed").length;
+        const cancelledCount = tasksList.filter(t => normalizeTaskState(t).state==="cancelled").length;
         taskCount.textContent = `${activeCount} 个活动任务`;
         taskCount.className = `status-badge ${activeCount > 0 ? "active" : "idle"}`;
         taskStats.textContent = `进行中 ${activeCount} \u00b7 成功 ${successCount} \u00b7 失败 ${failedCount}`;
+        if (cancelledCount) taskStats.textContent += ` · 已取消 ${cancelledCount}`;
         // 更新 tab badge
         if (activeCount > 0) { badge.textContent = activeCount; badge.style.display = 'inline'; }
         else { badge.style.display = 'none'; }
@@ -711,16 +711,11 @@
             let progress = Number.isFinite(task.progress) ? task.progress : parseInt(task.progress||"0",10);
             if (!Number.isFinite(progress)) progress = 0;
             if (n.state==="success") progress = 100;
-            let cardClass = "task-card", badgeClass = "task-badge", badgeText = n.badgeText;
-            if (n.state==="active") { badgeClass+=" active"; updateTaskTimer(taskId, task.startTime); }
-            else if (n.state==="success") { cardClass+=" completed"; badgeClass+=" completed"; stopTaskTimer(taskId); }
-            else if (n.state==="failed") { cardClass+=" failed"; badgeClass+=" failed"; stopTaskTimer(taskId); }
-            else { stopTaskTimer(taskId); }
-            let elapsed = "-";
-            if (task.startTime) {
-              if (isActive) elapsed = `<span id="elapsedTime-${taskId}">计算中...</span>`;
-              else { elapsed = formatDuration(Math.floor(((task.endTime?new Date(task.endTime):new Date()) - new Date(task.startTime)) / 1000)); }
-            }
+            const cardClass = `task-card ${n.badgeClass}`, badgeClass = `task-badge ${n.badgeClass}`, badgeText = n.badgeText;
+            const duration = calculateDuration(task.startTime, isActive ? Date.now() : task.endTime);
+            const elapsed = isActive && task.startTime
+              ? `<span class="task-elapsed" data-start-time="${task.startTime}">${duration}</span>`
+              : duration;
             let msgHtml = "";
             if (task.message) { let mc = "task-message"; if(n.state==="failed") mc+=" error"; else if(n.state==="success") mc+=" success"; msgHtml = `<div class="${mc}" style="display:block">${task.message}</div>`; }
             // 配置摘要
@@ -730,7 +725,7 @@
               cfgHtml = `<div class="task-config-toggle ${isExpanded?'expanded':''}" onclick="toggleTaskConfig(this)">${isExpanded ? '收起配置 ▲' : '查看翻译配置 ▼'}</div><div class="task-config-detail ${isExpanded?'show':''} config-display">${renderConfigHtml(task.config)}</div>`;
             }
             const cancelBtn = (isActive && task.engine === "wenyi")
-              ? `<button class="action-btn" style="margin-left:8px;padding:2px 10px;font-size:12px" title="停止 wenyi 运行时(会取消全部运行中的 wenyi 任务)" onclick="cancelTask('${taskId}')">取消</button>`
+              ? `<button class="action-btn" style="margin-left:8px;padding:2px 10px;font-size:12px" title="取消此文译任务" onclick="cancelTask('${taskId}')">取消</button>`
               : "";
             return `<div class="${cardClass}" id="task-${taskId}">
               <div class="task-header"><div class="task-filename">${task.fileName||"未知文件"}</div>${cancelBtn}<div class="${badgeClass}">${badgeText}</div></div>
@@ -750,8 +745,9 @@
         // 提示音 & 历史刷新
         tasksList.forEach(task => {
           const st = normalizeTaskState(task).state;
-          if (!task.active && (st==="success"||st==="failed") && !notifiedTaskIds.has(task.taskId)) {
-            playDing(); notifiedTaskIds.add(task.taskId); setTimeout(syncHistory, 1500);
+          if (!task.active && ["success","failed","cancelled"].includes(st) && !notifiedTaskIds.has(task.taskId)) {
+            if (st !== "cancelled") playDing();
+            notifiedTaskIds.add(task.taskId); setTimeout(syncHistory, 1500);
           }
         });
         activeTasks = {};
@@ -774,7 +770,6 @@
           document.getElementById("connectionStatus").className = "connection-status disconnected";
           document.getElementById("connectionStatus").textContent = "\u25cf 未连接";
           eventSource.close();
-          Object.keys(taskTimers).forEach(id => stopTaskTimer(id));
           reconnectAttempts++;
           if (reconnectAttempts < maxReconnectAttempts) setTimeout(connectSSE, 3000);
         };
@@ -794,7 +789,8 @@
           return;
         }
         el.innerHTML = history.map(item => {
-          const isSuccess = item.status==="success", sc = isSuccess?"success":"failed", st = isSuccess?"成功":"失败";
+          const { state: sc, badgeText: st } = normalizeTaskState(item);
+          const isSuccess = sc === "success";
           const duration = calculateDuration(item.startTime, item.endTime), timeStr = formatTime(item.startTime);
           // 文件按钮
           let filesHtml = "";
@@ -864,7 +860,6 @@
       });
       window.addEventListener("beforeunload", function () {
         if (eventSource) eventSource.close();
-        Object.keys(taskTimers).forEach(id => stopTaskTimer(id));
       });
     </script>
   </body>

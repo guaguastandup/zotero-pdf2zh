@@ -25,29 +25,14 @@ docker compose version
 
 ## 快速开始
 
-### 1. 下载并解压 docker.zip
+### 1. 获取部署源码
 
-**Windows (CMD):**
-
-```cmd
-mkdir zotero-pdf2zh_docker
-cd zotero-pdf2zh_docker
-
-curl -L -o docker.zip https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker.zip
-powershell -Command "Expand-Archive -Path '.\docker.zip' -DestinationPath '.' -Force"
-cd docker
+```sh
+git clone https://github.com/guaguastandup/zotero-pdf2zh.git
+cd zotero-pdf2zh/docker
 ```
 
-**macOS / Linux:**
-
-```bash
-mkdir -p zotero-pdf2zh_docker
-cd zotero-pdf2zh_docker
-
-curl -L -o docker.zip https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker.zip
-unzip -o docker.zip -d .
-cd docker
-```
+镜像默认使用当前仓库内的 `server/`，更新脚本随 `docker/` 一起提供。
 
 ### 2. 预拉取镜像
 
@@ -125,32 +110,15 @@ docker compose up -d --build
 
 ---
 
-## 镜像加速
+## 使用指定的 Server 包
 
-### 方法一：代理前缀
+镜像默认从本地源码构建。需要指定版本时，在 `docker/` 下的 `.env` 中设置：
 
-编辑 `docker-compose.yml`，在 `build.args` 下添加：
-
-```yaml
-GITHUB_PROXY_PREFIX: "https://ghproxy.net/"
+```dotenv
+ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL=https://github.com/guaguastandup/zotero-pdf2zh/releases/download/v4.1.8/server.zip
 ```
 
-### 方法二：jsDelivr CDN
-
-编辑 `docker-compose.yml`：
-
-```yaml
-SERVER_ZIP_URL: "https://cdn.jsdelivr.net/gh/guaguastandup/zotero-pdf2zh@main/server.zip"
-```
-
-重新构建：
-
-```bash
-docker compose build --no-cache
-docker compose up -d
-```
-
----
+可通过 `ZOTERO_PDF2ZH_GITHUB_PROXY_PREFIX` 指定 URL 代理前缀。
 
 ## 其他部署方式
 
@@ -187,10 +155,8 @@ Windows PowerShell：
 挂载保留。构建或引擎拉取失败时不重启现有服务。重建阶段会短暂中断服务，
 不是零停机更新。最后检查 `docker compose logs --tail=50 pdf2zh-server` 确认启动成功。
 
-更新使用 Compose 中原有的下载地址、代理和镜像配置。若固定到某个旧版本，
-重复更新仍会得到该版本，需要先修改配置。开发分支代码尚未发布为 `server.zip` 时，
-此命令不会自动部署这些源码；仍以构建时下载的包为准。
-旧版 docker.zip 不含这些脚本，需先取得更新后的部署脚本。
+脚本从当前检出的源码构建镜像。使用 Git 更新仓库后执行脚本即可部署该次修改。
+设置了明确的 Server ZIP 下载地址时，脚本会继续使用该地址。
 
 Docker 内不要运行 `python update_packages.py` 来替代镜像更新：该工具管理
 uv/Conda 环境，不负责重建 Docker 镜像。运行容器内直接改包也会在重建后丢失。

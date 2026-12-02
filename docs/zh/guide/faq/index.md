@@ -123,7 +123,7 @@
 4. **仍未解决**
    - 阅读 [有效提问指南](./asking-questions.md)
    - 在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 提问
-   - 加入 QQ 群：5群 1064435415（入群口令请到 GitHub / Gitee 仓库主页查看）
+   - 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 
 ---
 
@@ -142,18 +142,7 @@
 ## 获取更多帮助
 
 - 💬 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
-- 👥 QQ 群：
-
-| 群号 | 状态 |
-|------|------|
-| 971960014 | 1群（已满） |
-| 897867369 | 2群（已满） |
-| 1064375380 | 3群（已满） |
-| 443031486 | 4群（已满） |
-| 1064435415 | 5群（已满） |
-| 1083772600 | 6群 |
-
-**入群口令：** 请到官方 GitHub / Gitee 仓库主页查看，不要使用非官方搬运版中的口令。
+- 👥 在 [仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件) 查看目前可加入的群和入群口令。
 
 ::: warning 提问规则
 确保已经阅读过 issue 区和常见问题文档，重复问题不会得到回复。

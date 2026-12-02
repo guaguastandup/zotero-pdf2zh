@@ -18,7 +18,7 @@
 
 ### 方案 1：降级 onnx 版本
 
-进入对应的虚拟环境，将 onnx 包降级到 `1.16.1` 版本。
+仅当旧环境的报错明确指向 onnx 时，再参考下列历史方案。先确认报错来自哪个引擎，并记录当前包版本。
 
 **pdf2zh 对应的虚拟环境名为 `zotero-pdf2zh-venv`**
 
@@ -72,7 +72,7 @@ pip install onnx==1.16.1
 
 ### 方案 3：macOS 旧版本系统
 
-如果您正在使用 macOS 旧版本系统（这个问题大部分发生在 Windows 系统中），需要在安装时 Python 虚拟环境指定为 **3.11** 而不是 3.12。
+Windows DLL 的处理方法只适用于 Windows。macOS 用户请先确认具体报错和正在使用的解释器；当前项目使用 Python 3.12。
 
 ### 方案 4：其他方法
 
@@ -90,7 +90,7 @@ pip install onnx==1.16.1
 
 ### 原因
 
-项目要求 Python 3.12.0 版本，使用其他版本可能导致兼容性问题。
+项目的测试基线使用 Python 3.12，使用其他版本可能导致兼容性问题。
 
 ### 解决方案
 
@@ -101,12 +101,12 @@ pip install onnx==1.16.1
    python3 --version
    ```
 
-2. **安装 Python 3.12.0**
+2. **安装 Python 3.12**
    - 前往 [Python 官网](https://www.python.org/downloads/)
-   - 下载并安装 Python 3.12.0 版本
+   - 下载并安装 Python 3.12 版本
 
 3. **macOS 旧版本系统**
-   - 如果是 macOS 旧版本，可以尝试使用 Python 3.11
+   - 先检查所装 Python 3.12 和依赖是否支持当前 macOS 版本
    - 在创建虚拟环境时指定 Python 版本
 
 4. **使用虚拟环境指定版本**
@@ -133,7 +133,7 @@ pip install onnx==1.16.1
 ### 解决方案
 
 1. **确认 Zotero 版本**
-   - 插件目前支持 Zotero 7、8、9、10
+   - 插件支持 Zotero 7 至 11
    - 请从 [最新 Release](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest) 安装 XPI
    - Zotero 8 适配由 @[Aphcity](https://github.com/Aphcity) 完成
 

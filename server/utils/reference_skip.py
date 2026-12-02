@@ -239,7 +239,10 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
                 )
                 # 占比判据: 文献页的引用标识碎片占绝对多数(实测 31%-100%),
                 # 附录/正文页 <15%。占比对页大小与碎片切分方式都不敏感。
-                if cites / len(valid) < 0.3:
+                # Wrapped entries can have many non-citation continuation
+                # fragments. Two distinct entry starts still establish a bibliography.
+                entry_starts = sum(_entry_start(_text(para)) for para in valid)
+                if cites / len(valid) < 0.3 and entry_starts < 2:
                     in_references = False
 
         meaningful_count = 0

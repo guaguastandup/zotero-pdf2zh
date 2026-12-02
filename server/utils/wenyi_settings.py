@@ -56,11 +56,14 @@ def normalize_wenyi_options(value: Any) -> dict[str, Any]:
         fields = value.get(section, {})
         if not isinstance(fields, dict) or fields.keys() - allowed:
             raise ValueError(f"Unsupported Wenyi {section} settings")
+        fields = dict(fields)
         for key, item in fields.items():
             if key == "reasoning_effort":
                 if not isinstance(item, str) or item not in {"low", "high", "max"}:
                     raise ValueError("Wenyi reasoning_effort must be low/high/max")
             elif key == "translation_mode":
+                if item == "best_of_three":
+                    item = fields[key] = "three_draft_synthesis"
                 if not isinstance(item, str) or item not in {"standard", "three_draft_synthesis"}:
                     raise ValueError("Wenyi translation_mode must be standard or three_draft_synthesis")
             elif key == "bilingual_order":

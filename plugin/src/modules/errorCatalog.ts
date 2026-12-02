@@ -12,46 +12,63 @@ export type ClassifiedError = {
 };
 
 function isEnglishUi(): boolean {
-    const locale = String(
-        (Zotero as typeof Zotero & { locale?: string }).locale || "",
-    ).toLowerCase();
-    return locale.startsWith("en");
+    const locale =
+        typeof Zotero === "undefined" ? "" : String(Zotero.locale || "");
+    return !locale.toLowerCase().startsWith("zh");
 }
 
-const USER_MESSAGES_ZH: Record<string, string> = {
-    PDF_UNREADABLE_TEXT:
-        "这份 PDF 读不出可翻译的文字（扫描件没有文字层，或内嵌字体编码异常）。",
-    BITSTRING_INCOMPATIBLE:
-        "翻译引擎无法导入 BitStream，通常是 bitstring 依赖版本不兼容。",
-    API_RATE_LIMIT: "翻译服务返回请求频率限制（HTTP 429）。",
-    API_AUTH_FAILED: "翻译服务拒绝了身份认证（API Key 或访问权限可能有问题）。",
-    LEGACY_TENCENT_SDK_INCOMPATIBLE:
-        "旧版 pdf2zh 无法导入腾讯云 SDK 的 TextTranslateRequest，属于依赖兼容问题。",
+const COPY: Record<string, { zh: [string, string]; en: [string, string] }> = {
+    PDF_UNREADABLE_TEXT: {
+        zh: [
+            "这份 PDF 的文字无法提取。",
+            "请换一份可选中文字的 PDF，或先做 OCR 再翻译。",
+        ],
+        en: [
+            "Text could not be extracted from this PDF.",
+            "Use a PDF with selectable text, or run OCR before translating.",
+        ],
+    },
+    BITSTRING_INCOMPATIBLE: {
+        zh: [
+            "翻译引擎无法加载 bitstring。",
+            "在 Server 目录运行 python manage_packages.py doctor，检查引擎环境。",
+        ],
+        en: [
+            "The translation engine could not load bitstring.",
+            "Run python manage_packages.py doctor in the Server folder to check the engine environment.",
+        ],
+    },
+    API_RATE_LIMIT: {
+        zh: [
+            "模型服务商限制了这次请求（HTTP 429）。",
+            "先检查服务商额度。额度充足时，降低 QPS 或并发数后再试。",
+        ],
+        en: [
+            "The model provider limited this request (HTTP 429).",
+            "Check your provider quota first. If quota is available, lower the request rate or concurrency and try again.",
+        ],
+    },
+    API_AUTH_FAILED: {
+        zh: [
+            "模型服务商拒绝了 API 认证。",
+            "在「翻译服务配置」中核对当前服务商、API Key 和所选模型的权限。",
+        ],
+        en: [
+            "The model provider rejected API authentication.",
+            "In Translation Service Configuration, check the active provider, API key, and access to the selected model.",
+        ],
+    },
+    LEGACY_TENCENT_SDK_INCOMPATIBLE: {
+        zh: [
+            "旧版 pdf2zh 的腾讯云翻译 SDK 不兼容。",
+            "在 Server 目录运行 python manage_packages.py doctor，检查旧版引擎环境。",
+        ],
+        en: [
+            "The Tencent Cloud translation SDK is incompatible with legacy pdf2zh.",
+            "Run python manage_packages.py doctor in the Server folder to check the legacy engine environment.",
+        ],
+    },
 };
-
-const USER_MESSAGES_EN: Record<string, string> = {
-    PDF_UNREADABLE_TEXT:
-        "This PDF has no extractable text (scanned pages or broken fonts).",
-    BITSTRING_INCOMPATIBLE:
-        "The translation engine cannot import BitStream from bitstring.",
-    API_RATE_LIMIT:
-        "The translation provider rejected too many requests (HTTP 429).",
-    API_AUTH_FAILED: "The translation provider rejected API authentication.",
-    LEGACY_TENCENT_SDK_INCOMPATIBLE:
-        "Legacy pdf2zh cannot import TextTranslateRequest from Tencent SDK.",
-};
-
-const HINTS_ZH: Record<string, string> = {
-    PDF_UNREADABLE_TEXT:
-        "请换一份带文字层的 PDF（出版社原版通常可以），或先用 OCR 工具转成文字版再翻译。",
-    BITSTRING_INCOMPATIBLE:
-        "请在 Server 目录执行 python manage_packages.py doctor，检查 bitstring 版本是否为 >=4.3.0,<5。",
-    API_RATE_LIMIT: "请核对 API 额度，降低 QPS 或并发后重试。",
-    API_AUTH_FAILED: "请核对服务商、API Key 和模型权限；不要分享完整密钥。",
-    LEGACY_TENCENT_SDK_INCOMPATIBLE:
-        "请在 Server 目录运行 python manage_packages.py doctor，并更新旧版引擎环境；腾讯云翻译 SDK 需小于 3.1。",
-};
-
 type Rule = { code: string; test: (l: string) => boolean };
 
 // 与 server 端 ERROR_RULES 对齐。起步原则: 只收录经真实报错验证过的
@@ -83,6 +100,7 @@ const RULES: Rule[] = [
         code: "API_AUTH_FAILED",
         test: (l) =>
             l.includes("invalid_api_key") ||
+            l.includes("invalid api key") ||
             l.includes("incorrect api key provided") ||
             l.includes("401 unauthorized"),
     },
@@ -96,58 +114,55 @@ const RULES: Rule[] = [
 ];
 
 export function classifyErrorFromText(message: string): ClassifiedError {
-    const text = String(message || "").trim();
-    const lower = text.toLowerCase();
-    const en = isEnglishUi();
-    if (!text) {
-        return {
-            errorCode: "UNKNOWN_ERROR",
-            userMessage: en ? "Operation failed." : "操作失败。",
-            hint: en ? "Check the server log." : "请查看 server 终端日志。",
-        };
+    const raw = message.trim();
+    const lower = raw.toLowerCase();
+    const rule = RULES.find(({ test }) => test(lower));
+    if (!rule) {
+        return { errorCode: "UNKNOWN_ERROR", userMessage: raw, hint: "" };
     }
-    // 已是本目录产出的中文消息（Server 新版已分类）时原样透传。
-    for (const rule of RULES) {
-        if (rule.test(lower)) {
-            return {
-                errorCode: rule.code,
-                userMessage:
-                    (en ? USER_MESSAGES_EN : USER_MESSAGES_ZH)[rule.code] ||
-                    text,
-                hint: HINTS_ZH[rule.code] || "",
-            };
-        }
-    }
-    return {
-        errorCode: "UNKNOWN_ERROR",
-        userMessage: text,
-        hint: en
-            ? "Check the server log for details."
-            : "详情请查看 server 终端日志。",
-    };
+    const [userMessage, hint] = COPY[rule.code][isEnglishUi() ? "en" : "zh"];
+    return { errorCode: rule.code, userMessage, hint };
 }
 
-/** 组装最终展示文本：优先 Server 的 userMessage/hint，其次本地分类。 */
 export function presentableError(message: string, payload?: unknown): string {
     const data =
         payload && typeof payload === "object"
             ? (payload as Record<string, unknown>)
             : null;
-    const serverUser = String(data?.userMessage || "");
-    const serverHint = String(data?.hint || "");
-    if (serverUser) {
-        return serverHint ? `${serverUser}\n${serverHint}` : serverUser;
+    const raw = message.trim();
+    const en = isEnglishUi();
+    // A recognized Server code is authoritative. Reclassify only older
+    // responses without a usable explanation.
+    const code = String(data?.errorCode || "");
+    const serverMessage =
+        typeof data?.userMessage === "string" ? data.userMessage.trim() : "";
+    const serverHint = typeof data?.hint === "string" ? data.hint.trim() : "";
+    const knownCopy = Object.prototype.hasOwnProperty.call(COPY, code)
+        ? COPY[code]
+        : undefined;
+    let [title, action] = knownCopy?.[en ? "en" : "zh"] ?? [
+        serverMessage,
+        serverHint,
+    ];
+    if (!title) {
+        const classified = classifyErrorFromText(raw);
+        if (classified.errorCode !== "UNKNOWN_ERROR") {
+            title = classified.userMessage;
+            action = classified.hint;
+        }
     }
-    const classified = classifyErrorFromText(message);
-    if (classified.errorCode !== "UNKNOWN_ERROR") {
-        const friendly = classified.hint
-            ? `${classified.userMessage}\n${classified.hint}`
-            : classified.userMessage;
-        // 解读只是附加层: 原始错误保留, 便于用户反馈与作者排查。
-        const rawTail = message.split(/\n/).slice(-3).join("\n").trim();
-        return rawTail && rawTail !== friendly
-            ? `${friendly}\n\n[原始错误] ${rawTail}`
-            : friendly;
+    if (!title) {
+        return (
+            raw ||
+            (en
+                ? "The task ended without an error message. Check the PDF2zh Server log."
+                : "任务失败，Server 未提供原因。请查看 Server 日志。")
+        );
     }
-    return message;
+    const parts = [title];
+    if (action && action !== title) parts.push(action);
+    if (raw && raw !== title && raw !== action) {
+        parts.push((en ? "Technical details: " : "原始错误：") + raw);
+    }
+    return parts.join("\n\n");
 }

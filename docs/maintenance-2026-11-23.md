@@ -35,5 +35,5 @@
 - Zotero 7、8、9、11、12 的实际宿主回归。Gecko 115 与新版模块路径已有模拟测试，
   manifest 的最高版本 12 是兼容目标，不代表所有版本已通过验收。
 - 本轮未调用真实付费模型进行整篇翻译，未重新执行 PR #390 原作者的论文实译矩阵。
-  原作者记录见 [数学兼容说明](../server/doc/math-compatibility.md)，已单独标明来源。
+  原作者记录见 [数学兼容说明](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/server/doc/math-compatibility.md)，已单独标明来源。
 - macOS 以外的平台安装和完整翻译流程仍需实机回归。安装换源与超时通过模拟进程验证。

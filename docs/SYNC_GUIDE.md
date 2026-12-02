@@ -9,11 +9,14 @@
 
 ## 同步步骤
 
+只同步对外说明时，复制改动的页面、资源及侧栏配置即可。先在部署仓库运行 `git status` 核对已有修改。下面的整目录示例保留部署仓库自己的工作流；推送 `source` 会触发线上发布。
+
 ### 方法一：手动执行命令
 
 ```bash
 # 1. 同步源文件到 github.io 仓库
-rsync -av --delete \
+rsync -av \
+  --exclude='.github' \
   --exclude='.git' \
   --exclude='node_modules' \
   --exclude='.vitepress/dist' \
@@ -22,10 +25,7 @@ rsync -av --delete \
   /Users/zhangxinyue/personal/code/-new-code-space-/Zotero/zo-dev/zotero-pdf2zh/docs/ \
   /Users/zhangxinyue/personal/code/-new-code-space-/Zotero/zo-dev/zotero-pdf2zh.github.io/
 
-# 2. 恢复 GitHub Actions 配置（rsync 会删除）
-mkdir -p /Users/zhangxinyue/personal/code/-new-code-space-/Zotero/zo-dev/zotero-pdf2zh.github.io/.github/workflows
-
-# 3. 提交并推送
+# 2. 检查同步后的差异，准备发布时再提交并推送
 cd /Users/zhangxinyue/personal/code/-new-code-space-/Zotero/zo-dev/zotero-pdf2zh.github.io
 git add .
 git commit -m "Update docs"
@@ -42,76 +42,16 @@ set -e
 
 DOCS_SRC="/Users/zhangxinyue/personal/code/-new-code-space-/Zotero/zo-dev/zotero-pdf2zh/docs"
 DOCS_DEST="/Users/zhangxinyue/personal/code/-new-code-space-/Zotero/zo-dev/zotero-pdf2zh.github.io"
-WORKFLOW_FILE=".github/workflows/deploy.yml"
 
 echo "Syncing docs..."
-rsync -av --delete \
+rsync -av \
+  --exclude='.github' \
   --exclude='.git' \
   --exclude='node_modules' \
   --exclude='.vitepress/dist' \
   --exclude='.vitepress/cache' \
   --exclude='.DS_Store' \
   "$DOCS_SRC/" "$DOCS_DEST/"
-
-echo "Restoring workflow file..."
-mkdir -p "$DOCS_DEST/.github/workflows"
-cat > "$DOCS_DEST/$WORKFLOW_FILE" << 'EOF'
-name: Build and Deploy Docs
-
-on:
-  push:
-    branches:
-      - source
-  workflow_dispatch:
-
-permissions:
-  contents: write
-
-jobs:
-  build-and-deploy:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout source branch
-        uses: actions/checkout@v4
-        with:
-          ref: source
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Install pnpm
-        run: npm install -g pnpm
-
-      - name: Build docs
-        run: |
-          pnpm install
-          pnpm docs:build
-
-      - name: Deploy to main branch
-        uses: actions/checkout@v4
-        with:
-          ref: main
-          path: main-branch
-
-      - name: Copy built files to main branch
-        run: |
-          cd main-branch
-          find . -maxdepth 1 ! -name '.git' ! -name '.nojekyll' ! -name '.' -exec rm -rf {} +
-          cp -r ${{ github.workspace }}/.vitepress/dist/* .
-          touch .nojekyll
-
-      - name: Commit and push to main
-        run: |
-          cd main-branch
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git config user.name "github-actions[bot]"
-          git add .
-          git diff --staged --quiet || git commit -m "Deploy from source @ ${{ github.sha }}"
-          git push origin main
-EOF
 
 echo "Committing and pushing..."
 cd "$DOCS_DEST"

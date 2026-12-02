@@ -38,7 +38,7 @@
 
 2. **Zotero 设置截图**
    - 截图您的 Zotero PDF2zh 插件设置页面
-   - 确保截图清晰，可以看到所有配置
+   - 保留引擎、服务名和报错信息，遮住 API Key；发送前也请检查日志中是否含有密钥
 
 3. **错误弹窗截图**
    - 截图 Zotero 的错误弹窗（如果有）
@@ -50,7 +50,7 @@
 
 ### 提问渠道
 
-- **QQ 群**：5群 1064435415（入群口令请到 GitHub / Gitee 仓库主页查看）
+- **QQ 群**：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 - **GitHub Issues**：[提交问题](https://github.com/guaguastandup/zotero-pdf2zh/issues)
 
 ### 示例：好的提问

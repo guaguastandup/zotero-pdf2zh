@@ -88,6 +88,7 @@ export type JobProgressPhase =
     | "running"
     | "importing"
     | "file-done"
+    | "file-cancelled"
     | "file-failed";
 
 export interface JobProgressUpdate {

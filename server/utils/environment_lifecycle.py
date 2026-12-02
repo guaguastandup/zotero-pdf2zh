@@ -60,7 +60,7 @@ THINKING_FLAGS = (
     "--deepseek-thinking-mode",
     "--deepseek-reasoning-effort",
 )
-MIN_PDF2ZH_NEXT = (2, 9, 0)
+MIN_PDF2ZH_NEXT = "2.9.0"
 # Tested release combination. The thinking capability minimum above remains
 # separate: a healthy older runtime must not become unusable just because a
 # newer release baseline is available.
@@ -98,16 +98,15 @@ def managed_python_env(
     return env
 
 
-def _version_tuple(value: str | None) -> tuple[int, ...]:
-    parts = re.findall(r"\d+", str(value or ""))
-    return tuple(int(part) for part in parts[:4]) or (0,)
-
-
 def pdf2zh_next_meets_minimum(version: str | None) -> bool:
-    """Return True when the installed pdf2zh-next already satisfies 2.9.0."""
-    if not version or str(version).strip().lower() in {"unknown", "none"}:
+    """Return True when the runtime satisfies the DeepSeek V4 minimum."""
+    from packaging.version import InvalidVersion, Version
+
+    try:
+        installed = Version(version or "")
+    except InvalidVersion:
         return False
-    return _version_tuple(version) >= MIN_PDF2ZH_NEXT
+    return not installed.is_prerelease and installed >= Version(MIN_PDF2ZH_NEXT)
 
 
 def environment_python_candidates(env_dir: Path) -> tuple[Path, ...]:

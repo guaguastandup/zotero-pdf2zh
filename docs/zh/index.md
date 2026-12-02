@@ -13,7 +13,7 @@ hero:
       text: 快速开始
       link: /zh/guide/installation
     - theme: alt
-      text: v4.1.1 升级说明
+      text: 翻译环境更新说明
       link: /zh/guide/package-update
     - theme: alt
       text: 配置说明
@@ -39,10 +39,10 @@ features:
 
 ---
 
-::: tip v4.1.1 hotfix
-Windows Conda 用户：当前版本在正式环境里直接安装依赖，并用 `conda run` 确认 Python 路径，不再创建 staging / backup 环境。
+::: tip Windows Conda 用户
+当前版本在正式环境里直接安装依赖，并用 `conda run` 确认 Python 路径，不再创建 staging / backup 环境。
 
-已有用户升级 Server 后首次启动仍会询问是否更新翻译环境。建议选择 `Y`。
+交互式启动时，如果已有翻译环境与随附基线不匹配，会询问是否更新。选择保留现有环境也可继续运行。
 
 详见 [翻译环境安装与更新](/zh/guide/package-update)。
 :::
@@ -53,6 +53,7 @@ Windows Conda 用户：当前版本在正式环境里直接安装依赖，并用
 [![Zotero 8](https://img.shields.io/badge/Zotero-8-orange?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 9](https://img.shields.io/badge/Zotero-9-yellow?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 10](https://img.shields.io/badge/Zotero-10-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
+[![Zotero 11](https://img.shields.io/badge/Zotero-11-blue?style=flat-square&logo=zotero)](https://www.zotero.org)
 
 ## 快速链接
 

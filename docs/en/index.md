@@ -13,7 +13,7 @@ hero:
       text: Get Started
       link: /en/guide/installation
     - theme: alt
-      text: v4.1.1 Upgrade Guide
+      text: Translation Environment Updates
       link: /en/guide/package-update
     - theme: alt
       text: Configuration
@@ -39,10 +39,10 @@ features:
 
 ---
 
-::: tip v4.1.1 hotfix
+::: tip Windows Conda users
 Windows Conda users: this release installs into the canonical environment and asks conda for the real Python path. It no longer creates staging or backup environments.
 
-After upgrading the Server, the first launch still asks whether to refresh the translation environment. Choosing `Y` is recommended.
+Interactive startup offers an update when the existing environment differs from the bundled baseline. You can also keep your current environment.
 
 See [Translation Environment Install & Update](/en/guide/package-update).
 :::
@@ -53,6 +53,7 @@ See [Translation Environment Install & Update](/en/guide/package-update).
 [![Zotero 8](https://img.shields.io/badge/Zotero-8-orange?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 9](https://img.shields.io/badge/Zotero-9-yellow?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 10](https://img.shields.io/badge/Zotero-10-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
+[![Zotero 11](https://img.shields.io/badge/Zotero-11-blue?style=flat-square&logo=zotero)](https://www.zotero.org)
 
 ## Quick Links
 

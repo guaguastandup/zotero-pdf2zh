@@ -23,6 +23,7 @@ This plugin perfectly preserves original formatting, supports multiple translati
 [![Zotero 8](https://img.shields.io/badge/Zotero-8-orange?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 9](https://img.shields.io/badge/Zotero-9-yellow?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 10](https://img.shields.io/badge/Zotero-10-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
+[![Zotero 11](https://img.shields.io/badge/Zotero-11-blue?style=flat-square&logo=zotero)](https://www.zotero.org)
 
 ## Project Links
 
@@ -51,7 +52,7 @@ Thanks to all contributors for their dedication!!
 
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 
-Released under MIT License.
+Zotero PDF2zh is distributed under the GNU Affero General Public License v3 (AGPLv3). Individuals and businesses may use, modify, and redistribute it under that license, including for commercial purposes. The project does not offer a separate commercial license. Official packages are available free of charge from [GitHub Releases](https://github.com/guaguastandup/zotero-pdf2zh/releases). See the [project license](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE) for the full terms.
 
 ## Contact
 

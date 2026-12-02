@@ -43,7 +43,8 @@
         <!-- 设置翻译的目标语言和源语言 -->
         <hbox align="center" flex="1">
             <html:label
-                for="zotero-prefpane-__addonRef__-pref-sourceLang"
+                id="zotero-prefpane-__addonRef__-sourceLang-label"
+                for="zotero-prefpane-__addonRef__-sourceLang"
                 data-l10n-id="pref-sourceLang"
             />
             <html:input
@@ -52,15 +53,18 @@
                 type="text"
                 style="width: 120px; text-align: center"
             />
-            <html:select
+            <menulist
                 id="zotero-prefpane-__addonRef__-sourceLangSelect"
+                aria-labelledby="zotero-prefpane-__addonRef__-sourceLang-label"
                 preference="extensions.zotero.__addonRef__.sourceLang"
                 style="width: 150px; text-align: center"
             >
-            </html:select>
+                <menupopup />
+            </menulist>
         </hbox>
         <hbox align="center" flex="1">
             <html:label
+                id="zotero-prefpane-__addonRef__-targetLang-label"
                 for="zotero-prefpane-__addonRef__-targetLang"
                 data-l10n-id="pref-targetLang"
             />
@@ -70,17 +74,20 @@
                 type="text"
                 style="width: 120px; text-align: center"
             />
-            <html:select
+            <menulist
                 id="zotero-prefpane-__addonRef__-targetLangSelect"
+                aria-labelledby="zotero-prefpane-__addonRef__-targetLang-label"
                 preference="extensions.zotero.__addonRef__.targetLang"
                 style="width: 150px; text-align: center"
             >
-            </html:select>
+                <menupopup />
+            </menulist>
         </hbox>
         <!-- 设置翻译引擎 -->
         <hbox align="center" flex="1">
             <hbox align="center" flex="1">
                 <html:label
+                    id="zotero-prefpane-__addonRef__-engine-label"
                     for="zotero-prefpane-__addonRef__-engine"
                     data-l10n-id="pref-engine"
                 />
@@ -91,15 +98,18 @@
                     flex="1"
                     style="width: 105px; text-align: center"
                 />
-                <html:select
+                <menulist
                     id="zotero-prefpane-__addonRef__-engineSelect"
+                    aria-labelledby="zotero-prefpane-__addonRef__-engine-label"
                     preference="extensions.zotero.__addonRef__.engine"
                     style="width: 130px; text-align: center"
                 >
-                    <html:option value="pdf2zh">pdf2zh</html:option>
-                    <html:option value="pdf2zh_next">pdf2zh_next</html:option>
-                    <html:option value="wenyi">Wenyi</html:option>
-                </html:select>
+                    <menupopup>
+                        <menuitem value="pdf2zh" label="pdf2zh" />
+                        <menuitem value="pdf2zh_next" label="pdf2zh_next" />
+                        <menuitem value="wenyi" label="Wenyi" />
+                    </menupopup>
+                </menulist>
             </hbox>
         </hbox>
         <!-- 设置翻译服务 -->
@@ -111,6 +121,7 @@
         >
             <hbox align="center" flex="1">
                 <html:label
+                    id="zotero-prefpane-__addonRef__-service-label"
                     for="zotero-prefpane-__addonRef__-service"
                     data-l10n-id="pref-service"
                 />
@@ -121,38 +132,41 @@
                     flex="1"
                     style="width: 105px; text-align: center"
                 />
-                <html:select
+                <menulist
                     id="zotero-prefpane-__addonRef__-serviceSelect"
+                    aria-labelledby="zotero-prefpane-__addonRef__-service-label"
                     preference="extensions.zotero.__addonRef__.service"
                     style="width: 130px; text-align: center"
                 >
-                    <html:option value="bing">Bing</html:option>
-                    <html:option value="google">Google</html:option>
+                    <menupopup>
+                        <menuitem value="bing" label="Bing" />
+                        <menuitem value="google" label="Google" />
 
-                    <html:option value="openailiked">OpenAILiked</html:option>
-                    <html:option value="deepseek">DeepSeek</html:option>
-                    <html:option value="openai">OpenAI</html:option>
-                    <html:option value="gemini">Gemini</html:option>
-                    <html:option value="silicon">SiliconFlow</html:option>
-                    <html:option value="zhipu">Zhipu</html:option>
-                    <html:option value="modelscope">ModelScope</html:option>
-                    <html:option value="qwen-mt">Qwen-MT</html:option>
+                        <menuitem value="openailiked" label="OpenAILiked" />
+                        <menuitem value="deepseek" label="DeepSeek" />
+                        <menuitem value="openai" label="OpenAI" />
+                        <menuitem value="gemini" label="Gemini" />
+                        <menuitem value="silicon" label="SiliconFlow" />
+                        <menuitem value="zhipu" label="Zhipu" />
+                        <menuitem value="modelscope" label="ModelScope" />
+                        <menuitem value="qwen-mt" label="Qwen-MT" />
 
-                    <html:option value="deepl">DeepL</html:option>
-                    <html:option value="tencent">Tencent</html:option>
-                    <html:option value="grok">Grok</html:option>
+                        <menuitem value="deepl" label="DeepL" />
+                        <menuitem value="tencent" label="Tencent" />
+                        <menuitem value="grok" label="Grok" />
 
-                    <html:option value="dify">Dify</html:option>
-                    <html:option value="argos">Argos</html:option>
-                    <html:option value="ollama">Ollama</html:option>
-                    <html:option value="xinference">XInference</html:option>
-                    <html:option value="anythingllm">AnythingLLM</html:option>
+                        <menuitem value="dify" label="Dify" />
+                        <menuitem value="argos" label="Argos" />
+                        <menuitem value="ollama" label="Ollama" />
+                        <menuitem value="xinference" label="XInference" />
+                        <menuitem value="anythingllm" label="AnythingLLM" />
 
-                    <html:option value="azure-openai">Azure OpenAI</html:option>
-                    <html:option value="azure">Azure</html:option>
+                        <menuitem value="azure-openai" label="Azure OpenAI" />
+                        <menuitem value="azure" label="Azure" />
 
-                    <html:option value="groq">Groq</html:option>
-                </html:select>
+                        <menuitem value="groq" label="Groq" />
+                    </menupopup>
+                </menulist>
             </hbox>
         </hbox>
 
@@ -164,6 +178,7 @@
         >
             <hbox align="center" flex="1">
                 <html:label
+                    id="zotero-prefpane-__addonRef__-next_service-label"
                     for="zotero-prefpane-__addonRef__-next_service"
                     data-l10n-id="pref-service"
                 />
@@ -174,45 +189,50 @@
                     flex="1"
                     style="width: 105px; text-align: center"
                 />
-                <html:select
+                <menulist
                     id="zotero-prefpane-__addonRef__-next_serviceSelect"
+                    aria-labelledby="zotero-prefpane-__addonRef__-next_service-label"
                     preference="extensions.zotero.__addonRef__.next_service"
                     style="width: 130px; text-align: center"
                 >
-                    <html:option value="siliconflowfree"
-                        >SiliconFlow Free</html:option
-                    >
-                    <html:option value="bing">Bing</html:option>
-                    <html:option value="google">Google</html:option>
+                    <menupopup>
+                        <menuitem
+                            value="siliconflowfree"
+                            label="SiliconFlow Free"
+                        />
+                        <menuitem value="bing" label="Bing" />
+                        <menuitem value="google" label="Google" />
 
-                    <html:option value="openailiked">OpenAILiked</html:option>
-                    <html:option value="AliyunDashScope"
-                        >AliyunDashScope</html:option
-                    >
-                    <html:option value="deepseek">DeepSeek</html:option>
-                    <html:option value="openai">OpenAI</html:option>
-                    <html:option value="gemini">Gemini</html:option>
-                    <html:option value="silicon">SiliconFlow</html:option>
-                    <html:option value="zhipu">Zhipu</html:option>
-                    <html:option value="modelscope">ModelScope</html:option>
-                    <html:option value="qwen-mt">Qwen-MT</html:option>
+                        <menuitem value="openailiked" label="OpenAILiked" />
+                        <menuitem
+                            value="AliyunDashScope"
+                            label="AliyunDashScope"
+                        />
+                        <menuitem value="deepseek" label="DeepSeek" />
+                        <menuitem value="openai" label="OpenAI" />
+                        <menuitem value="gemini" label="Gemini" />
+                        <menuitem value="silicon" label="SiliconFlow" />
+                        <menuitem value="zhipu" label="Zhipu" />
+                        <menuitem value="modelscope" label="ModelScope" />
+                        <menuitem value="qwen-mt" label="Qwen-MT" />
 
-                    <html:option value="deepl">DeepL</html:option>
-                    <html:option value="tencent">Tencent</html:option>
-                    <html:option value="grok">Grok</html:option>
+                        <menuitem value="deepl" label="DeepL" />
+                        <menuitem value="tencent" label="Tencent" />
+                        <menuitem value="grok" label="Grok" />
 
-                    <html:option value="dify">Dify</html:option>
-                    <html:option value="argos">Argos</html:option>
-                    <html:option value="ollama">Ollama</html:option>
-                    <html:option value="xinference">XInference</html:option>
-                    <html:option value="anythingllm">AnythingLLM</html:option>
+                        <menuitem value="dify" label="Dify" />
+                        <menuitem value="argos" label="Argos" />
+                        <menuitem value="ollama" label="Ollama" />
+                        <menuitem value="xinference" label="XInference" />
+                        <menuitem value="anythingllm" label="AnythingLLM" />
 
-                    <html:option value="azure-openai">Azure OpenAI</html:option>
-                    <html:option value="azure">Azure</html:option>
+                        <menuitem value="azure-openai" label="Azure OpenAI" />
+                        <menuitem value="azure" label="Azure" />
 
-                    <html:option value="groq">Groq</html:option>
-                    <html:option value="claudecode">claudecode</html:option>
-                </html:select>
+                        <menuitem value="groq" label="Groq" />
+                        <menuitem value="claudecode" label="claudecode" />
+                    </menupopup>
+                </menulist>
             </hbox>
         </hbox>
 
@@ -282,31 +302,34 @@
             </hbox>
             <hbox align="center" flex="1" class="rename-style-config">
                 <html:label
-                    for="zotero-prefpane-__addonRef__-renameStyle"
+                    id="zotero-prefpane-__addonRef__-renameStyle-label"
                     data-l10n-id="pref-rename-style"
                 />
-                <html:select
+                <menulist
                     id="zotero-prefpane-__addonRef__-renameStyle"
+                    aria-labelledby="zotero-prefpane-__addonRef__-renameStyle-label"
                     preference="extensions.zotero.__addonRef__.renameStyle"
                     style="width: 260px; text-align: center"
                 >
-                    <html:option
-                        value="shortTitle"
-                        data-l10n-id="pref-rename-style-short"
-                    />
-                    <html:option
-                        value="titlePrefix"
-                        data-l10n-id="pref-rename-style-prefix"
-                    />
-                    <html:option
-                        value="fullTitle"
-                        data-l10n-id="pref-rename-style-full"
-                    />
-                    <html:option
-                        value="custom"
-                        data-l10n-id="pref-rename-style-custom"
-                    />
-                </html:select>
+                    <menupopup>
+                        <menuitem
+                            value="shortTitle"
+                            data-l10n-id="pref-rename-style-short"
+                        />
+                        <menuitem
+                            value="titlePrefix"
+                            data-l10n-id="pref-rename-style-prefix"
+                        />
+                        <menuitem
+                            value="fullTitle"
+                            data-l10n-id="pref-rename-style-full"
+                        />
+                        <menuitem
+                            value="custom"
+                            data-l10n-id="pref-rename-style-custom"
+                        />
+                    </menupopup>
+                </menulist>
                 <html:input
                     id="zotero-prefpane-__addonRef__-renamePrefixLength"
                     class="rename-prefix-length"
@@ -401,36 +424,36 @@
         <hbox align="center" flex="1">
             <html:label
                 data-l10n-id="pref-fontFamily"
-                for="zotero-prefpane-__addonRef__-fontFamily"
+                id="zotero-prefpane-__addonRef__-fontFamily-label"
             />
-            <html:select
+            <menulist
                 id="zotero-prefpane-__addonRef__-fontFamily"
+                aria-labelledby="zotero-prefpane-__addonRef__-fontFamily-label"
                 preference="extensions.zotero.__addonRef__.fontFamily"
             >
-                <html:option value="auto">auto</html:option>
-                <html:option value="serif">serif</html:option>
-                <html:option value="sans-serif">sans-serif</html:option>
-                <html:option value="script">script</html:option>
-            </html:select>
+                <menupopup>
+                    <menuitem value="auto" label="auto" />
+                    <menuitem value="serif" label="serif" />
+                    <menuitem value="sans-serif" label="sans-serif" />
+                    <menuitem value="script" label="script" />
+                </menupopup>
+            </menulist>
         </hbox>
         <hbox align="center" flex="1">
             <html:label
                 data-l10n-id="pref-dualMode"
-                for="zotero-prefpane-__addonRef__-dualMode"
+                id="zotero-prefpane-__addonRef__-dualMode-label"
             />
-            <html:select
+            <menulist
                 id="zotero-prefpane-__addonRef__-dualMode"
+                aria-labelledby="zotero-prefpane-__addonRef__-dualMode-label"
                 preference="extensions.zotero.__addonRef__.dualMode"
             >
-                <html:option
-                    value="LR"
-                    data-l10n-id="pref-dualMode-lr"
-                ></html:option>
-                <html:option
-                    value="TB"
-                    data-l10n-id="pref-dualMode-tb"
-                ></html:option>
-            </html:select>
+                <menupopup>
+                    <menuitem value="LR" data-l10n-id="pref-dualMode-lr" />
+                    <menuitem value="TB" data-l10n-id="pref-dualMode-tb" />
+                </menupopup>
+            </menulist>
         </hbox>
         <hbox align="center" flex="1">
             <hbox align="center" flex="1">
@@ -643,27 +666,36 @@
         />
         <hbox align="center">
             <html:label data-l10n-id="pref-wenyi-service" />
-            <html:select disabled="true" style="width: 130px">
-                <html:option value="deepseek" selected="true">
-                    DeepSeek
-                </html:option>
-            </html:select>
+            <menulist disabled="true" style="width: 130px">
+                <menupopup>
+                    <menuitem
+                        value="deepseek"
+                        selected="true"
+                        label="DeepSeek"
+                    />
+                </menupopup>
+            </menulist>
         </hbox>
         <hbox align="center">
             <html:label
-                for="zotero-prefpane-__addonRef__-wenyi-prompt_genre"
+                id="zotero-prefpane-__addonRef__-wenyi-prompt_genre-label"
                 data-l10n-id="pref-wenyi-prompt-genre"
             />
-            <html:select id="zotero-prefpane-__addonRef__-wenyi-prompt_genre">
-                <html:option
-                    value="academic"
-                    data-l10n-id="pref-wenyi-prompt-genre-academic"
-                />
-                <html:option
-                    value="literary"
-                    data-l10n-id="pref-wenyi-prompt-genre-literary"
-                />
-            </html:select>
+            <menulist
+                id="zotero-prefpane-__addonRef__-wenyi-prompt_genre"
+                aria-labelledby="zotero-prefpane-__addonRef__-wenyi-prompt_genre-label"
+            >
+                <menupopup>
+                    <menuitem
+                        value="academic"
+                        data-l10n-id="pref-wenyi-prompt-genre-academic"
+                    />
+                    <menuitem
+                        value="literary"
+                        data-l10n-id="pref-wenyi-prompt-genre-literary"
+                    />
+                </menupopup>
+            </menulist>
         </hbox>
         <vbox>
             <hbox align="center">
@@ -780,21 +812,24 @@
         </hbox>
         <hbox align="center">
             <html:label
-                for="zotero-prefpane-__addonRef__-wenyi-bilingual_order"
+                id="zotero-prefpane-__addonRef__-wenyi-bilingual_order-label"
                 data-l10n-id="pref-wenyi-bilingual-order"
             />
-            <html:select
+            <menulist
                 id="zotero-prefpane-__addonRef__-wenyi-bilingual_order"
+                aria-labelledby="zotero-prefpane-__addonRef__-wenyi-bilingual_order-label"
             >
-                <html:option
-                    value="target_first"
-                    data-l10n-id="pref-wenyi-target-first"
-                />
-                <html:option
-                    value="source_first"
-                    data-l10n-id="pref-wenyi-source-first"
-                />
-            </html:select>
+                <menupopup>
+                    <menuitem
+                        value="target_first"
+                        data-l10n-id="pref-wenyi-target-first"
+                    />
+                    <menuitem
+                        value="source_first"
+                        data-l10n-id="pref-wenyi-source-first"
+                    />
+                </menupopup>
+            </menulist>
         </hbox>
     </vbox>
 

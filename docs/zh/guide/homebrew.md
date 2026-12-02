@@ -125,7 +125,7 @@ rm -rf ~/Library/Application\ Support/zotero-pdf2zh-server
 
 ## 配置 Zotero 插件
 
-1. 打开 Zotero 「工具 → PDF2zh 首选项」
+1. 打开 Zotero 设置，选择「Zotero PDF2zh」
 
 2. 设置 **Python Server IP**: `http://127.0.0.1:8890`
 

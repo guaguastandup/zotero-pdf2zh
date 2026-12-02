@@ -355,6 +355,7 @@ jobs:
             - name: Check plugin release invariants
               run: |
                   python - <<'PY'
+                  import re
                   from pathlib import Path
 
                   editor = Path('plugin/addon/content/llmApiEditor.xhtml').read_text(encoding='utf-8')
@@ -381,7 +382,10 @@ jobs:
 
                   assert 'getOperationValidationError' in helper
                   assert 'throw error;' in helper
-                  assert 'progress.complete(result.succeeded, result.failed)' in helper
+                  assert re.search(
+                      r'progress\.complete\(\s*result\.succeeded,\s*result\.failed,\s*result\.cancelled,?\s*\)',
+                      helper,
+                  ), 'Batch progress must report successful, failed, and cancelled files'
                   assert 'progress.complete(0, tasks.length)' in helper
                   assert 'Zotero.File.getValidFileName(leaf)' in helper
                   assert 'renameAttachmentFile(' not in helper

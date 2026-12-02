@@ -15,6 +15,7 @@ operation-progress-accepted = 已提交，正在{ $action }「{ $fileName }」
 operation-progress-running = 正在{ $action }「{ $fileName }」{ $suffix }
 operation-progress-importing = 服务器已完成，正在导入「{ $fileName }」的附件...
 operation-progress-file-done = 「{ $fileName }」已导入
+operation-progress-file-cancelled = 「{ $fileName }」已取消
 operation-progress-file-failed = 「{ $fileName }」失败：{ $message }
 operation-progress-waiting = 等待处理「{ $fileName }」
 operation-progress-reconnecting = 与 Server 的连接暂时中断，正在重新检查；任务可能仍在运行
@@ -24,67 +25,90 @@ operation-action-crop = 裁剪
 operation-action-compare = 生成双语对照
 operation-action-crop-compare = 生成裁剪双语对照
 operation-batch-progress = 第 { $current }/{ $total } 个：{ $text }
-operation-error-translate = “翻译 PDF”只支持原始 PDF。请选择原文附件或论文条目。
-operation-error-crop = 当前文件不能再次裁剪。请选择原文、mono 或 dual 附件。
-operation-error-compare = 当前文件不能执行“双语对照”。请选择原文或 dual 附件。
-operation-error-crop-compare = 当前文件不能执行“双语对照（裁剪）”。请选择原文、dual 或 dual-cut 附件。
-operation-error-crop-compare-terminal = 该 PDF 已经是“双语对照（裁剪）”结果，无需再次处理。请选择原文或 dual 附件。
-operation-error-compare-terminal = 该 PDF 已经是“双语对照”结果，无需再次处理。请选择原文或 dual 附件。
+operation-error-translate = 请选择原文 PDF，或选择含原文附件的条目。
+operation-error-crop = 请选择原文、单语译文或双语 PDF 进行裁剪。
+operation-error-compare = 双语对照需要原文或双语 PDF。请选择其中一种附件。
+operation-error-crop-compare = 裁剪后对照需要原文、双语 PDF 或已裁剪的双语 PDF。
+operation-error-crop-compare-terminal = 这份 PDF 已经是裁剪后的双语对照。要重新生成，请选择原文或双语附件。
+operation-error-compare-terminal = 这份 PDF 已经是双语对照。要重新生成，请选择原文或双语附件。
 
 operation-error-no-selection = 请先选择一个条目或 PDF 附件。
-operation-error-wenyi-translate-only = Wenyi 仅支持“翻译 PDF”。如需双语输出，请在设置中开启；暂不支持裁剪和单独的对照操作。
-operation-error-wenyi-key-required = 请在模型接口配置中添加并激活 DeepSeek 配置，填写有效密钥。
-operation-error-unknown = 未知错误
-operation-error-prefix = 错误：{ $message }
-operation-error-single-file = 处理文件 { $fileName } 失败：{ $message }
+operation-error-wenyi-translate-only = Wenyi 只支持「翻译 PDF」。如需双语文件，请在 Wenyi 设置中开启双语输出。
+operation-error-wenyi-key-required = Wenyi 需要 DeepSeek API Key。请在「翻译服务配置」中填写并激活 DeepSeek 配置。
+operation-error-unknown = 操作失败，未收到错误原因。请查看 Server 日志。
+operation-error-single-file = 处理「{ $fileName }」时出错
+
+    { $message }
 operation-batch-started = 已开始处理 { $count } 个文件，请稍候
 operation-batch-completed =
     { $kind ->
+        [cancelled] 处理结束。成功 { $succeeded } 个，失败 { $failed } 个，已取消 { $cancelled } 个
         [failed] 处理失败。失败 { $failed } 个
         [mixed] 处理结束。成功 { $succeeded } 个，失败 { $failed } 个
        *[success] 全部完成。成功 { $succeeded } 个
     }
-operation-error-no-files = 服务器未返回可导入的文件
-operation-error-completed-no-files = 任务已完成，但 Server 未返回任何文件
-operation-table-native-fallback = 当前服务端不支持表格美化，本次使用原有表格翻译。设置保持开启，升级服务端后自动生效。
-operation-error-partial-attachments = 仅导入 { $attached }/{ $total } 个附件：{ $message }
-operation-reference-native-fallback = 当前服务端不支持跳过参考文献，本次继续正常翻译。升级服务端后可重新尝试。
+operation-error-no-output-selected = 请在 PDF2zh 设置的「默认生成文件」中至少勾选一种 PDF，再开始翻译。
+operation-error-babeldoc-compare = pdf2zh 1.x 的 BabelDOC 模式无法直接生成左右对照文件。要生成直接左右对照，请关闭 BabelDOC。要继续使用 BabelDOC，请改选其他产物，例如单语译文。
+operation-error-no-files = Server 没有返回可导入的文件。请先检查任务记录和输出目录。
+operation-error-completed-no-files = Server 已标记任务完成，但没有返回文件。请先检查输出目录，确认结果后再决定是否重新翻译。
+operation-table-native-fallback = 当前 Server 不支持所选的增强表格模式。本次使用普通表格翻译。
+operation-error-partial-attachments = 已导入 { $attached }/{ $total } 个附件。请在 Server 输出目录中检查其余文件。
+operation-reference-native-fallback = 当前 Server 不支持跳过参考文献，本次会正常翻译参考文献。
 
-server-error-missing-address-title = 还没有填写 PDF2zh Server 地址
-server-error-missing-address-help = 请打开 Zotero 设置 → PDF2zh，在“Python Server IP”中填写 Server 窗口显示的完整地址，例如 http://localhost:8890，然后点击“测试连接”。
-server-error-invalid-address-title = PDF2zh Server 地址格式不正确
-server-error-invalid-address-help = 请打开 Zotero 设置 → PDF2zh，核对“Python Server IP”。地址需要包含 http:// 或 https://、主机和端口，例如 http://localhost:8890。请填写 Server 地址，不要填写模型服务的 API 地址或附带查询参数的网页地址。
-server-error-unreachable-title = 暂时无法连接到 PDF2zh Server
-server-error-unreachable-help =
-    1. 启动 Server，等终端显示启动完成。
-    2. 核对插件“Python Server IP”与 Server 终端打印的地址一致。
-    3. 点“测试连接”，成功后再翻译。
-server-error-timeout-title = 连接 PDF2zh Server 超时
-server-error-timeout-help = Server 没有及时响应。请确认 Server 窗口仍在运行，核对地址与端口；使用远程 Server 时也请检查网络。随后在 Zotero 设置 → PDF2zh 中点击“测试连接”。
-server-error-unexpected-response-title = Server 地址或版本可能不匹配
-server-error-unexpected-response-help = 这个地址返回了插件无法识别的内容。请核对“Python Server IP”，确认连接的是 PDF2zh Server，而不是模型 API 或其他网页。如果地址正确，请将插件和 Server 更新为配套版本。
-server-error-access-denied-title = 当前地址拒绝了连接请求
-server-error-access-denied-help = 请核对 PDF2zh Server 地址。如果使用远程或共享 Server，请检查访问权限，或联系该服务的提供者。
-server-error-file-too-large-title = Server 拒绝接收这个文件
-server-error-file-too-large-help = 文件可能超过 Server 或代理允许的大小。请尝试较小的 PDF；使用远程服务时，可联系提供者检查上传大小限制。
-server-error-file-missing-title = Server 上找不到这个结果文件
-server-error-file-missing-help = 请检查任务是否已完成，以及 Server 的输出文件是否被移动或清理。如果结果文件仍在本机，可以手动导入 Zotero。
-server-error-http-title = Server 返回错误（HTTP { $status }）
-server-error-http-help = 请查看 PDF2zh Server 窗口中的错误提示。使用远程服务时，请确认服务可用，或将下面的技术信息提供给服务维护者。
-server-error-phase-check = 本次操作尚未提交文件。连接正常后，再执行操作即可。
-server-error-phase-submit = 尚不能确认任务是否提交成功。恢复连接后，请先查看 Server 任务列表，避免重复提交同一篇 PDF。
-server-error-phase-poll = 任务已经提交，Server 可能仍在处理。恢复连接后请先查看任务列表，不必立即重新翻译。
-server-error-phase-download = 翻译结果可能已经生成。请先检查 Server 的输出文件，恢复连接后再导入，不必立即重新翻译。
-server-error-details = 技术信息（反馈问题时可一并提供）：{ $detail }
+operation-error-no-attachments = 没有附件导入 Zotero。请先检查 Server 输出目录，找到文件后可手动添加。
+operation-error-no-attachment = 所选条目没有可用的 PDF 附件。请先添加 PDF，或直接选择 PDF 附件。
+operation-error-not-pdf = 当前附件格式无法处理。请直接选择要处理的 PDF 附件。
+operation-error-source-missing = 本机找不到原文 PDF。请先在 Zotero 中打开附件，等待同步下载，或重新链接本地文件。
+operation-error-source-read = 原文 PDF 无法读取，文件尚未提交。请确认 Zotero 能打开它。
+
+    原始错误：{ $detail }
+operation-error-no-task-id = Server 已接收请求，但没有返回任务编号。请先在 Server 中查看任务状态，以免重复提交。
+operation-error-wait-timeout = 等待 Server 返回结果超时。任务可能仍在运行，请先查看 Server 的任务列表。
+operation-error-task-pending = 任务还在运行，结果尚未返回。请在 Server 中查看进度。
+operation-error-flash-server = 当前 Server 无法控制 deepseek-flash 的思考设置，翻译尚未提交。请使用支持该功能的 Server，再试一次。
+operation-error-result-empty = Server 返回的「{ $fileName }」是空文件。请先检查其输出目录中的文件。
+operation-error-result-invalid = Server 返回的「{ $fileName }」无法作为 PDF 导入。请先打开 Server 输出目录中的文件确认是否完整。
+
+    原始错误：{ $detail }
+operation-error-import-no-item = Zotero 未创建附件。
+operation-error-import-file = Zotero 无法导入「{ $fileName }」。请检查条目所在文库的写入权限，或从 Server 输出目录手动添加。
+
+    原始错误：{ $detail }
+operation-error-detail-truncated = 提示只显示部分细节，完整错误见 Zotero 调试日志。
+
+server-error-missing-address-title = 请先填写 PDF2zh Server 地址
+server-error-missing-address-help = 打开 Zotero 设置 → PDF2zh，在「Python Server IP」中填写地址，例如 http://localhost:8890。
+server-error-invalid-address-title = PDF2zh Server 地址格式有误
+server-error-invalid-address-help = 请填写以 http:// 或 https:// 开头的 Server 地址，例如 http://localhost:8890。
+server-error-unreachable-title = 无法连接 PDF2zh Server
+server-error-unreachable-help = 本机部署请确认 Server 已启动。远程部署请核对地址和网络。然后在 PDF2zh 设置中点「测试连接」。
+server-error-timeout-title = PDF2zh Server 响应超时
+server-error-timeout-help = 请确认 Server 仍在运行。使用远程 Server 时，请同时检查网络。
+server-error-unexpected-response-title = 未收到有效的 PDF2zh Server 响应
+server-error-unexpected-response-help = 请核对「Python Server IP」是否指向 PDF2zh Server。地址正确时，请检查插件和 Server 版本是否配套。
+server-error-access-denied-title = Server 拒绝访问
+server-error-access-denied-help = 请检查 Server 或反向代理的访问权限。共享服务可联系管理员。
+server-error-file-too-large-title = 上传的 PDF 超过大小限制
+server-error-file-too-large-help = 请使用较小的 PDF，或请管理员调整 Server 或代理的上传上限。
+server-error-file-missing-title = Server 上找不到结果文件
+server-error-file-missing-help = 请检查 Server 输出目录中文件是否被移动或清理。找到文件后可手动导入 Zotero。
+server-error-http-title = Server 请求失败（HTTP { $status }）
+server-error-http-help = 请查看 Server 日志。使用共享服务时，可以把此提示提供给管理员。
+server-error-phase-check = 文件尚未提交。
+server-error-phase-submit = 无法确认任务是否已提交。请先查看 Server 任务列表，再决定是否重试。
+server-error-phase-poll = 任务已提交，可能仍在运行。恢复连接后请先查看任务列表。
+server-error-phase-download = 任务已返回结果。请先检查 Server 输出目录，再尝试导入。
+server-error-phase-rejected = 本次上传被 Server 或代理拒绝。
+server-error-details = 技术信息：{ $detail }
 
 glossary-no-file = 未选择术语表
 glossary-picker = 选择自定义术语表 CSV
 glossary-error-format = 请选择非空的 CSV 术语表。
-glossary-error-read = 无法读取术语表。请确认文件仍在原位置且使用 UTF-8 编码，或在设置中重新选择。
+glossary-error-read = 无法读取术语表。请在插件设置中重新选择 UTF-8 编码的 CSV。
 glossary-error-size = 术语表大小不能超过 1 MiB。
-glossary-error-server = 当前 PDF2zh Server 不支持上传术语表。请更新 Server 后重试，或在插件设置中移除已选术语表。
-operation-error-wenyi-server = 当前 PDF2zh Server 不支持 Wenyi 引擎。请更新 Server 后重试，或在插件设置中把翻译引擎改回 pdf2zh / pdf2zh_next。
+glossary-error-server = 当前 Server 不支持自定义术语表。请连接支持该功能的 Server，或清除已选术语表。
+operation-error-wenyi-server = 这个 Server 不支持 Wenyi。请连接支持 Wenyi 的 Server，或在插件设置中切换翻译引擎。
 glossary-template-saved = 模板已保存：{$path}，填好术语后回到插件设置上传即可。
 glossary-template-failed = 模板保存失败：{$error}
 
-custom-service-server-required = 当前 Server 不支持自定义服务配置。请更新 Server 后重试。
+custom-service-server-required = 当前 Server 无法使用这项自定义模型配置。请更新 Server，或切换到预设服务商。

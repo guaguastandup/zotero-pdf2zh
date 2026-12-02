@@ -34,7 +34,6 @@ const PREF_UI_TEXT = {
         successLine: (version: string) => `✓ 连接成功！Server 版本: ${version}`,
         successAlert: (url: string, version: string) =>
             `✓ 连接成功！\n\nServer 地址: ${url}\nServer 版本: ${version}\n状态: 正常运行`,
-        failureLine: (message: string) => `✗ 连接失败: ${message}`,
     },
     en: {
         invalidFont:
@@ -51,7 +50,6 @@ const PREF_UI_TEXT = {
             `✓ Connected. Server version: ${version}`,
         successAlert: (url: string, version: string) =>
             `✓ Connected successfully.\n\nServer: ${url}\nVersion: ${version}\nStatus: Running`,
-        failureLine: (message: string) => `✗ Connection failed: ${message}`,
     },
 } as const;
 
@@ -105,32 +103,16 @@ function bindPrefEvents() {
         translateTableCheckbox.addEventListener("command", syncTableOptions);
         translateTableCheckbox.addEventListener("change", syncTableOptions);
     }
-    // 为SourceLangSelect和TargetLangSelect添加html:option
-    const sourceLangSelect = doc.getElementById(
-        `zotero-prefpane-${config.addonRef}-sourceLangSelect`,
-    );
-    const targetLangSelect = doc.getElementById(
-        `zotero-prefpane-${config.addonRef}-targetLangSelect`,
-    );
-    for (const [langName, langCode] of Object.entries(lang_map)) {
-        const option = doc.createElementNS(
-            "http://www.w3.org/1999/xhtml",
-            "option",
-        ) as HTMLOptionElement;
-        option.value = langCode;
-        option.textContent = langName;
-        sourceLangSelect?.appendChild(option.cloneNode(true));
-        targetLangSelect?.appendChild(option.cloneNode(true));
+    for (const id of ["sourceLangSelect", "targetLangSelect"]) {
+        const menu = doc.querySelector<XUL.MenuList>(
+            `#zotero-prefpane-${config.addonRef}-${id}`,
+        );
+        if (!menu) continue;
+        for (const [label, value] of Object.entries(lang_map)) {
+            menu.appendItem(label, value);
+        }
     }
     // ********************* Engine *********************
-    const groupbox = doc.querySelector("groupbox");
-    if (groupbox) {
-        groupbox.addEventListener("DOMContentLoaded", () => {
-            setTimeout(() => {
-                initializeEngineConfig();
-            }, 200);
-        });
-    }
     doc
         .querySelector(`#zotero-prefpane-${config.addonRef}-engine`)
         ?.addEventListener("change", (e) => {
@@ -144,8 +126,8 @@ function bindPrefEvents() {
     const renameStyleSelect = doc.querySelector(
         `#zotero-prefpane-${config.addonRef}-renameStyle`,
     );
-    renameStyleSelect?.addEventListener("change", (e) => {
-        const value = (e.target as HTMLSelectElement).value;
+    renameStyleSelect?.addEventListener("command", (e) => {
+        const value = (e.currentTarget as XUL.MenuList).value;
         if (value) {
             setPref("renameStyle", value);
             handleRenameStyleChange(value);
@@ -154,8 +136,8 @@ function bindPrefEvents() {
 
     doc
         .querySelector(`#zotero-prefpane-${config.addonRef}-engineSelect`)
-        ?.addEventListener("change", (e) => {
-            const value = (e.target as HTMLSelectElement).value;
+        ?.addEventListener("command", (e) => {
+            const value = (e.currentTarget as XUL.MenuList).value;
             if (value) {
                 setPref("engine", value);
                 handleEngineChange(value);
@@ -165,10 +147,10 @@ function bindPrefEvents() {
     for (const key of ["prompt_genre", "bilingual_order"] as const) {
         doc
             .querySelector(`#zotero-prefpane-${config.addonRef}-wenyi-${key}`)
-            ?.addEventListener("change", (event) => {
+            ?.addEventListener("command", (event) => {
                 setPref(
                     `wenyi.${key}`,
-                    (event.target as HTMLSelectElement).value,
+                    (event.currentTarget as XUL.MenuList).value,
                 );
             });
     }
@@ -752,32 +734,24 @@ function refreshServiceOptions() {
     ]) {
         const select = doc.getElementById(
             `zotero-prefpane-${config.addonRef}-${id}`,
-        ) as HTMLSelectElement | null;
+        ) as XUL.MenuList | null;
         if (!select) continue;
         const current = getPref(pref)?.toString() || "";
         select
             .querySelectorAll("[data-custom-service]")
             .forEach((option) => option.remove());
-        const existing = new Set(
-            Array.from(
-                select.options as HTMLOptionsCollection,
-                (option) => (option as HTMLOptionElement).value,
-            ),
-        );
+        const existing = new Set<string>();
+        for (let index = 0; index < select.itemCount; index++) {
+            existing.add(select.getItemAtIndex(index).value);
+        }
         for (const api of addon.data.llmApis?.map.values() || []) {
             if (
                 api.apiType !== "openai-compatible" ||
                 existing.has(api.service)
             )
                 continue;
-            const option = doc.createElementNS(
-                "http://www.w3.org/1999/xhtml",
-                "option",
-            ) as HTMLOptionElement;
-            option.value = api.service;
-            option.textContent = api.service;
-            option.dataset.customService = "true";
-            select.appendChild(option);
+            const option = select.appendItem(api.service, api.service);
+            option.setAttribute("data-custom-service", "true");
             existing.add(api.service);
         }
         if (existing.has(current)) select.value = current;
@@ -831,7 +805,7 @@ function initializeEngineConfig() {
     setTimeout(() => {
         const engineSelect = window.document.querySelector(
             `#zotero-prefpane-${config.addonRef}-engineSelect`,
-        ) as HTMLSelectElement | null;
+        ) as XUL.MenuList | null;
         if (engineSelect) {
             const currentEngine =
                 engineSelect.value || String(getPref("engine"));
@@ -839,7 +813,7 @@ function initializeEngineConfig() {
         }
         const renameStyleSelect = window.document.querySelector(
             `#zotero-prefpane-${config.addonRef}-renameStyle`,
-        ) as HTMLSelectElement | null;
+        ) as XUL.MenuList | null;
         if (renameStyleSelect) {
             handleRenameStyleChange(renameStyleSelect.value);
         }
@@ -874,7 +848,7 @@ function handleEngineChange(engine: string) {
         return;
     }
     if (engine === "wenyi") {
-        const genre = window.document.querySelector<HTMLSelectElement>(
+        const genre = window.document.querySelector<XUL.MenuList>(
             `#zotero-prefpane-${config.addonRef}-wenyi-prompt_genre`,
         );
         if (genre) {
@@ -906,7 +880,7 @@ function handleEngineChange(engine: string) {
             );
             if (checkbox) checkbox.checked = output[key];
         }
-        const order = window.document.querySelector<HTMLSelectElement>(
+        const order = window.document.querySelector<XUL.MenuList>(
             `#zotero-prefpane-${config.addonRef}-wenyi-bilingual_order`,
         );
         if (order) {
@@ -1146,12 +1120,14 @@ async function checkServerConnection() {
     } catch (error) {
         ztoolkit.log("Server connection failed:", error);
         const message =
-            formatServerRequestError(error, (key, args) =>
-                getString(key, { args }),
+            formatServerRequestError(
+                error,
+                (key, args) => getString(key, { args }),
+                "connection-test",
             ) ?? errorMessage(error);
 
         progressWindow.changeLine({
-            text: prefText("failureLine", message.split("\n", 1)[0]),
+            text: message.split("\n", 1)[0],
             type: "error",
             progress: 100,
         });

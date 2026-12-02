@@ -23,6 +23,7 @@ Zotero PDF2zh 是一个在 Zotero 中使用 PDF2zh 和 PDF2zh_next 进行 PDF �
 [![Zotero 8](https://img.shields.io/badge/Zotero-8-orange?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 9](https://img.shields.io/badge/Zotero-9-yellow?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
 [![Zotero 10](https://img.shields.io/badge/Zotero-10-green?style=flat-square&logo=zotero&logoColor=CC2936)](https://www.zotero.org/support/beta_builds)
+[![Zotero 11](https://img.shields.io/badge/Zotero-11-blue?style=flat-square&logo=zotero)](https://www.zotero.org)
 
 ## 项目链接
 
@@ -51,11 +52,11 @@ Zotero PDF2zh 是一个在 Zotero 中使用 PDF2zh 和 PDF2zh_next 进行 PDF �
 
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 
-基于 MIT 许可发布。
+本项目采用 GNU Affero General Public License v3（AGPLv3）。个人和企业均可依照协议使用、修改和分发，包括用于商业目的。项目不另行提供商业许可证。官方安装包可在 [GitHub Releases](https://github.com/guaguastandup/zotero-pdf2zh/releases) 免费下载。完整条款见[项目 LICENSE](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)。
 
 ## 联系方式
 
-- QQ 群：5群 1064435415（入群口令请到 GitHub / Gitee 仓库主页查看）
+- QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
 - GitHub Issues：[提交问题](https://github.com/guaguastandup/zotero-pdf2zh/issues)
 
 ## Star History

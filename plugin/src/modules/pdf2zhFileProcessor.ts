@@ -39,10 +39,11 @@ export class FileProcessor {
             endpoint: string;
         }>,
         onProgress?: (update: JobProgressUpdate) => void,
-    ): Promise<{ total: number; succeeded: number; failed: number }> {
+    ) {
         this.emit("batchStarted", { totalTasks: tasks.length });
         let succeeded = 0;
         let failed = 0;
+        let cancelled = 0;
         for (let index = 0; index < tasks.length; index++) {
             const task = tasks[index];
             const report = (
@@ -55,17 +56,18 @@ export class FileProcessor {
                 });
             };
             try {
-                await PDF2zhHelperFactory.processSingleFile(task, report);
-                succeeded++;
+                const outcome = await PDF2zhHelperFactory.processSingleFile(
+                    task,
+                    report,
+                );
+                if (outcome === "cancelled") cancelled++;
+                else succeeded++;
             } catch {
                 failed++;
             }
         }
-        this.emit("batchCompleted", {
-            total: tasks.length,
-            succeeded,
-            failed,
-        });
-        return { total: tasks.length, succeeded, failed };
+        const result = { total: tasks.length, succeeded, failed, cancelled };
+        this.emit("batchCompleted", result);
+        return result;
     }
 }

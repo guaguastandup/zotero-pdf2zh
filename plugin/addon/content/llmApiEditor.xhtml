@@ -819,15 +819,16 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     deepseekReasoningEffortTitle:
                         "DeepSeek 思考强度（仅在思考模式开启时生效）",
                     deprecatedDeepSeekModel:
-                        "deepseek-chat / deepseek-reasoner 已停止支持，请选择 DeepSeek V4 模型。",
+                        "请选择 DeepSeek V4 模型，例如 deepseek-flash。当前配置无法保存为 deepseek-chat 或 deepseek-reasoner。",
                     deepseekNonFlashSpellingAlert:
-                        "思考控制支持精确名称 deepseek-flash 和 deepseek-v4-* 模型（如 deepseek-v4-flash）。其他写法可能导致思考设置被忽略并产生额外费用，请检查模型名大小写。",
+                        "无法确认这个模型支持思考控制。请核对完整模型名，例如 deepseek-flash 或 deepseek-v4-flash。",
                     deepseekThinkingCompatWarning:
-                        "当前 Server 未带 DeepSeek flash 思考控制 hook，deepseek-flash 会默认开启思考、产生额外费用。\n\n点「确定」自动改用 deepseek-v4-flash（思考可控）；点「取消」返回修改。",
+                        "无法确认当前 Server 能控制 deepseek-flash 的思考设置。继续使用该模型可能开启思考并增加费用。\n\n点「确定」改用 deepseek-v4-flash 并保存。点「取消」返回编辑。",
                     extraFieldsHint:
                         "当前服务支持的额外字段：{fields}。不填则使用上游默认值。点「添加参数」后从下拉列表选择，也可选「自定义」手动输入。",
-                    customServiceHint:
-                        "自定义服务使用 OpenAI-compatible 接口，请填写 API URL、模型和所需参数。",
+                    customServiceModelRequired: "请填写自定义服务的模型名称。",
+                    customServiceUrlInvalid:
+                        "请输入以 http:// 或 https:// 开头的 API URL。API Key 请填在单独的密钥栏。",
                     extraFieldsHintEmpty:
                         "当前服务没有预置额外字段，仍可手动输入。",
                     extraFieldUnset: "未设置（上游默认）",
@@ -869,13 +870,17 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     deepseekReasoningEffortTitle:
                         "DeepSeek reasoning effort (only used when thinking is enabled)",
                     deprecatedDeepSeekModel:
-                        "deepseek-chat / deepseek-reasoner are no longer supported. Select a DeepSeek V4 model.",
+                        "Choose a DeepSeek V4 model such as deepseek-flash. This configuration cannot be saved with deepseek-chat or deepseek-reasoner.",
+                    deepseekNonFlashSpellingAlert:
+                        "Thinking control could not be confirmed for this model. Check the full name, for example deepseek-flash or deepseek-v4-flash.",
                     deepseekThinkingCompatWarning:
-                        "Thinking control supports the exact deepseek-flash name and legacy deepseek-v4-* models. Other spellings can silently ignore the setting; check the model name and case.",
+                        "Thinking control for deepseek-flash could not be confirmed on this Server. Using the model may enable thinking and increase costs.\n\nChoose OK to switch to deepseek-v4-flash and save. Choose Cancel to keep editing.",
                     extraFieldsHint:
                         "Supported extra fields for this service: {fields}. Leave unset to use upstream defaults. Click Add, then pick from the dropdown, or choose Custom to type a key.",
-                    customServiceHint:
-                        "Custom services use the OpenAI-compatible API. Enter the API URL, model and required parameters.",
+                    customServiceModelRequired:
+                        "Enter the model name for the custom service.",
+                    customServiceUrlInvalid:
+                        "Enter an API URL starting with http:// or https://. Put the API key in its own field.",
                     extraFieldsHintEmpty:
                         "This service has no preset extra fields. You can still enter a custom key.",
                     extraFieldUnset: "Unset (upstream default)",
@@ -1889,8 +1894,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 if (cachedFlashHookCapability === false) return false;
                 // 老 server 没有 /health 能力字段: 回退版本比较——
                 // 4.1.9 起带 flash hook; 缺版本号/不可达一律按旧版(宁拦勿烧)。
-                const match = /^(\d+)\.(\d+)(?:\.(\d+))?/.exec(
-                    cachedServerVersion || "",
+                const match = /^v?(\d+)\.(\d+)(?:\.(\d+))?$/.exec(
+                    (cachedServerVersion || "").trim(),
                 );
                 if (!match) return false;
                 const version = [
@@ -1992,18 +1997,21 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
 
                 const customService = !DEFAULT_SERVICES[s];
                 if (customService) {
+                    if (!m.trim()) {
+                        alert(t("customServiceModelRequired"));
+                        return;
+                    }
                     try {
                         const url = new URL(u);
                         if (
                             !["http:", "https:"].includes(url.protocol) ||
                             !url.hostname ||
                             url.username ||
-                            url.password ||
-                            !m
+                            url.password
                         )
                             throw new Error();
                     } catch {
-                        alert(t("customServiceHint"));
+                        alert(t("customServiceUrlInvalid"));
                         return;
                     }
                 }

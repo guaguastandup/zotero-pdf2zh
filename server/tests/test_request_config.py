@@ -140,6 +140,7 @@ class RequestConfigTest(unittest.TestCase):
         from types import SimpleNamespace
         path = self.source('pdf2zh_next')
         config = self.config()
+        config.no_dual = True
         captured = []
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
         def execute(command, *args):

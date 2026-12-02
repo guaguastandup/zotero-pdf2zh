@@ -14,18 +14,21 @@ import * as serverErrors from "../src/modules/pdf2zhServerErrors.ts";
 
 // Execute the actual helper with Zotero/UI and network boundaries replaced.
 // This verifies that guidance is wired into translation, not only a formatter.
-const source = ts.transpileModule(
-    readFileSync(
-        new URL("../src/modules/pdf2zhHelper.ts", import.meta.url),
-        "utf8",
-    ),
-    {
-        compilerOptions: {
-            module: ts.ModuleKind.CommonJS,
-            target: ts.ScriptTarget.ES2022,
+function moduleSource(filename: string) {
+    return ts.transpileModule(
+        readFileSync(
+            new URL("../src/modules/" + filename, import.meta.url),
+            "utf8",
+        ),
+        {
+            compilerOptions: {
+                module: ts.ModuleKind.CommonJS,
+                target: ts.ScriptTarget.ES2022,
+            },
         },
-    },
-).outputText;
+    ).outputText;
+}
+const source = moduleSource("pdf2zhHelper.ts");
 
 function harness(
     get: (url: string) => Promise<unknown>,
@@ -35,6 +38,7 @@ function harness(
     // glossary 参数同时充当「设置里已存的内容」(新流程) 与旧路径 pref 的值:
     // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
     const alerts: string[] = [];
+    const selectedItems = [1, 2, 3].map((id) => ({ id }));
     const localFile = { bytes: new Uint8Array(), removed: [] as string[] };
     const calls = { batch: 0, files: 0, posts: 0, health: 0 };
     const translate = (
@@ -118,7 +122,7 @@ function harness(
             getGlobal: (key: string) =>
                 key === "alert"
                     ? (message: string) => alerts.push(message)
-                    : { getSelectedItems: () => [{}, {}, {}] },
+                    : { getSelectedItems: () => selectedItems },
         },
     };
     runInNewContext(source, context);
@@ -126,8 +130,13 @@ function harness(
     helper.getServerConfig = () => ({
         serverUrl: "http://localhost:8890/",
         engine: "pdf2zh_next",
+        mono: "true",
     });
-    helper.validatePDFAttachment = async () => "/tmp/paper.pdf";
+    const validatePDFAttachment = helper.validatePDFAttachment.bind(helper);
+    helper.validatePDFAttachment = async (attachment: { id: number }) => ({
+        attachment,
+        filepath: "/tmp/paper.pdf",
+    });
     helper.getFileType = () => "origin";
     helper.getOperationValidationError = () => null;
     const getActiveLLMApiConfig = helper.getActiveLLMApiConfig;
@@ -142,6 +151,8 @@ function harness(
         alerts,
         calls,
         getActiveLLMApiConfig,
+        validatePDFAttachment,
+        selectedItems,
         localFile,
         apis: context.addon.data.llmApis.map,
     };
@@ -200,6 +211,144 @@ test("custom glossary is included in translation requests only on a supporting S
     await old.helper.processWorker("translate");
     assert.equal(old.calls.posts, 0);
     assert.match(old.alerts[0], /glossary-error-server/);
+});
+
+test("selecting a parent and its PDF submits the attachment once and keeps distinct same-name attachments", async () => {
+    const submitted: number[] = [];
+    const { helper, selectedItems, validatePDFAttachment, calls } = harness(
+        async () => ({
+            status: 200,
+            data: {
+                status: "ok",
+                version: "4.1.8",
+                supportsGlossaryUpload: true,
+            },
+        }),
+        async () => ({
+            ok: true,
+            text: async () => '{"status":"success","fileList":["out.pdf"]}',
+        }),
+        "source,target\na,b",
+    );
+    const attachment = (id: number) => ({
+        id,
+        isAttachment: () => true,
+        getFilePath: () => "/tmp/paper.pdf",
+    });
+    const first = attachment(11);
+    const second = attachment(12);
+    const parent = {
+        id: 10,
+        isAttachment: () => false,
+        isRegularItem: () => true,
+        getBestAttachment: async () => first,
+    };
+    selectedItems.splice(0, selectedItems.length, parent, first, second);
+    helper.validatePDFAttachment = validatePDFAttachment;
+    helper.safeExists = async () => true;
+    helper.prepareFileData = async (item: { id: number }) => {
+        submitted.push(item.id);
+        return { fileName: "paper.pdf", base64: "test-pdf" };
+    };
+    await helper.processWorker("translate");
+    assert.deepEqual(submitted, [11, 12]);
+    assert.equal(calls.posts, 2);
+});
+
+test("invalid translation output choices stop the whole batch before preflight, but cropping needs no translation output selection", async () => {
+    const { helper, alerts, calls } = harness(async () => ({
+        status: 200,
+        data: { status: "ok", version: "4.1.8" },
+    }));
+    const config = {
+        engine: "pdf2zh",
+        serverUrl: "http://localhost:8890",
+        babeldoc: "true",
+        compare: "false",
+    };
+    helper.getServerConfig = () => config;
+    await helper.processWorker("translate");
+    assert.deepEqual(alerts, ["operation-error-no-output-selected"]);
+    config.compare = "true";
+    await helper.processWorker("translate");
+    assert.equal(alerts[1], "operation-error-babeldoc-compare");
+    assert.equal(calls.health, 0);
+    assert.equal(calls.posts, 0);
+    await helper.processWorker("crop");
+    assert.equal(calls.batch, 1);
+});
+
+test("a mixed batch counts cancelled, failed and successful files separately and continues in order", async () => {
+    const processed: string[] = [];
+    const context = {
+        exports: {} as Record<string, any>,
+        require(name: string) {
+            assert.equal(name, "./pdf2zhHelper");
+            return {
+                PDF2zhHelperFactory: {
+                    async processSingleFile(task: { fileName: string }) {
+                        processed.push(task.fileName);
+                        if (task.fileName === "cancel.pdf") return "cancelled";
+                        if (task.fileName === "fail.pdf")
+                            throw new Error("failed");
+                    },
+                },
+            };
+        },
+    };
+    runInNewContext(moduleSource("pdf2zhFileProcessor.ts"), context);
+    const processor = context.exports.FileProcessor.getInstance();
+    let completed;
+    processor.addEventListener((name: string, result: unknown) => {
+        if (name === "batchCompleted") completed = result;
+    });
+    const names = ["cancel.pdf", "fail.pdf", "ok.pdf"];
+    const result = await processor.processBatch(
+        names.map((fileName) => ({ fileName })),
+    );
+    assert.deepEqual(processed, names);
+    assert.deepEqual(
+        { ...result },
+        { total: 3, succeeded: 1, failed: 1, cancelled: 1 },
+    );
+    assert.equal(completed, result);
+});
+
+test("cancellation in either task list ends polling without an import or error alert", async () => {
+    for (const fromHistory of [true, false]) {
+        const record = {
+            taskId: "t1",
+            status: fromHistory ? "cancelled" : "已取消",
+            finished: true,
+        };
+        const { helper, alerts } = harness(
+            async (url) => ({
+                status: 200,
+                data: url.endsWith("/history")
+                    ? { history: [record] }
+                    : { tasks: fromHistory ? [] : [record] },
+            }),
+            async () => ({
+                ok: true,
+                text: async () => '{"status":"accepted","taskId":"t1"}',
+            }),
+        );
+        helper.handleResponse = () =>
+            assert.fail("cancelled task imported files");
+        const phases: string[] = [];
+        const result = await helper.processSingleFile(
+            {
+                fileName: "paper.pdf",
+                item: {},
+                config: helper.getServerConfig(),
+                endpoint: "translate",
+            },
+            ({ phase }: { phase: string }) => phases.push(phase),
+        );
+        assert.equal(result, "cancelled");
+        assert.deepEqual(phases, ["submitting", "accepted", "file-cancelled"]);
+        assert.deepEqual(alerts, []);
+    }
 });
 
 test("an unrelated service cannot receive the selected PDFs", async () => {
@@ -368,13 +517,15 @@ test("custom providers are blocked before translation on old Servers and submitt
     for (const supported of [false, true]) {
         const submitted: any[] = [];
         const { helper } = harness(
-            async () => ({}),
+            async () => ({
+                status: 200,
+                data: {
+                    status: "ok",
+                    version: "4.1.8",
+                    customServices: supported,
+                },
+            }),
             async (options) => {
-                if (!options.body)
-                    return {
-                        ok: true,
-                        json: async () => ({ customServices: supported }),
-                    };
                 submitted.push(JSON.parse(String(options.body)));
                 return { ok: true, text: async () => '{"status":"success"}' };
             },
@@ -444,4 +595,67 @@ test("local attachment fallback validates PDF bytes before importing into Zotero
     assert.equal(await helper.attachFromLocalPath(params), true);
     assert.equal(imports, 1);
     assert.deepEqual(localFile.removed, ["/tmp/test.pdf"]);
+});
+
+test("a capability-check outage is reported before sending the PDF", async () => {
+    const { helper, calls } = harness(async () => ({ status: 503, data: {} }));
+    await assert.rejects(
+        helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            { ...helper.getServerConfig(), skipReferences: "true" },
+            "translate",
+        ),
+        (error: unknown) => {
+            assert.ok(error instanceof serverErrors.ServerRequestError);
+            assert.equal(error.phase, "check");
+            assert.equal(error.status, 503);
+            return true;
+        },
+    );
+    assert.equal(calls.posts, 0);
+});
+
+test("missing and non-PDF attachments produce different preparation messages", async () => {
+    const { helper, validatePDFAttachment } = harness(async () => ({}));
+    const item = {};
+    helper.getAttachmentItem = async () => false;
+    await assert.rejects(
+        validatePDFAttachment(item),
+        /operation-error-no-attachment/,
+    );
+    helper.getAttachmentItem = async () => ({ getFilePath: () => false });
+    await assert.rejects(
+        validatePDFAttachment(item),
+        /operation-error-source-missing/,
+    );
+    helper.getAttachmentItem = async () => ({
+        getFilePath: () => "/tmp/notes.html",
+    });
+    await assert.rejects(
+        validatePDFAttachment(item),
+        /operation-error-not-pdf/,
+    );
+});
+
+test("a JSON proxy response still explains an upload-size rejection", async () => {
+    const { helper, alerts } = harness(
+        async () => ({}),
+        async () => ({
+            ok: false,
+            status: 413,
+            text: async () =>
+                '{"status":"error","message":"Request Entity Too Large"}',
+        }),
+    );
+    await assert.rejects(
+        helper.processSingleFile({
+            fileName: "paper.pdf",
+            item: {},
+            config: helper.getServerConfig(),
+            endpoint: "translate",
+        }),
+    );
+    assert.match(alerts[0], /server-error-file-too-large/);
+    assert.match(alerts[0], /server-error-phase-rejected/);
+    assert.doesNotMatch(alerts[0], /server-error-phase-submit/);
 });

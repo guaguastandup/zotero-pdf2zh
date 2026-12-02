@@ -31,6 +31,7 @@ export default defineConfig({
               text: '入门',
               items: [
                 { text: '安装指南', link: '/zh/guide/installation' },
+                { text: '让 Agent 帮你安装', link: '/zh/guide/agent-install' },
                 { text: 'Docker 部署', link: '/zh/guide/docker' },
                 { text: 'Homebrew 部署', link: '/zh/guide/homebrew' }
               ]
@@ -39,6 +40,7 @@ export default defineConfig({
               text: '配置',
               items: [
                 { text: '基础配置', link: '/zh/guide/configuration' },
+                { text: '文译（Wenyi）', link: '/zh/guide/wenyi' },
                 { text: '翻译选项', link: '/zh/guide/translation-options' },
                 { text: '额外参数', link: '/zh/guide/extra-params' },
                 { text: '包更新', link: '/zh/guide/package-update' }

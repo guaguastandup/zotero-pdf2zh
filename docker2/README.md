@@ -35,33 +35,15 @@ sudo usermod -aG docker $USER
 
 </details>
 
-## 第一步：下载部署文件
+## 第一步：获取部署源码
 
-```shell
-# 1. 创建并进入项目文件夹
-mkdir zotero-pdf2zh && cd zotero-pdf2zh
-
-# 2. 下载 Docker 配置文件
-# 如果 wget 下载失败，可以点击链接手动下载，并放入 zotero-pdf2zh 文件夹
-# - docker-compose.yaml: https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker2/docker-compose.yaml
-# - Dockerfile: https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker2/Dockerfile
-wget https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker2/docker-compose.yaml
-wget https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker2/Dockerfile
-
-# 3. 创建用于存放翻译文件的文件夹
-mkdir -p zotero-pdf2zh/translated
+```sh
+git clone https://github.com/guaguastandup/zotero-pdf2zh.git
+cd zotero-pdf2zh/docker2
 ```
 
-最终文件夹结构应如下：
-
-```
-zotero-pdf2zh/
-├── docker-compose.yaml
-├── Dockerfile
-└── zotero-pdf2zh/
-    ├── translated/
-    └── LXGWWenKai-Regular.ttf # (可选) 将您的字体文件放在这里
-```
+镜像默认从当前仓库内的 `server/` 构建。翻译结果保存在
+`docker2/zotero-pdf2zh/translated/`，可选字体放在同一上级目录。
 
 ## 第二步：启动服务
 
@@ -106,23 +88,13 @@ docker compose up -d
 <details>
 <summary><b>Q1: 什么是生产模式和开发模式？如何使用开发模式？</b></summary>
 
-- **生产模式 (默认)**：使用 `docker-compose.yaml` 启动，配置固化在镜像中，稳定高效，适合日常使用。
-- **开发模式 (热加载)**：使用 `docker-compose.dev.yaml` 启动，它会将您本地的 `server` 文件夹直接映射到容器中。这意味着您对本地代码和配置的任何修改都会**立即生效**，无需重启容器，适合调试或二次开发。
+- **生产模式**：使用 `docker-compose.yaml` 将本地 Server 源码构建进镜像。
+- **开发模式**：把仓库的 `server/` 映射到容器，可重启容器加载 Python 源码修改。
 
-**如何使用开发模式？**
+```sh
+docker compose -f docker-compose.dev.yaml up -d --build
+```
 
-1.  额外下载 `docker-compose.dev.yaml` 和 `server` 文件夹。
-    ```shell
-    # 下载 dev 配置文件
-    wget https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/main/docker2/docker-compose.dev.yaml
-    # 下载并解压 server 文件夹
-    wget https://github.com/guaguastandup/zotero-pdf2zh/releases/download/v4.0.0/server.zip
-    unzip server.zip
-    ```
-2.  使用 `-f` 参数指定配置文件启动：
-`shell
-    docker compose -f docker-compose.dev.yaml up -d
-    `
 </details>
 
 <details>
