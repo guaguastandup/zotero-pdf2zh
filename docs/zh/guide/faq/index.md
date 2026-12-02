@@ -41,7 +41,7 @@
   - Python 3.12.0 - [下载](https://www.python.org/downloads/)
   - Zotero 8 - [下载](https://www.zotero.org/download/)
 - Windows 用户需要管理员权限吗？
-  - 是，请使用管理员身份运行 cmd.exe
+  - 常规用户目录安装可用普通账号；出现权限错误时先检查安装目录和缓存目录的写权限。
 
 **继续**：[安装指南](../installation)
 

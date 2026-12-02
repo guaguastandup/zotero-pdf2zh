@@ -11,7 +11,7 @@
 **需要准备**：
 - [Python 3.12.0](https://www.python.org/downloads/)
 - [Zotero 8](https://www.zotero.org/download/)
-- Windows 用户需要管理员权限
+- Windows 用户请选择当前账号可写、空间充足的安装目录
 
 **下一步**：[安装指南](../installation)
 
