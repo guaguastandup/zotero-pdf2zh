@@ -219,7 +219,11 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 </div>
             </div>
 
-            <p id="custom-service-name-hint" class="extra-fields-hint" style="display: none"></p>
+            <p
+                id="custom-service-name-hint"
+                class="extra-fields-hint"
+                style="display: none"
+            ></p>
             <div class="form-group">
                 <label id="label-model">模型名称</label>
                 <div class="input-group">
@@ -327,7 +331,11 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 </button>
             </div>
 
-            <p id="zhipu-free-hint" class="extra-fields-hint" style="display: none"></p>
+            <p
+                id="zhipu-free-hint"
+                class="extra-fields-hint"
+                style="display: none"
+            ></p>
             <div class="button-container">
                 <a
                     id="service-doc-link"
@@ -474,7 +482,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "glm-4.5-airx",
                     ],
                     urls: ["https://open.bigmodel.cn/api/paas/v4"],
-                    modelListUrl: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+                    modelListUrl:
+                        "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
                 },
                 deepseek: {
                     name: "DeepSeek",
@@ -801,10 +810,12 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     activate: "激活此配置 (相同服务类型的其他配置将被自动停用)",
                     extraParams: "额外参数",
                     addParam: "+ 添加参数",
-                    zhipuFree: "GLM-4.7-Flash 免费；登录智谱创建 API Key，填入后激活并保存。其他模型不一定免费。",
+                    zhipuFree:
+                        "GLM-4.7-Flash 免费；登录智谱创建 API Key，填入后激活并保存。其他模型不一定免费。",
                     getApiKey: "注册 / 获取智谱 API Key",
                     customServiceChoice: "自定义（请自行输入名称）",
-                    customServiceHint: "名称可自定，使用 OpenAI 兼容接口；请填写模型、API Key 和 Base URL。额外参数按 OpenAI-compatible 配置。",
+                    customServiceHint:
+                        "名称可自定，使用 OpenAI 兼容接口；请填写模型、API Key 和 Base URL。额外参数按 OpenAI-compatible 配置。",
                     modelList: "查看支持的模型列表",
                     cancel: "取消",
                     save: "保存",
@@ -856,10 +867,12 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "Activate this configuration (other configurations of the same service will be disabled)",
                     extraParams: "Extra Parameters",
                     addParam: "+ Add Parameter",
-                    zhipuFree: "GLM-4.7-Flash is free. Sign in to BigModel, create an API key, then activate and save it here. Other models may incur charges.",
+                    zhipuFree:
+                        "GLM-4.7-Flash is free. Sign in to BigModel, create an API key, then activate and save it here. Other models may incur charges.",
                     getApiKey: "Sign up / Get a BigModel API key",
                     customServiceChoice: "Custom (enter a name)",
-                    customServiceHint: "Choose a name for your OpenAI-compatible service. Enter the model, API key and Base URL; extra parameters use OpenAI-compatible settings.",
+                    customServiceHint:
+                        "Choose a name for your OpenAI-compatible service. Enter the model, API key and Base URL; extra parameters use OpenAI-compatible settings.",
                     modelList: "View Supported Models",
                     cancel: "Cancel",
                     save: "Save",
@@ -1528,7 +1541,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 const hint = document.getElementById("zhipu-free-hint");
                 hint.style.display = isZhipu ? "block" : "none";
                 hint.textContent = isZhipu ? t("zhipuFree") : "";
-                document.getElementById("service-doc-link-text").textContent = t(isZhipu ? "getApiKey" : "modelList");
+                document.getElementById("service-doc-link-text").textContent =
+                    t(isZhipu ? "getApiKey" : "modelList");
                 const linkEl = document.getElementById("service-doc-link");
                 const serviceConfig = DEFAULT_SERVICES[serviceKey];
                 if (serviceConfig && serviceConfig.modelListUrl) {
@@ -1636,15 +1650,21 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             }
 
             function updateCustomServiceHint(value, force = false) {
-                const hint = document.getElementById("custom-service-name-hint");
+                const hint = document.getElementById(
+                    "custom-service-name-hint",
+                );
                 hint.textContent = t("customServiceHint");
-                hint.style.display = force || (value && !DEFAULT_SERVICES[value]) ? "block" : "none";
+                hint.style.display =
+                    force || (value && !DEFAULT_SERVICES[value])
+                        ? "block"
+                        : "none";
             }
 
             function bindInputSelectValue(value, type) {
                 if (type == "service") {
                     document.getElementById("service").value = value;
-                    document.getElementById("serviceselect").value = value && !mergedServices[value] ? "__custom__" : value;
+                    document.getElementById("serviceselect").value =
+                        value && !mergedServices[value] ? "__custom__" : value;
                     updateCustomServiceHint(value);
                 } else if (type == "model") {
                     document.getElementById("model").value = value;
@@ -1796,8 +1816,14 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         sInput.value = "";
                         updateCustomServiceHint("", true);
                         updateModelOptions("");
-                        updateUrlSelectOptions("", document.getElementById("apiUrl").value);
-                        updateApiKeyOptions("", document.getElementById("apiKey").value);
+                        updateUrlSelectOptions(
+                            "",
+                            document.getElementById("apiUrl").value,
+                        );
+                        updateApiKeyOptions(
+                            "",
+                            document.getElementById("apiKey").value,
+                        );
                         updateDocLink("");
                         syncDeepSeekThinkingFields("");
                         checkAllDeleteButtons();

@@ -44,7 +44,9 @@ class DeepSeekBaselineIntegrationTest(unittest.TestCase):
             from pdf2zh_next.config.translate_engine_model import DeepSeekSettings
             from pdf2zh_next.translator.translator_impl.openai import OpenAITranslator
             from babeldoc.translator.cache import db
+            from pdf2zh_next.translator.cache import db as next_db
         self.addCleanup(db.close)
+        self.addCleanup(next_db.close)
 
         cases = (
             ({}, "disabled", None),

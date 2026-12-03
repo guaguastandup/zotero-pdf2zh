@@ -218,16 +218,40 @@ test("custom prefix counts override the default independently and preserve title
 });
 
 test("custom author aliases use Zotero creator text without reparsing it", () => {
-    const format = (firstCreator: string, template = "{author}-{year}-{titlePrefix}[$3]-{service}-{type}") => buildAttachmentTitle(baseInput({style: "custom", firstCreator, template}));
-    assert.equal(format("Doe and Smith"), "Doe and Smith-2023-A Survey of…-siliconflowfree-mono");
-    assert.equal(format("中国科学院", "{firstCreator}-{type}"), "中国科学院-mono");
+    const format = (
+        firstCreator: string,
+        template = "{author}-{year}-{titlePrefix}[$3]-{service}-{type}",
+    ) =>
+        buildAttachmentTitle(
+            baseInput({ style: "custom", firstCreator, template }),
+        );
+    assert.equal(
+        format("Doe and Smith"),
+        "Doe and Smith-2023-A Survey of…-siliconflowfree-mono",
+    );
+    assert.equal(
+        format("中国科学院", "{firstCreator}-{type}"),
+        "中国科学院-mono",
+    );
     assert.equal(format("", "{author}"), "siliconflowfree-mono");
     assert.equal(format("{year}", "{author}"), "{year}");
 });
 
 test("custom prefix without a count preserves the saved count and defaults to twenty", () => {
-    const title = Array.from({length: 25}, (_, i) => `word${i+1}`).join(" ");
+    const title = Array.from({ length: 25 }, (_, i) => `word${i + 1}`).join(
+        " ",
+    );
     for (const count of [5, 20]) {
-        assert.equal(buildAttachmentTitle(baseInput({title, style: "custom", template: "{titlePrefix}", prefixLength: count})), title.split(" ").slice(0, count).join(" ") + "…");
+        assert.equal(
+            buildAttachmentTitle(
+                baseInput({
+                    title,
+                    style: "custom",
+                    template: "{titlePrefix}",
+                    prefixLength: count,
+                }),
+            ),
+            title.split(" ").slice(0, count).join(" ") + "…",
+        );
     }
 });
