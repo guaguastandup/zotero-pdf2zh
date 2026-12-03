@@ -366,6 +366,8 @@ python server.py --env_tool=conda
 
 ## 第六步： 关于翻译选项
 
+各引擎在 Zotero 设置页中的选项见[配置指南](https://zotero-pdf2zh.github.io/zh/guide/configuration.html)。
+
 在Zotero中对条目/PDF右键，选择PDF2zh-翻译选项，进行翻译。
 
 对条目/附件单击右键, 可以看到四个翻译选项:

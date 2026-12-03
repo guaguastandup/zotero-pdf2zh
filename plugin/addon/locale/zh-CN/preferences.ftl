@@ -62,7 +62,6 @@ pref-next-glossary = 术语表
 pref-next-scans = 扫描件与 OCR
 pref-next-advanced = 兼容性与缓存
 pref-noWatermark = 无水印输出（兼容旧版引擎）
-pref-watermark-help = BabelDOC 0.7.0 起已取消首页水印。支持此选项的新版引擎仍会用它决定文件名是否带 .no_watermark。
 pref-fontFamily      = 选择字体
 pref-dualMode        = 双语(Dual)文件显示模式
 pref-pdf1x-config-title = pdf2zh 1.x 配置

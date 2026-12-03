@@ -62,7 +62,6 @@ pref-next-glossary = Glossaries
 pref-next-scans = Scanned pages and OCR
 pref-next-advanced = Compatibility and cache
 pref-noWatermark = Watermark-free output (legacy engines)
-pref-watermark-help = BabelDOC 0.7.0 and later omit the first-page watermark. Engines that support this setting still use it to select filenames with or without .no_watermark.
 pref-fontFamily      = Choose Font
 pref-dualMode        = Dual Mode
 pref-pdf1x-config-title = pdf2zh 1.x Configuration
