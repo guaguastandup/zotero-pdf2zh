@@ -45,3 +45,7 @@ server/dev/
 .env.*
 *.pem
 *.key
+
+# Generated VitePress files
+docs/.vitepress/cache/
+docs/.vitepress/dist/

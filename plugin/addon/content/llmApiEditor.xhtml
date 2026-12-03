@@ -1594,7 +1594,6 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             // 各个字段的更新包装器
             function populateServiceOptions() {
                 const keys = Object.keys(mergedServices);
-                const names = keys.map((k) => mergedServices[k].name || k); // 这里为了简单，value还是用key
                 // 这里逻辑稍不同，因为Service下拉框存的是key
                 const select = document.getElementById("serviceselect");
                 while (select.firstChild) select.removeChild(select.firstChild);
@@ -1840,10 +1839,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                             : [];
                     apiUrlInput.value = urls.length > 0 ? urls[0] : "";
 
-                    // 清空 Key 和 Model (切换服务通常意味着这些都变了)
-                    // document.getElementById("apiKey").value = "";
-                    // document.getElementById("model").value = "";
-                    // 上面两行按需开启。如果你希望切换服务保留文字，就注释掉。
+                    // 切换服务时保留已输入的 Key 和 Model。
 
                     updateModelOptions(val);
                     updateUrlSelectOptions(val, apiUrlInput.value);
