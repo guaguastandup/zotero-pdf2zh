@@ -37,12 +37,6 @@ The Ark Coding Plan supports Doubao, GLM, DeepSeek, Kimi and other models. Now s
 
 **Invite Code:** `8EYCPKHC`
 
-### GLM Coding Plan
-
-🚀 Come join the GLM Coding super value subscription! Seamless support for 20+ major programming tools including Claude Code, Cline, etc. Subscribe now for a limited-time surprise price!
-
-[Join Now: https://www.bigmodel.cn/glm-coding?ic=44Y4L3RHPG](https://www.bigmodel.cn/glm-coding?ic=44Y4L3RHPG)
-
 ### Kimi Membership Boost
 
 Complete a Kimi membership subscription together — both sides win, up to 1-year membership equivalent!

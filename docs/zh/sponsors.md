@@ -14,7 +14,6 @@
 
 - 🤖 SiliconFlow：https://cloud.siliconflow.cn/i/WLYnNanQ
 - 🤖 方舟 Coding Plan（Doubao/GLM/DeepSeek/Kimi 等模型，订阅折上 9 折，低至 8.9 元；邀请码 8EYCPKHC）：https://volcengine.com/L/nVFMmMWNd6U/
-- 🤖 GLM Coding Plan（支持 20+ 编程工具，限时惊喜价）：https://www.bigmodel.cn/glm-coding?ic=44Y4L3RHPG
 - 🤖 Kimi 会员助力（订阅后双方 100% 拿奖，最高可得 1 年会员等值权益）：https://kimi-bot.com/activities/zh-cn/invite/share?scenario=subscribe&from=share_poster&invitation_code=JVCWDF
 - 🤖 BigModel 开放平台（GLM-5.3 已上线，注册得 2000 万 Tokens 大礼包）：https://www.bigmodel.cn/invite?icode=MjFS1jFbBpCRwgmux7RCw3HEaazDlIZGj9HxftzTbt4%3D
 - 🤖 Qoder（注册/活跃/首购三重 Credits 奖励）：https://qoder.cn/activities?referral_code=U9lCRz550AK4SoSgytEi8xk3gfcbf86Z
@@ -38,25 +37,6 @@
 ### 爱发电
 
 - 🐳 [爱发电](https://afdian.com/a/guaguastandup)
-
-### SiliconFlow 邀请
-
-- [SiliconFlow](https://cloud.siliconflow.cn/i/WLYnNanQ)
-
-### 火山引擎方舟计划
-
-方舟 Coding Plan 支持 Doubao、GLM、DeepSeek、Kimi 等模型，工具不限，现在订阅折上9折，低至8.9元，订阅越多越划算！
-
-[立即订阅：https://volcengine.com/L/nVFMmMWNd6U/](https://volcengine.com/L/nVFMmMWNd6U/)
-
-**邀请码：** `8EYCPKHC`
-
-### GLM Coding Plan
-
-🚀 速来拼好模，智谱 GLM Coding 超值订阅，邀你一起薅羊毛！Claude Code、Cline 等 20+ 大编程工具无缝支持，"码力"全开，越拼越爽！立即开拼，享限时惊喜价！
-
-[立即开拼：https://www.bigmodel.cn/glm-coding?ic=44Y4L3RHPG](https://www.bigmodel.cn/glm-coding?ic=44Y4L3RHPG)
-
 
 ## 赞助者名单
 
