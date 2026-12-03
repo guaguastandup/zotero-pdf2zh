@@ -2,6 +2,23 @@
 
 本文说明 v4.1.8 与当前 main 源码中的设置。源码版新增功能请以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
+## 附件标题模板
+
+在「翻译后重命名附件标题」下选择「自定义模板」。例如 `{titlePrefix}[$5]-{year}-{service}-{type}` 使用完整标题的前 5 个词。自定义模式直接在模板中指定词数，不显示单独的词数输入框。旧模板省略数量时仍使用之前保存的词数（初始值为 20），建议显式填写 `[$5]`。数量须为正整数，仅适用于 `titlePrefix`。按空白分词，截断时追加省略号；没有空格的中文标题完整保留。
+
+| 字段 | 含义 |
+| --- | --- |
+| `{title}` | Zotero 条目的完整标题 |
+| `{titlePrefix}` | 完整标题的前若干词 |
+| `{shortTitle}` | Zotero 条目的短标题，缺失时为空 |
+| `{author}` / `{firstCreator}` | Zotero 的作者摘要（firstCreator）；多人作者及机构名称沿用 Zotero 的显示方式，缺失时为空 |
+| `{year}` | 条目日期中的四位年份 |
+| `{service}` | 本次翻译服务名称 |
+| `{type}` | 输出类型，如 mono、dual |
+
+缺失字段替换为空，模板中的分隔符保留。「短标题优先-服务-类型」可直接选择；它会在短标题缺失时使用完整标题的前若干词。
+
+
 ## 插件设置
 
 打开 Zotero 设置，选择「Zotero PDF2zh」。
@@ -57,7 +74,7 @@ v4.1.0 的编辑器支持**获取模型列表**。在线获取的模型会与插
 
 ### 自定义服务名称与配置切换
 
-在 LLM API 编辑窗口中输入自定义服务名称，填写 API URL、模型和密钥并保存。
+在 LLM API 编辑窗口的服务下拉框选择「自定义（请自行输入名称）」，输入喜欢的服务名称，填写 API URL、模型和密钥并保存。
 自定义名称使用 OpenAI-compatible 接口，保存后会出现在两种 PDF2zh 引擎的服务下拉框中。
 内置服务仍使用各自的引擎适配器；Wenyi 仍使用 DeepSeek 配置。
 
@@ -84,6 +101,10 @@ attention mechanism,注意力机制
 ```
 
 可选的 `tgt_lng` 列用于限定目标语言，例如 `zh-CN`。插件记住所选文件，每次翻译时读取并发送给配置的 Server，请保留原文件。点击「移除」可停止使用。这个功能需要支持术语表上传的 Server，和「禁用自动术语提取」可以分别设置。选择的文件优先于 Server 配置里的 `glossaries`。
+
+## 智谱免费 API
+
+愿意配置自己 API 的用户可以试用智谱 GLM-4.7-Flash。官方提供免费调用，需要用户注册 BigModel 并创建自己的 API Key。在「LLM API 配置管理」中选择 `zhipu`，填写 Key 和模型 `glm-4.7-flash`，激活并保存，再在当前 `pdf2zh_next` 引擎的翻译服务下拉框选择 `zhipu`。先用一页原文验证，QPS 和并发按账号实际限制设置。[官方公告](https://www.zhipuai.cn/zh/news/148) · [开放平台](https://bigmodel.cn/) · [模型文档](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)
 
 ## DeepSeek
 
@@ -246,3 +267,7 @@ python server.py --host 0.0.0.0
 - [翻译选项](/zh/guide/translation-options)
 - [额外参数](/zh/guide/extra-params)
 - [翻译环境更新](/zh/guide/package-update)
+
+选择需要 Key 的服务后，若插件中尚未填写并激活 API 配置，设置页会提示配置；SiliconFlow Free 等免 Key 服务不提示。智谱免费模型仍需申请 Key。已在 Server 配置凭据的用户可忽略此提示。
+
+标题模板使用 `{titlePrefix}`、`{shortTitle}`（驼峰写法），不使用 `title_prefix`、`short_title`。目前修改的是附件显示标题，不是磁盘文件名，也不修改 Zotero 全局重命名设置。详见[与 Zotero 重命名的关系](./attachment-naming.md)。

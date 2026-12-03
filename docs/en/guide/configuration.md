@@ -2,6 +2,23 @@
 
 This page covers v4.1.8 and the current main source. The release and source builds have different capabilities; see [Installation](./installation.md).
 
+## Attachment title templates
+
+Select **Custom template** under **Rename translated attachment titles**. For example, `{titlePrefix}[$5]-{year}-{service}-{type}` takes the first five words of the full title. Custom mode specifies the count in the template and hides the separate word-count input. Legacy templates without a count retain the previously saved count (initially 20); an explicit count such as `[$5]` is recommended. The count must be a positive integer and applies only to `titlePrefix`. Words are separated by whitespace; truncated text ends in an ellipsis. Titles without spaces are kept whole.
+
+| Field | Meaning |
+| --- | --- |
+| `{title}` | Full Zotero item title |
+| `{titlePrefix}` | First words of the full title |
+| `{shortTitle}` | Zotero short title, empty if absent |
+| `{author}` / `{firstCreator}` | Zotero firstCreator summary; multiple creators and organizations follow Zotero formatting; empty when unavailable |
+| `{year}` | Four-digit year from the item date |
+| `{service}` | Translation service name |
+| `{type}` | Output type, such as mono or dual |
+
+Missing fields become empty; template separators remain. The **Prefer short title - service - type** preset uses the title prefix when the short title is absent.
+
+
 ## Plugin Settings
 
 Open **Tools → PDF2zh Preferences** in Zotero.
@@ -363,3 +380,9 @@ python server.py --host 0.0.0.0
 - [Translation Options](/en/guide/translation-options)
 - [Extra Parameters](/en/guide/extra-params)
 - [Translation Environment Updates](/en/guide/package-update)
+
+Selecting a service that requires an API key shows a reminder if no active key is configured in the plugin. Keyless services such as SiliconFlow Free are exempt. Free Zhipu models still require a key. You can ignore the reminder if credentials are configured on the Server.
+
+Template names are `{titlePrefix}` and `{shortTitle}`, not snake_case. These rules change attachment display titles, not disk filenames or Zotero global renaming preferences. See [Zotero renaming compatibility](./attachment-naming.md).
+
+To add a named OpenAI-compatible service, choose **Custom (enter a name)** in the service menu, then enter your preferred name, model, API key and Base URL.

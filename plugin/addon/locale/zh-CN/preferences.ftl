@@ -30,13 +30,20 @@ pref-poolSize        = 最大并发Worker数(0=跟随QPS)
 pref-rename          = 翻译后重命名附件标题
 pref-rename-style    = 标题格式
 pref-rename-style-short =
-    .label = 短标题-服务-类型 (如"短标题-siliconflowfree-mono")
+    .label = 短标题-服务-类型
+pref-rename-style-short-or-prefix =
+    .label = 短标题优先-服务-类型
 pref-rename-style-prefix =
-    .label = 标题前缀-年份-服务-类型 (如"A Survey of LLM…-2024-...-mono")
+    .label = 标题前缀-年份-服务-类型
 pref-rename-style-full =
     .label = 完整标题-服务-类型
 pref-rename-style-custom =
     .label = 自定义模板
+pref-rename-example-shortTitle = 例如：LLM Survey-siliconflowfree-mono
+pref-rename-example-shortTitleOrPrefix = 优先使用短标题；缺失时按上方词数截取，例如 { $prefix }-siliconflowfree-mono。
+pref-rename-example-titlePrefix = 例如：{ $prefix }-2024-siliconflowfree-mono
+pref-rename-example-fullTitle = 例如：A Survey of Large Language Models-siliconflowfree-mono
+pref-rename-example-custom = 模板示例：{ $example }
 pref-rename-prefix-length = 前缀单词数
 pref-rename-template = 标题模板
 pref-showProgress    = 在 Zotero 右下角显示翻译进度
@@ -112,3 +119,7 @@ pref-wenyi-translation-mode-description = 生成多份译稿再综合润色，�
 pref-wenyi-polish-description = 对初步译文再进行润色，需要额外模型调用，默认关闭。
 pref-wenyi-review-description = 翻译后再次检查全文，可能进行多轮修订；长文档可能耗时较长，默认关闭。
 pref-wenyi-annotation-alignment-description = 尝试对齐注释和链接的位置，会增加处理步骤，默认关闭。
+
+pref-rename-template-fields = { $title } 完整标题 · { $prefix } 标题前缀 · { $short } 短标题 · { $author } 作者 · { $year } 年份 · { $service } 服务 · { $type } 输出类型。{ $count } 取前 5 词。
+
+pref-service-config-hint = 请在下方「LLM API 配置管理」中填写此服务的 API Key 并激活；已在 Server 配置的可忽略。

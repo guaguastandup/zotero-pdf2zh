@@ -1434,6 +1434,7 @@ export class PDF2zhHelperFactory {
         const newTitle = buildAttachmentTitle({
             title: targetItem.getField("title") || "",
             shortTitle: targetItem.getField("shortTitle") || "",
+            firstCreator: targetItem.getField("firstCreator") || "",
             date: targetItem.getField("date") || "",
             service,
             type,

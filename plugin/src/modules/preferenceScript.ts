@@ -1,3 +1,4 @@
+import { titlePrefixOf } from "./pdf2zhTitleFormat";
 import { config } from "../../package.json";
 import { setPref, getPref } from "../utils/prefs";
 import {
@@ -82,6 +83,7 @@ export async function registerPrefsScripts(_window: Window) {
     bindPrefEvents();
     initializeEngineConfig();
     await initTableUI();
+    updateServiceConfigHint();
 }
 
 function bindPrefEvents() {
@@ -89,6 +91,18 @@ function bindPrefEvents() {
     if (!window) return;
     const doc = window.document;
     if (!doc) return;
+    for (const pref of ["service", "next_service"]) {
+        for (const suffix of ["", "Select"]) {
+            const element = doc.getElementById(
+                `zotero-prefpane-${config.addonRef}-${pref}${suffix}`,
+            );
+            element?.addEventListener(suffix ? "command" : "input", (event) => {
+                const value = (event.currentTarget as HTMLInputElement).value;
+                setPref(pref, value);
+                updateServiceConfigHint();
+            });
+        }
+    }
     const translateTableCheckbox = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-translateTableText`,
     ) as XUL.Checkbox | null;
@@ -126,6 +140,18 @@ function bindPrefEvents() {
     const renameStyleSelect = doc.querySelector(
         `#zotero-prefpane-${config.addonRef}-renameStyle`,
     );
+    doc
+        .querySelector<HTMLInputElement>(
+            `#zotero-prefpane-${config.addonRef}-renamePrefixLength`,
+        )
+        ?.addEventListener("input", () => {
+            handleRenameStyleChange(
+                String(
+                    (renameStyleSelect as XUL.MenuList)?.value ||
+                        getPref("renameStyle"),
+                ),
+            );
+        });
     renameStyleSelect?.addEventListener("command", (e) => {
         const value = (e.currentTarget as XUL.MenuList).value;
         if (value) {
@@ -719,10 +745,39 @@ export function loadLLMApisFromPrefs() {
 
 function updateLLMApiTableUI() {
     refreshServiceOptions();
+    updateServiceConfigHint();
     setTimeout(() => {
         if (!addon.data.prefs?.window?.closed)
             addon.data.prefs?.tableHelper?.treeInstance?.invalidate();
     });
+}
+
+function updateServiceConfigHint() {
+    const doc = addon.data.prefs?.window?.document;
+    const hint = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-serviceConfigHint`,
+    ) as HTMLElement | null;
+    if (!hint) return;
+    const engine = String(getPref("engine") || "pdf2zh_next");
+    const service =
+        engine === "wenyi"
+            ? "deepseek"
+            : String(
+                  getPref(engine === "pdf2zh" ? "service" : "next_service") ||
+                      "",
+              );
+    const configured = llmApiManager.getActiveLLMApiByService(service);
+    const noKey = [
+        "siliconflowfree",
+        "bing",
+        "google",
+        "argos",
+        "ollama",
+        "xinference",
+        "claudecode",
+    ].includes(service.toLowerCase());
+    hint.style.display =
+        !service || noKey || configured?.apiKey?.trim() ? "none" : "block";
 }
 
 function refreshServiceOptions() {
@@ -824,7 +879,29 @@ function initializeEngineConfig() {
 function handleRenameStyleChange(style: string) {
     const { window } = addon.data.prefs ?? {};
     if (!window) return;
-    const showPrefixLength = style === "titlePrefix";
+    const example = window.document.querySelector<HTMLElement>(
+        `#zotero-prefpane-${config.addonRef}-renameExample`,
+    );
+    const words = window.document.querySelector<HTMLInputElement>(
+        `#zotero-prefpane-${config.addonRef}-renamePrefixLength`,
+    );
+    const prefix = titlePrefixOf(
+        "A Survey of Large Language Models",
+        Number(words?.value) || 20,
+    );
+    example?.setAttribute(
+        "data-l10n-args",
+        JSON.stringify({
+            example: "{titlePrefix}[$5]-{year}-{service}-{type}",
+            prefix,
+        }),
+    );
+    example?.setAttribute(
+        "data-l10n-id",
+        `${config.addonRef}-pref-rename-example-${style || "shortTitle"}`,
+    );
+    const showPrefixLength =
+        style === "titlePrefix" || style === "shortTitleOrPrefix";
     const showTemplate = style === "custom";
     const prefixInputs = window.document.getElementsByClassName(
         "rename-prefix-length",
@@ -841,6 +918,7 @@ function handleRenameStyleChange(style: string) {
 
 // 引擎切换处理函数
 function handleEngineChange(engine: string) {
+    updateServiceConfigHint();
     ztoolkit.log("引擎切换处理函数", engine);
     const { window } = addon.data.prefs ?? {};
     if (!window) {

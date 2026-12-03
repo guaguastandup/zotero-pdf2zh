@@ -3,15 +3,21 @@
  *
  * 纯函数实现, 不依赖 Zotero 运行时, 便于单测:
  * - shortTitle: 短标题-服务-类型 (历史默认, 输出与旧逻辑逐字一致)
- * - titlePrefix: 标题前N字符-年份-服务-类型 (#310 设想格式)
+ * - titlePrefix: 标题前N个词-年份-服务-类型 (#310 设想格式)
  * - fullTitle: 完整标题-服务-类型
  * - custom: 自定义模板, 占位符 {title} {titlePrefix} {shortTitle} {year} {service} {type}
  */
 
-export type RenameStyle = "shortTitle" | "titlePrefix" | "fullTitle" | "custom";
+export type RenameStyle =
+    | "shortTitle"
+    | "shortTitleOrPrefix"
+    | "titlePrefix"
+    | "fullTitle"
+    | "custom";
 
 export const RENAME_STYLES: readonly RenameStyle[] = [
     "shortTitle",
+    "shortTitleOrPrefix",
     "titlePrefix",
     "fullTitle",
     "custom",
@@ -19,6 +25,8 @@ export const RENAME_STYLES: readonly RenameStyle[] = [
 
 export const RENAME_TEMPLATE_PLACEHOLDERS = [
     "title",
+    "firstCreator",
+    "author",
     "titlePrefix",
     "shortTitle",
     "year",
@@ -29,6 +37,8 @@ export const RENAME_TEMPLATE_PLACEHOLDERS = [
 export interface TitleFormatInput {
     title: string;
     shortTitle: string;
+    /** Zotero firstCreator display value, including multi-author formatting. */
+    firstCreator?: string;
     /** 条目日期字段的原始值, 如 "2023-05-01" / "2023年5月" / "May 2023" */
     date: string;
     service: string;
@@ -78,10 +88,23 @@ function renderTemplate(
     template: string,
     values: Record<string, string>,
 ): string {
-    let rendered = String(template || "");
-    for (const key of RENAME_TEMPLATE_PLACEHOLDERS) {
-        rendered = rendered.split(`{${key}}`).join(values[key] ?? "");
-    }
+    const rendered = String(template || "").replace(
+        /\{(title|titlePrefix|shortTitle|firstCreator|author|year|service|type)\}(?:\[\$(\d+)\])?/g,
+        (match, key: string, count: string | undefined) => {
+            if (count !== undefined) {
+                const limit = Number(count);
+                if (
+                    key !== "titlePrefix" ||
+                    !Number.isSafeInteger(limit) ||
+                    limit < 1
+                ) {
+                    return match;
+                }
+                return titlePrefixOf(values.title, limit);
+            }
+            return values[key] ?? "";
+        },
+    );
     return collapseWhitespace(rendered);
 }
 
@@ -96,6 +119,8 @@ export function buildAttachmentTitle(input: TitleFormatInput): string {
     const values = {
         title,
         titlePrefix: prefix,
+        firstCreator: collapseWhitespace(input.firstCreator || ""),
+        author: collapseWhitespace(input.firstCreator || ""),
         shortTitle,
         year,
         service,
@@ -103,6 +128,8 @@ export function buildAttachmentTitle(input: TitleFormatInput): string {
     };
 
     switch (normalizeRenameStyle(input.style)) {
+        case "shortTitleOrPrefix":
+            return joinParts([shortTitle || prefix, service, type]);
         case "titlePrefix":
             // 无标题条目退回短标题/默认行为, 避免出现 "-年份-服务-类型" 开头。
             return title

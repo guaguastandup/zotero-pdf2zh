@@ -222,7 +222,6 @@
                         <menuitem value="grok" label="Grok" />
 
                         <menuitem value="dify" label="Dify" />
-                        <menuitem value="argos" label="Argos" />
                         <menuitem value="ollama" label="Ollama" />
                         <menuitem value="xinference" label="XInference" />
                         <menuitem value="anythingllm" label="AnythingLLM" />
@@ -236,6 +235,13 @@
                 </menulist>
             </hbox>
         </hbox>
+
+        <description
+            id="zotero-prefpane-__addonRef__-serviceConfigHint"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-service-config-hint"
+        />
 
         <!-- 设置翻译线程数、跳过最后几页、重命名 -->
         <vbox align="left" flex="1">
@@ -305,6 +311,7 @@
                 <html:label
                     id="zotero-prefpane-__addonRef__-renameStyle-label"
                     data-l10n-id="pref-rename-style"
+                    style="white-space: nowrap; flex-shrink: 0"
                 />
                 <menulist
                     id="zotero-prefpane-__addonRef__-renameStyle"
@@ -316,6 +323,10 @@
                         <menuitem
                             value="shortTitle"
                             data-l10n-id="pref-rename-style-short"
+                        />
+                        <menuitem
+                            value="shortTitleOrPrefix"
+                            data-l10n-id="pref-rename-style-short-or-prefix"
                         />
                         <menuitem
                             value="titlePrefix"
@@ -342,16 +353,35 @@
                     for="zotero-prefpane-__addonRef__-renamePrefixLength"
                     class="rename-prefix-length"
                     data-l10n-id="pref-rename-prefix-length"
+                    style="white-space: nowrap; flex-shrink: 0"
+                />
+            </hbox>
+            <hbox class="rename-template" align="center" flex="1">
+                <html:label
+                    for="zotero-prefpane-__addonRef__-renameTemplate"
+                    data-l10n-id="pref-rename-template"
+                    style="white-space: nowrap; flex-shrink: 0"
                 />
                 <html:input
                     id="zotero-prefpane-__addonRef__-renameTemplate"
-                    class="rename-template"
                     preference="extensions.zotero.__addonRef__.renameTemplate"
                     type="text"
-                    style="width: 220px"
-                    placeholder="{titlePrefix}-{year}-{service}-{type}"
+                    style="flex: 1; min-width: 0; max-width: 440px"
+                    placeholder="{titlePrefix}[$5]-{year}-{service}-{type}"
                 />
             </hbox>
+            <description
+                id="zotero-prefpane-__addonRef__-renameExample"
+                class="pref-note"
+                data-l10n-id="pref-rename-example-shortTitle"
+                data-l10n-args='{"example":"{shortTitle}-{year}-{type}"}'
+            />
+            <description
+                class="pref-note rename-template"
+                style="display: none"
+                data-l10n-id="pref-rename-template-fields"
+                data-l10n-args='{"title":"{title}","prefix":"{titlePrefix}","short":"{shortTitle}","year":"{year}","service":"{service}","type":"{type}","count":"{titlePrefix}[$5]","author":"{author}"}'
+            />
             <hbox align="center" flex="1">
                 <checkbox
                     id="zotero-prefpane-__addonRef__-showProgress"
@@ -370,6 +400,7 @@
                 />
                 <html:label
                     class="legacy-pdf-config"
+                    style="margin-inline-start: 6px"
                     data-l10n-id="pref-transFirst"
                     for="zotero-prefpane-__addonRef__-transFirst"
                 />

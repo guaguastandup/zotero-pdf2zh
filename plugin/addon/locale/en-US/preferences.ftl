@@ -27,16 +27,23 @@ pref-service         = Translation Service
 pref-threadNum       = Translation Threads Num
 pref-qps             = Max QPS (Requests Per Second)
 pref-poolSize        = Max Concurrent Workers (0 = follow QPS)
-pref-rename          = Rename Item to Short Title (e.g. 'ShortTitle-dual', actual file name remains unchanged)
+pref-rename          = Rename translated attachment titles
 pref-rename-style    = Title format
 pref-rename-style-short =
     .label = Short title - service - type
+pref-rename-style-short-or-prefix =
+    .label = Prefer short title - service - type
 pref-rename-style-prefix =
     .label = Title prefix - year - service - type
 pref-rename-style-full =
     .label = Full title - service - type
 pref-rename-style-custom =
     .label = Custom template
+pref-rename-example-shortTitle = Example: LLM Survey-siliconflowfree-mono
+pref-rename-example-shortTitleOrPrefix = Uses the short title when available; otherwise uses the word count above. Example: { $prefix }-siliconflowfree-mono.
+pref-rename-example-titlePrefix = Example: { $prefix }-2024-siliconflowfree-mono
+pref-rename-example-fullTitle = Example: A Survey of Large Language Models-siliconflowfree-mono
+pref-rename-example-custom = Example template: { $example }
 pref-rename-prefix-length = Prefix words
 pref-rename-template = Title template
 pref-showProgress    = Show translation progress in the Zotero popup
@@ -112,3 +119,7 @@ pref-wenyi-translation-mode-description = Generate multiple drafts and synthesiz
 pref-wenyi-polish-description = Polish the initial translation with extra model calls. Off by default.
 pref-wenyi-review-description = Check the translated document and potentially revise it in multiple rounds. Long documents may take much longer. Off by default.
 pref-wenyi-annotation-alignment-description = Attempt to align annotation and link anchors. Adds processing steps. Off by default.
+
+pref-rename-template-fields = { $title } full title · { $prefix } title prefix · { $short } short title · { $author } author · { $year } year · { $service } service · { $type } output type. { $count } takes 5 words.
+
+pref-service-config-hint = Add and activate an API Key below in LLM API Configuration. Ignore this reminder if configured on the Server.

@@ -262,6 +262,11 @@ python server.py --env_tool=conda
 
 首次试译可以使用默认的 `pdf2zh_next` 和免 Key 服务 `siliconflowfree`。右键点击论文的原文 PDF，选择“PDF2zh → 翻译PDF”，完成后在该条目下查看结果附件。
 
+选择需要 Key 的服务后，若插件中尚未填写并激活 API 配置，设置页会提示配置；SiliconFlow Free 等免 Key 服务不提示。已在 Server 配置凭据的用户可忽略此提示。
+
+想尝试配置自己的免费 API，可以使用智谱 `glm-4.7-flash`。注册 BigModel 并创建 API Key，在「LLM API 配置管理」里选择 `zhipu`，填写 Key 和模型 `glm-4.7-flash`，激活并保存后，在翻译服务下拉框也选择 `zhipu`，再试译一页。Key 由用户自己输入。[注册 / 获取智谱 API Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [GLM-4.7-Flash 官方说明](https://www.zhipuai.cn/zh/news/148)
+
+
 **配置选项说明**
 
 - 切换翻译引擎后，设置页会显示该引擎的参数。
@@ -352,7 +357,7 @@ python server.py --env_tool=conda
 | 免费&免配置的翻译服务   | bing/google      | bing/google的官方机器翻译                                    | bing和google的翻译服务都存在限流，如果翻译失败，请将并发数设置调至2及以下重试 |
 | 具有优惠/赠送的翻译服务 | openailiked       | 加入[火山引擎协作计划](https://console.volcengine.com/ark/region:ark+cn-beijing/openManagement?OpenAuthorizeModal=true&OpenTokenDrawer=false)，可在账户中查看适用额度 | 在服务商控制台确认所用模型的余额、RPM 和并发限制，再设置 QPS 和 Pool Size |
 | 具有优惠/赠送的翻译服务 | silicon          | 邀请奖励以服务商当前活动为准                             | 1. 此服务url需填写为: `https://api.siliconflow.cn/v1`，如果后面有completions等后缀，请删除。<br />2. 此服务并发限制以账号和模型为准 |
-| 具有优惠/赠送的翻译服务 | zhipu            | 智谱部分模型可支持免费调用                                   | 免费服务的并发数不要设置过高，建议设置为6以内                |
+| 免费 API（需自行申请 Key） | zhipu | 推荐试用智谱 `glm-4.7-flash`，官方提供免费 API 调用。[官方公告](https://www.zhipuai.cn/zh/news/148) | 在智谱 BigModel 创建自己的 API Key，填写模型 `glm-4.7-flash`。请求速率和并发按账号实际限制设置。 |
 | 高质量服务              | AliyunDashScope  | 翻译效果较好，新用户有赠送额度，可以尝试                     | 选择LLM API配置管理中的默认模型选项                          |
 | 高质量服务              | deepseek（推荐！） | 翻译效果好，有缓存命中机制                                   | 推荐 `deepseek-v4-flash`；新配置默认关闭思考。开关控制均需要 `pdf2zh_next >= 2.9.0` |
 
