@@ -257,6 +257,12 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
                     f"下载的 Server 版本不匹配: expected={expected_version}, got={downloaded_version}"
                 )
             print(f"  - ✅ 已验证 Server 版本: {downloaded_version or 'unknown'}")
+            # zipfile.extractall does not restore Unix executable bits.
+            if os.name != "nt":
+                for name in ("Start-Server.command", "Start-Server.desktop"):
+                    launcher = os.path.join(new_server_path, name)
+                    if os.path.isfile(launcher):
+                        os.chmod(launcher, 0o755)
             smart_file_sync(
                 new_server_path,
                 root_path,

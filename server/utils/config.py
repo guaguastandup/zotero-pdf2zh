@@ -405,7 +405,15 @@ class Config:
         # The private temporary directory also confines API credentials.
         with tempfile.TemporaryDirectory(prefix="pdf2zh-config-") as directory:
             path = Path(directory) / Path(source_file).name
-            shutil.copyfile(source_file, path)
+            if self.engine == pdf2zh_next:
+                # Send the legacy watermark preference in the child environment.
+                # A runtime which dropped that field must not see it in its TOML.
+                settings = toml.load(str(source_file))
+                settings.get('pdf', {}).pop('watermark_output_mode', None)
+                with path.open('w', encoding='utf-8') as stream:
+                    toml.dump(settings, stream)
+            else:
+                shutil.copyfile(source_file, path)
             self.update_config_file(str(path))
             yield str(path)
 

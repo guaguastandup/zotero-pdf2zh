@@ -25,6 +25,7 @@ class PackageTests(unittest.TestCase):
                 p = root / name
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text('fixture-content')
+            (root / 'server/Start-Server.cmd').write_bytes(b'@echo off\nexit /b 0\n')
             subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
             untracked = root / 'server/utils/local.py'
             untracked.write_text('private-untracked')
@@ -32,6 +33,11 @@ class PackageTests(unittest.TestCase):
             package.build(root, output)
             with zipfile.ZipFile(output) as archive:
                 self.assertEqual(set(archive.namelist()), set(public))
+                self.assertEqual(archive.read('server/Start-Server.cmd'), b'@echo off\r\nexit /b 0\r\n')
+                for name in ('Start-Server.command', 'Start-Server.desktop'):
+                    info = archive.getinfo('server/' + name)
+                    self.assertEqual(info.create_system, 3)
+                    self.assertEqual(info.external_attr >> 16, 0o100755)
             for name in private:
                 self.assertEqual((root / name).read_text(), 'fixture-content')
             self.assertTrue(untracked.exists())

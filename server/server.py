@@ -28,6 +28,7 @@ import argparse
 import sys  # 用于退出脚本
 import re   # 用于解析版本号和提取错误信息
 import io
+import http.client
 import socket  # 用于端口检查
 import time    # 用于 SSE 推送间隔
 import threading
@@ -144,6 +145,25 @@ default_env_tool = 'auto' # 自动沿用已有 uv/conda；新环境优先 uv
 enable_venv = True
 
 PORT = 8890     # 默认端口号
+
+
+def local_server_version(port):
+    """Identify an already-running PDF2zh by its loopback health response."""
+    connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
+    try:
+        connection.request('GET', '/health')
+        response = connection.getresponse()
+        if response.status == 200:
+            health = json.loads(response.read(16384))
+            if (isinstance(health, dict) and health.get('status') == 'ok'
+                    and health.get('message') == 'PDF2zh Server is running'
+                    and isinstance(health.get('version'), str)):
+                return health['version']
+    except (OSError, http.client.HTTPException, ValueError):
+        pass
+    finally:
+        connection.close()
+    return None
 
 
 class _QuietAccessHandler(WSGIRequestHandler):
@@ -545,8 +565,6 @@ class PDFTranslator:
             config_summary['poolSize'] = config.pool_size
         if config.skip_last_pages and config.skip_last_pages > 0:
             config_summary['skipLastPages'] = config.skip_last_pages
-        if config.no_watermark:
-            config_summary['noWatermark'] = config.no_watermark
 
         model_name = config.llm_api.get('model', '')
         service = config.service
@@ -1428,10 +1446,11 @@ class PDFTranslator:
         ]
         if glossary_path:
             cmd.extend(['--glossaries', glossary_path])
-        if config.no_watermark:
-            cmd.extend(['--watermark-output-mode', 'no_watermark'])
-        else:
-            cmd.extend(['--watermark-output-mode', 'watermarked'])
+        # pdf2zh-next reads known PDF2ZH_ variables and ignores unknown ones.
+        # Keep the preference local to this job, including the standalone EXE.
+        watermark_env = {
+            'PDF2ZH_WATERMARK_OUTPUT_MODE': 'no_watermark' if config.no_watermark else 'watermarked',
+        }
         if config.skip_last_pages and config.skip_last_pages > 0:
             end = len(PdfReader(input_path).pages) - config.skip_last_pages
             if end < 1:
@@ -1481,24 +1500,6 @@ class PDFTranslator:
         if config.pool_size and config.pool_size > 1:
             cmd.extend(['--pool-max-worker', str(config.pool_size)])
 
-        fileName = os.path.splitext(os.path.basename(input_path))[0]
-        no_watermark_mono = os.path.join(job_output, f"{fileName}.no_watermark.{config.targetLang}.mono.pdf")
-        no_watermark_dual = os.path.join(job_output, f"{fileName}.no_watermark.{config.targetLang}.dual.pdf")
-        watermark_mono = os.path.join(job_output, f"{fileName}.{config.targetLang}.mono.pdf")
-        watermark_dual = os.path.join(job_output, f"{fileName}.{config.targetLang}.dual.pdf")
-
-        output_path = []
-        if config.no_watermark: # 无水印
-            if not config.no_mono:
-                output_path.append(no_watermark_mono)
-            if not config.no_dual:
-                output_path.append(no_watermark_dual)
-        else: # 有水印
-            if not config.no_mono:
-                output_path.append(watermark_mono)
-            if not config.no_dual:
-                output_path.append(watermark_dual)
-
         if args.enable_winexe and os.path.exists(args.winexe_path):
             cmd = [f"{args.winexe_path}"] + cmd[1:]  # Windows可执行文件
             # 将所有是路径的字段, 改为os.path.normpath
@@ -1535,6 +1536,7 @@ class PDFTranslator:
                     cmd,
                     shell=False,
                     cwd=exe_dir,
+                    env={**os.environ, **watermark_env},
                     stderr=subprocess.PIPE,
                     text=True,
                     bufsize=1,
@@ -1564,6 +1566,7 @@ class PDFTranslator:
                     cmd,
                     shell=False,
                     cwd=exe_dir,
+                    env={**os.environ, **watermark_env},
                     creationflags=CREATE_NO_WINDOW,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
@@ -1575,13 +1578,23 @@ class PDFTranslator:
                     if value_error:
                         raise ValueError(value_error)
                     raise RuntimeError(f"pdf2zh.exe 退出码 {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}")
-        elif args.enable_venv:
-            # 使用 execute_with_progress 替代原来的 execute_in_env
-            # 实时解析子进程输出中的进度信息并更新 task_manager
-            execute_with_progress(cmd, task_id, args, self.env_manager)
         else:
-            execute_with_progress(cmd, task_id, args, None)
-        existing = self._require_output_files(output_path, task_id)
+            manager = self.env_manager if args.enable_venv else None
+            execute_with_progress(cmd, task_id, args, manager, watermark_env)
+
+        # Each request has a private job directory. Accept only the two known
+        # names for this input, language and requested product.
+        stem = Path(input_path).stem
+        markers = ('.no_watermark', '') if config.no_watermark else ('', '.no_watermark')
+        output_paths = []
+        for kind, disabled in [('mono', config.no_mono), ('dual', config.no_dual)]:
+            if disabled:
+                continue
+            names = [Path(job_output) / f'{stem}{marker}.{config.targetLang}.{kind}.pdf' for marker in markers]
+            # Report the expected name if the engine produced neither file.
+            path = next((p for p in names if p.is_file() and p.stat().st_size > 0), names[0])
+            output_paths.append(str(path))
+        existing = self._require_output_files(output_paths, task_id)
 
         for f in existing:
             size = os.path.getsize(f)
@@ -1630,7 +1643,8 @@ def str2bool(v):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--host', type=str, default='127.0.0.1', help='Server bind host; use 0.0.0.0 only when remote access is intentionally required')
-    parser.add_argument('--port', type=int, default=PORT, help='Port to run the server on')
+    parser.add_argument('--reuse-running', action='store_true', help='本机启动器：相同端口已有 PDF2zh 时直接复用')
+    parser.add_argument('--port', type=int, help='Port to run the server on')
 
     parser.add_argument('--enable_venv', type=str2bool, default=enable_venv, help='脚本自动开启虚拟环境')
     parser.add_argument('--env_tool', choices=['auto', 'uv', 'conda'], default=default_env_tool, help='环境管理工具；auto 会沿用已有 uv/conda，新环境优先 uv')
@@ -1650,6 +1664,16 @@ if __name__ == '__main__':
     parser.add_argument('--wenyi-bridge-url', default=None, help='Use an external bridge instead of starting one in the Wenyi environment')
     parser.add_argument('--wenyi-timeout', type=float, default=10800, help='Wenyi process timeout in seconds')
     args = parser.parse_args()
+    if args.port is None:
+        args.port = PORT
+        port_file = Path(root_path) / 'launcher-port.txt'
+        if args.reuse_running and port_file.is_file():
+            try:
+                args.port = int(port_file.read_text(encoding='utf-8-sig').strip())
+                if not 1 <= args.port <= 65535:
+                    raise ValueError
+            except (OSError, ValueError):
+                parser.error('请检查 launcher-port.txt 是否可读，并在其中填写一个 1 到 65535 的端口号。')
     # 2. 打印提示信息
     print("\n===== 💡提示💡 =====")
     print("如果您遇到问题......")
@@ -1678,6 +1702,13 @@ if __name__ == '__main__':
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         print(f"🔍 检查端口 {port} 是否被占用...")
         if s.connect_ex(('localhost', port)) == 0:
+            if args.reuse_running:
+                version = local_server_version(port)
+                if version:
+                    print(f"✅ PDF2zh Server {version} 已在 http://127.0.0.1:{port} 运行，可以打开 Zotero。")
+                    sys.exit(0)
+                print(f"❌ 端口 {port} 已被占用，未能确认是 PDF2zh。可在 server.py 旁的 launcher-port.txt 写入空闲端口，并在 Zotero 设置中填写相同端口。")
+                sys.exit(1)
             print(f"❌ 端口 {port} 已被占用！")
             print("\n💡 解决方案:")
             print("   1. 选择其他端口启动: python server.py --port XXXX")

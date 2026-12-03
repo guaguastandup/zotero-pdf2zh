@@ -20,6 +20,13 @@ jobs:
               with:
                   python-version: '3.12'
 
+            - name: Test double-click CMD launcher
+              shell: pwsh
+              run: |
+                  python -m pip install uv
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  python -m unittest discover -s tools/tests -p test_server_launchers.py
+
             - name: Install Server validation deps
               shell: pwsh
               run: |

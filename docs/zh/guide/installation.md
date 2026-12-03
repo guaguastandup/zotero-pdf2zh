@@ -75,6 +75,20 @@ uv --version
 
 ## 4. 启动 Server
 
+完整解压后，在包含 `server.py` 的文件夹双击对应的启动文件：
+
+| 系统 | 启动文件 |
+|---|---|
+| Windows | `Start-Server.cmd`（资源管理器） |
+| macOS | `Start-Server.command`（Finder） |
+| Linux 桌面 | `Start-Server.desktop`（文件管理器，如有提示请选择“允许启动”） |
+
+启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时从 Astral 官网下载到当前目录的 `.launcher-tools`，再用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里填入 `http://127.0.0.1:8890` 并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
+
+想放到桌面时，请给包内入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接，保留启动文件在 Server 目录中。Linux 文件管理器若不执行桌面入口，可在解压目录打开终端运行 `sh ./Start-Server.command`。如果 Zotero 已配置其他端口，在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `8891`）。以后双击就会使用该端口。
+
+正式发布的 v4.1.8 安装包没有这些文件时，按下列命令启动。使用 Conda 管理 Server 自身环境的用户也可沿用已有方式。
+
 **uv 用户**在 `server` 目录运行：
 
 ```text

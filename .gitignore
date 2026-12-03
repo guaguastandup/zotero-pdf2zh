@@ -24,6 +24,8 @@ server/zotero-pdf2zh-next-venv.backup
 server/zotero-pdf2zh-venv.backup
 server/zotero-wenyi-venv/
 server/wenyi-runtime/
+server/.launcher-tools/
+server/launcher-port.txt
 
 translated/*
 server/translated/*

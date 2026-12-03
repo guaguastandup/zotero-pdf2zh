@@ -187,9 +187,11 @@ LR dual 执行 Crop 或 Crop-Compare 时，Server 会先内部转换为适合处
 不支持的组合会回退到原生处理。它与“增强兼容性”是两个独立选项。
 启用后请检查公式和正文排版结果。
 
-### 无水印
+### 无水印输出（兼容旧版引擎）
 
-Zotero PDF2zh 默认生成无水印输出；Server 会将设置传给 `pdf2zh_next`。
+在 pdf2zh 2.x 的「兼容性与缓存」中设置。使用 BabelDOC 0.7.0 以前的引擎时，默认勾选会关闭引擎添加的首页水印。从 0.7.0 起，两种设置都不会添加首页水印；支持这个选项的引擎仍会根据勾选状态生成带或不带 `.no_watermark` 的文件名。如果引擎忽略此选项，Server 会在本次任务中查找两种名称的实际译文。[BabelDOC 发布说明](https://github.com/funstory-ai/BabelDOC/blob/main/docs/release-notes/v0.7.0.md)
+
+使用单独引擎容器的 Docker 部署时，请同时更新 Server 镜像，以便启动脚本把这项设置传入引擎容器。
 
 ## 配置文件迁移
 

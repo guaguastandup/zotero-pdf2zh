@@ -82,7 +82,7 @@
 
 如果你已经有能操作这台电脑的 AI Agent，把下面整段话复制给它即可。想自己安装，可以从下面的第零步开始。
 
-> 请按官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html 帮我配置 Zotero PDF2zh。先检查已有安装、目录和网络，试译时帮我判断卡在资源下载、API 认证还是额度，把缺的部分配好，带我选免费服务或自己的 API。请让我亲手检查连接、翻译一页并找到译文；如果要配 Key，让我自己输入。请按我的阅读习惯推荐设置。如果我用本地 Server，也帮我建一个下次能双击启动的图标，带我点一次。
+> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。已有报错时从第一个未通过的环节查项目 README；改过启动方式后，请核实新进程已接手端口，再让我重试。只用官方发布包和文档支持的设置，不开启调试模式，不修改 Server 或翻译引擎源码。请带我亲手检查连接、翻译一页、打开正常译文。帮我按阅读习惯选设置、选免费服务或自己的 API，Key 由我输入。本地部署请帮我做好并验证下次能双击启动的图标。
 
 ## 第零步：安装Python和Zotero
 
@@ -175,6 +175,8 @@ cd server
 执行 `cd server` 后，运行 `ls server.py`（Windows CMD 用 `dir server.py`），如果能看到 `server.py` 文件，说明目录结构正确。如果提示找不到文件，说明存在嵌套问题。
 
 ## 第三步：启动服务
+
+如果解压后能看到 `Start-Server` 启动文件，可以直接按[一键启动](#一键启动脚本)双击运行。正式发布的 v4.1.8 压缩包没有这些入口时，请使用下面的 uv 或 Conda 命令。
 
 **uv 用户（推荐）**
 
@@ -484,7 +486,19 @@ python server.py --env_tool=conda --enable_venv=False
 
 ### 一键启动脚本
 
-每次重新启动服务都需要打开终端执行启动命令，为了方便日常使用，您可以配置一键启动：
+完整解压后，在包含 `server.py` 的文件夹双击对应的启动文件：
+
+| 系统 | 启动文件 |
+|---|---|
+| Windows | `Start-Server.cmd`（资源管理器） |
+| macOS | `Start-Server.command`（Finder） |
+| Linux 桌面 | `Start-Server.desktop`（文件管理器，如有提示请选择“允许启动”） |
+
+启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时从 Astral 官网下载到当前目录的 `.launcher-tools`，再用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里填入 `http://127.0.0.1:8890` 并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
+
+想放到桌面时，请给包内入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接，保留启动文件在 Server 目录中。Linux 文件管理器若不执行桌面入口，可在解压目录打开终端运行 `sh ./Start-Server.command`。如果 Zotero 已配置其他端口，在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `8891`）。以后双击就会使用该端口。
+
+**旧包或自定义部署**可以沿用下面的手工启动脚本：
 
 **方式一：使用 uv 的用户**
 
@@ -596,7 +610,7 @@ Server 重启后一直等待、裁剪长文件名失败，或设置对部分服�
         -   记录插件和 Server 的完整版本号，反馈时一并提供
         -   翻译过程中需要保证server.py脚本开启
         -   请检查8890端口是否被其他程序占用
-        -   如果端口确实被占用，切换端口重试
+        -   先按[网络 FAQ](https://zotero-pdf2zh.github.io/zh/guide/faq/network.html)核实监听进程。正确的 PDF2zh 可以复用；改过启动脚本时先确认新实例已接手。其他程序需要保留该端口时，再换端口
             -   切换端口需要修改两个地方（以新端口号为9999为例）
                 -   zotero插件配置里的python server ip里的8890修改为9999
                 -   在原启动命令的 `server.py` 后追加 `--port=9999`，保留已有的 uv 或 Conda 参数

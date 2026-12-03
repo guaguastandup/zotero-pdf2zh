@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Start PDF2zh Server
+Name[zh_CN]=启动 PDF2zh 服务
+Exec=/bin/sh -c "exec /bin/sh \\"\\$(dirname -- \\"\\$(readlink -f -- \\"\\$1\\")\\")/Start-Server.command\\"" sh %k
+Terminal=true
+Icon=utilities-terminal
+Categories=Utility;

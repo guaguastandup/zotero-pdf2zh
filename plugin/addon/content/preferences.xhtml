@@ -12,7 +12,8 @@
     22px; color: var(--fill-secondary, #666); font-size: 12px; line-height: 1.5;
     } /* 术语表文件名: 占满按钮右侧, 过长时省略号截断 */ .glossary-file-name {
     flex: 1 1 auto; margin: 0 8px; overflow: hidden; text-overflow: ellipsis;
-    white-space: nowrap; }
+    white-space: nowrap; } .pdf2zh-setting-heading { margin: 12px 0 4px;
+    font-size: inherit; }
 </html:style>
 
 <groupbox
@@ -419,8 +420,12 @@
     </hbox>
 
     <!-- pdf2zh 2.x专用配置 -->
-    <hbox class="pdf2x-config" style="display: none" align="center" flex="1">
-        <html:h4 data-l10n-id="pref-pdf2x-config-title"></html:h4>
+    <vbox class="pdf2x-config" style="display: none" flex="1">
+        <html:h4 data-l10n-id="pref-pdf2x-config-title" />
+        <html:h5
+            class="pdf2zh-setting-heading"
+            data-l10n-id="pref-next-output"
+        />
         <hbox align="center" flex="1">
             <html:label
                 data-l10n-id="pref-fontFamily"
@@ -455,39 +460,88 @@
                 </menupopup>
             </menulist>
         </hbox>
-        <hbox align="center" flex="1">
+        <hbox align="left" flex="1">
             <hbox align="center" flex="1">
                 <checkbox
-                    id="zotero-prefpane-__addonRef__-ocr"
-                    preference="extensions.zotero.__addonRef__.ocr"
+                    id="zotero-prefpane-__addonRef__-noDual"
+                    preference="extensions.zotero.__addonRef__.noDual"
                 />
                 <html:label
-                    data-l10n-id="pref-ocr"
-                    for="zotero-prefpane-__addonRef__-ocr"
+                    data-l10n-id="pref-noDual"
+                    for="zotero-prefpane-__addonRef__-noDual"
                 />
             </hbox>
             <hbox align="center" flex="1">
                 <checkbox
-                    id="zotero-prefpane-__addonRef__-autoOcr"
-                    preference="extensions.zotero.__addonRef__.autoOcr"
+                    id="zotero-prefpane-__addonRef__-noMono"
+                    preference="extensions.zotero.__addonRef__.noMono"
                 />
                 <html:label
-                    data-l10n-id="pref-autoOcr"
-                    for="zotero-prefpane-__addonRef__-autoOcr"
+                    data-l10n-id="pref-noMono"
+                    for="zotero-prefpane-__addonRef__-noMono"
                 />
             </hbox>
         </hbox>
-
         <hbox align="center" flex="1">
             <checkbox
-                id="zotero-prefpane-__addonRef__-noWatermark"
-                preference="extensions.zotero.__addonRef__.noWatermark"
+                id="zotero-prefpane-__addonRef__-onlyIncludeTranslatedPage"
+                preference="extensions.zotero.__addonRef__.onlyIncludeTranslatedPage"
             />
             <html:label
-                data-l10n-id="pref-noWatermark"
-                for="zotero-prefpane-__addonRef__-noWatermark"
+                data-l10n-id="pref-onlyIncludeTranslatedPage"
+                for="zotero-prefpane-__addonRef__-onlyIncludeTranslatedPage"
             />
         </hbox>
+        <html:h5
+            class="pdf2zh-setting-heading"
+            data-l10n-id="pref-next-content"
+        />
+        <vbox flex="1">
+            <hbox align="center">
+                <checkbox
+                    id="zotero-prefpane-__addonRef__-translateTableText"
+                    preference="extensions.zotero.__addonRef__.translateTableText"
+                />
+                <html:label
+                    data-l10n-id="pref-translateTableText"
+                    for="zotero-prefpane-__addonRef__-translateTableText"
+                />
+            </hbox>
+            <hbox align="center">
+                <checkbox
+                    id="zotero-prefpane-__addonRef__-prettierTables"
+                    preference="extensions.zotero.__addonRef__.prettierTables"
+                />
+                <html:label
+                    data-l10n-id="pref-prettierTables"
+                    for="zotero-prefpane-__addonRef__-prettierTables"
+                />
+            </hbox>
+        </vbox>
+        <hbox align="center" flex="1">
+            <checkbox
+                id="zotero-prefpane-__addonRef__-mathCompatibility"
+                preference="extensions.zotero.__addonRef__.mathCompatibility"
+            />
+            <html:label
+                data-l10n-id="pref-mathCompatibility"
+                for="zotero-prefpane-__addonRef__-mathCompatibility"
+            />
+        </hbox>
+        <hbox align="center" flex="1">
+            <checkbox
+                id="zotero-prefpane-__addonRef__-skipReferences"
+                preference="extensions.zotero.__addonRef__.skipReferences"
+            />
+            <html:label
+                data-l10n-id="pref-skipReferences"
+                for="zotero-prefpane-__addonRef__-skipReferences"
+            />
+        </hbox>
+        <html:h5
+            class="pdf2zh-setting-heading"
+            data-l10n-id="pref-next-glossary"
+        />
         <hbox align="left" flex="1">
             <hbox align="center" flex="1">
                 <checkbox
@@ -535,29 +589,47 @@
                 style="margin-left: 0"
             />
         </vbox>
-        <hbox align="left" flex="1">
+        <html:h5
+            class="pdf2zh-setting-heading"
+            data-l10n-id="pref-next-scans"
+        />
+        <hbox align="center" flex="1">
             <hbox align="center" flex="1">
                 <checkbox
-                    id="zotero-prefpane-__addonRef__-noDual"
-                    preference="extensions.zotero.__addonRef__.noDual"
+                    id="zotero-prefpane-__addonRef__-ocr"
+                    preference="extensions.zotero.__addonRef__.ocr"
                 />
                 <html:label
-                    data-l10n-id="pref-noDual"
-                    for="zotero-prefpane-__addonRef__-noDual"
+                    data-l10n-id="pref-ocr"
+                    for="zotero-prefpane-__addonRef__-ocr"
                 />
             </hbox>
             <hbox align="center" flex="1">
                 <checkbox
-                    id="zotero-prefpane-__addonRef__-noMono"
-                    preference="extensions.zotero.__addonRef__.noMono"
+                    id="zotero-prefpane-__addonRef__-autoOcr"
+                    preference="extensions.zotero.__addonRef__.autoOcr"
                 />
                 <html:label
-                    data-l10n-id="pref-noMono"
-                    for="zotero-prefpane-__addonRef__-noMono"
+                    data-l10n-id="pref-autoOcr"
+                    for="zotero-prefpane-__addonRef__-autoOcr"
                 />
             </hbox>
         </hbox>
+        <html:h5
+            class="pdf2zh-setting-heading"
+            data-l10n-id="pref-next-advanced"
+        />
         <hbox align="center" flex="1">
+            <checkbox
+                id="zotero-prefpane-__addonRef__-enhanceCompatibility"
+                preference="extensions.zotero.__addonRef__.enhanceCompatibility"
+            />
+            <html:label
+                data-l10n-id="pref-enhanceCompatibility"
+                for="zotero-prefpane-__addonRef__-enhanceCompatibility"
+            />
+        </hbox>
+        <hbox align="center">
             <hbox align="center" flex="1">
                 <checkbox
                     id="zotero-prefpane-__addonRef__-skipClean"
@@ -570,28 +642,6 @@
             </hbox>
             <hbox align="center" flex="1">
                 <checkbox
-                    id="zotero-prefpane-__addonRef__-mathCompatibility"
-                    preference="extensions.zotero.__addonRef__.mathCompatibility"
-                />
-                <html:label
-                    data-l10n-id="pref-mathCompatibility"
-                    for="zotero-prefpane-__addonRef__-mathCompatibility"
-                />
-            </hbox>
-        </hbox>
-        <hbox align="center" flex="1">
-            <checkbox
-                id="zotero-prefpane-__addonRef__-enhanceCompatibility"
-                preference="extensions.zotero.__addonRef__.enhanceCompatibility"
-            />
-            <html:label
-                data-l10n-id="pref-enhanceCompatibility"
-                for="zotero-prefpane-__addonRef__-enhanceCompatibility"
-            />
-        </hbox>
-        <hbox align="center" flex="1">
-            <hbox align="center" flex="1">
-                <checkbox
                     id="zotero-prefpane-__addonRef__-disableRichTextTranslate"
                     preference="extensions.zotero.__addonRef__.disableRichTextTranslate"
                 />
@@ -600,41 +650,18 @@
                     for="zotero-prefpane-__addonRef__-disableRichTextTranslate"
                 />
             </hbox>
-            <vbox flex="1">
-                <hbox align="center">
-                    <checkbox
-                        id="zotero-prefpane-__addonRef__-translateTableText"
-                        preference="extensions.zotero.__addonRef__.translateTableText"
-                    />
-                    <html:label
-                        data-l10n-id="pref-translateTableText"
-                        for="zotero-prefpane-__addonRef__-translateTableText"
-                    />
-                </hbox>
-                <hbox align="center">
-                    <checkbox
-                        id="zotero-prefpane-__addonRef__-prettierTables"
-                        class="pdf2x-config"
-                        preference="extensions.zotero.__addonRef__.prettierTables"
-                    />
-                    <html:label
-                        class="pdf2x-config"
-                        data-l10n-id="pref-prettierTables"
-                        for="zotero-prefpane-__addonRef__-prettierTables"
-                    />
-                </hbox>
-            </vbox>
         </hbox>
         <hbox align="center" flex="1">
             <checkbox
-                id="zotero-prefpane-__addonRef__-skipReferences"
-                preference="extensions.zotero.__addonRef__.skipReferences"
+                id="zotero-prefpane-__addonRef__-noWatermark"
+                preference="extensions.zotero.__addonRef__.noWatermark"
             />
             <html:label
-                data-l10n-id="pref-skipReferences"
-                for="zotero-prefpane-__addonRef__-skipReferences"
+                data-l10n-id="pref-noWatermark"
+                for="zotero-prefpane-__addonRef__-noWatermark"
             />
         </hbox>
+        <description class="pref-note" data-l10n-id="pref-watermark-help" />
         <hbox align="center" flex="1">
             <checkbox
                 id="zotero-prefpane-__addonRef__-ignoreCache"
@@ -645,17 +672,7 @@
                 for="zotero-prefpane-__addonRef__-ignoreCache"
             />
         </hbox>
-        <hbox align="center" flex="1">
-            <checkbox
-                id="zotero-prefpane-__addonRef__-onlyIncludeTranslatedPage"
-                preference="extensions.zotero.__addonRef__.onlyIncludeTranslatedPage"
-            />
-            <html:label
-                data-l10n-id="pref-onlyIncludeTranslatedPage"
-                for="zotero-prefpane-__addonRef__-onlyIncludeTranslatedPage"
-            />
-        </hbox>
-    </hbox>
+    </vbox>
 
     <!-- Wenyi settings use native names and never edit stored PDF2zh credentials. -->
     <vbox class="wenyi-config" style="display: none" flex="1">

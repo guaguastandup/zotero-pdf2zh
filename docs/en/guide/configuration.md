@@ -304,9 +304,11 @@ bar recognition problems. It applies to the pdf2zh_next Python engine on validat
 version combinations; other combinations fall back to native processing. This is
 separate from Enhance Compatibility. Inspect the formulas and text layout after use.
 
-### Watermark-free Output
+### Watermark-free output (legacy engines)
 
-Zotero PDF2zh defaults to watermark-free output and forwards that choice to `pdf2zh_next`.
+Under **Compatibility and cache**, this option is on by default. On older BabelDOC engines it suppresses the first-page watermark. Starting with BabelDOC 0.7.0, neither setting adds that watermark. Engines that recognize the setting still use it to choose whether filenames include `.no_watermark`. If the engine ignores it, the Server checks both names in the current job. [BabelDOC release notes](https://github.com/funstory-ai/BabelDOC/blob/main/docs/release-notes/v0.7.0.md)
+
+For Docker deployments with a separate engine container, update the Server image as well so its launcher passes this preference to the engine.
 
 ## Configuration Migration
 

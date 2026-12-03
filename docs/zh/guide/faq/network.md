@@ -29,18 +29,19 @@
    - 翻译过程中需要保证 server.py 脚本开启
    - 检查终端是否有输出日志
 
-3. **检查端口是否被占用**
-   - 默认端口 8890 可能被其他程序占用
-   - 使用以下命令检查端口：
-     ```shell
-     # macOS/Linux
-     lsof -i :8890
-     # Windows
-     netstat -ano | findstr :8890
-     ```
+3. **核实是谁在监听**。以下以本机 8890 为例，自定义端口请替换。Windows PowerShell 可运行：
 
-4. **切换端口重试**
-   - 确认端口被占用后，可改用其他端口（如 9999）
+   ```powershell
+   Get-NetTCPConnection -LocalPort 8890 -State Listen |
+     Select-Object -ExpandProperty OwningProcess -Unique |
+     ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId = $_" } |
+     Select-Object ProcessId, CreationDate, ExecutablePath, CommandLine
+   ```
+
+   Windows CMD 可用 `netstat -ano -p tcp` 找本地端口为 8890 的 LISTENING 行及 PID；macOS / Linux 用 `lsof -nP -iTCP:8890 -sTCP:LISTEN`，再用 `ps -p <PID> -o pid,lstart,args` 核对启动时间和命令。命令行只在本机查看，分享前遮盖密钥。Docker 或后台服务还要对照容器映射或服务管理器。关闭快捷方式的提示窗口后，再查一次监听 PID。
+
+4. **按端口归属处理**
+   - 已是预期的 PDF2zh，可直接使用。如果刚改过启动环境或代码，请按 [Agent 指南](../agent-install.md)核实旧进程退出、新进程接手。其他程序需要保留该端口时，可为 PDF2zh 选择空闲端口（如 9999）。
    - 切换端口需要修改两个地方：
      - Zotero 插件配置里的 "Python Server IP" 中的 `:8890` 修改为 `:9999`
      - 在原启动命令的 `server.py` 后追加 `--port=9999`，保留原有参数

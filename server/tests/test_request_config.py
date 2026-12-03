@@ -143,7 +143,9 @@ class RequestConfigTest(unittest.TestCase):
         config.no_dual = True
         captured = []
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
-        def execute(command, *args):
+        def execute(command, task_id, options, manager, child_env):
+            self.assertNotIn("--watermark-output-mode", command)
+            self.assertEqual(child_env["PDF2ZH_WATERMARK_OUTPUT_MODE"], "no_watermark")
             runtime = command[command.index('--config-file') + 1]
             captured.append(runtime)
             self.assertTrue(Path(runtime).is_file())
@@ -157,3 +159,34 @@ class RequestConfigTest(unittest.TestCase):
         self.assertTrue(result)
         self.assertEqual(len(captured), 1)
         self.assertFalse(Path(captured[0]).exists())
+
+    def test_watermark_preference_can_be_ignored_without_losing_job_outputs(self):
+        import server
+        from types import SimpleNamespace
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        source = self.source('pdf2zh_next')
+        with source.open('a') as stream:
+            stream.write('\n[pdf]\nwatermark_output_mode = "both"\n')
+        original = source.read_bytes()
+        for selected in (False, True):
+            with self.subTest(selected=selected), tempfile.TemporaryDirectory() as job:
+                config = self.config()
+                config.output_dir = job
+                config.no_watermark = selected
+                marker = '' if selected else '.no_watermark'
+                names = [f'paper{marker}.zh-CN.{kind}.pdf' for kind in ('mono', 'dual')]
+                def execute(command, task_id, options, manager, child_env):
+                    self.assertEqual(child_env, {'PDF2ZH_WATERMARK_OUTPUT_MODE':
+                                     'no_watermark' if selected else 'watermarked'})
+                    self.assertNotIn('--watermark-output-mode', command)
+                    runtime = toml.load(command[command.index('--config-file') + 1])
+                    self.assertNotIn('watermark_output_mode', runtime['pdf'])
+                    for name in names:
+                        Path(job, name).write_bytes(b'%PDF-test')
+                with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
+                        patch.object(server, 'args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
+                        patch.object(server, 'execute_with_progress', side_effect=execute) as run:
+                    result = translator.translate_pdf_next('paper.pdf', config)
+                self.assertEqual(result, [str(Path(job, name)) for name in names])
+                run.assert_called_once()
+                self.assertEqual(source.read_bytes(), original)

@@ -66,9 +66,9 @@ RUN printf '%s\n' \
   '  runner=$(mktemp -d /app/server/config/.tmp/runner.XXXXXX)' \
   '  trap '\''rm -rf -- "$runner"'\'' EXIT' \
   '  cp -R /app/server/utils /opt/pdf2zh-engine-python/toml "$runner/"' \
-  '  docker run --rm --volumes-from "${cid}" -e TZ -e http_proxy -e https_proxy -e HF_ENDPOINT -w "$runner" --entrypoint python "$img" -u -m utils.execute "$@"' \
+  '  docker run --rm --volumes-from "${cid}" -e TZ -e http_proxy -e https_proxy -e HF_ENDPOINT -e PDF2ZH_WATERMARK_OUTPUT_MODE -w "$runner" --entrypoint python "$img" -u -m utils.execute "$@"' \
   'else' \
-  '  exec docker run --rm --volumes-from "${cid}" -e TZ -e http_proxy -e https_proxy -e HF_ENDPOINT "$img" pdf2zh_next "$@"' \
+  '  exec docker run --rm --volumes-from "${cid}" -e TZ -e http_proxy -e https_proxy -e HF_ENDPOINT -e PDF2ZH_WATERMARK_OUTPUT_MODE "$img" pdf2zh_next "$@"' \
   'fi' \
   > /usr/local/bin/pdf2zh_next && chmod +x /usr/local/bin/pdf2zh_next
 

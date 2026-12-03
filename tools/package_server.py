@@ -12,9 +12,12 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'server.py', 'requirements.txt', 'index.html', 'favicon.svg', 'bo.mp3',
               'notice.json', 'manage_packages.py', 'update_packages.py'}
+UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop'}
+LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd'}
+ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
 REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/index.html'} | {
-    'server/config/' + name for name in EXAMPLES}
+    'server/config/' + name for name in EXAMPLES} | {'server/' + name for name in LAUNCHERS}
 
 
 def allowed(name):
@@ -55,7 +58,13 @@ def build(root, output):
                 if source.is_symlink() or any((root / parent).is_symlink() for parent in Path(name).parents if parent != Path(".")):
                     raise ValueError('Symlinks are not distributable: ' + name)
                 data = source.read_bytes()
-                archive.writestr(name, data)
+                if source.name == 'Start-Server.cmd':
+                    # A ZIP built on Unix must also open correctly in Windows CMD.
+                    data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
+                entry = zipfile.ZipInfo.from_file(source, arcname=name, strict_timestamps=False)
+                entry.create_system = 3
+                entry.external_attr = (0o100755 if source.name in UNIX_LAUNCHERS else 0o100644) << 16
+                archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
                 entries.append({'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
         with zipfile.ZipFile(temporary) as archive:
             if archive.testzip() or set(archive.namelist()) != set(files):

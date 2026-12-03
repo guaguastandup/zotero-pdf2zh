@@ -71,6 +71,12 @@ Existing conda users do not need to migrate to uv. The default `env_tool=auto` k
 
 ## 4. Start the Server
 
+If the extracted folder contains launchers, double-click `Start-Server.cmd` on Windows, `Start-Server.command` on macOS, or `Start-Server.desktop` on Linux. Keep the launcher beside `server.py`. For desktop access, create a Windows shortcut, a Finder alias, or a Linux symbolic link to the launcher. On Linux, allow launching if prompted, or run `sh ./Start-Server.command` in that folder.
+
+The launcher uses an existing uv or downloads it from Astral into the local `.launcher-tools` directory. It prepares Python 3.12 and the Server dependencies. Keep the terminal open, enter the displayed address in Zotero, and click **Check Connection**. The default is `http://127.0.0.1:8890`. A second launch recognizes an existing PDF2zh service on that port. If Zotero already uses a different port, create `launcher-port.txt` beside `server.py` and enter just that port number (for example, `8891`). Subsequent double-clicks will use that port.
+
+For the published v4.1.8 archive, which predates these launchers, use the commands below.
+
 With uv, run `uv run --python 3.12 --with-requirements requirements.txt server.py` from the extracted Server directory. If you installed the requirements into an activated Python environment in step 2, use:
 
 ```shell
