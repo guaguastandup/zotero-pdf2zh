@@ -8,7 +8,10 @@ import threading
 from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
+from utils.logging_setup import get_logger, redact_command
 from utils.table_runtime import prepare_table_runtime_command
+
+logger = get_logger("execute")
 
 import collections
 import threading as _threading
@@ -315,7 +318,7 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
         final_cmd = prepare_table_runtime_command(final_cmd)
 
-    print(f"[execute_with_progress] {' '.join(final_cmd)}\n")
+    logger.info("🚀 [execute_with_progress] %s", redact_command(final_cmd))
 
     if sys.platform != "win32":
         _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
@@ -603,7 +606,7 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
         try:
             csbi = CONSOLE_SCREEN_BUFFER_INFO()
             if not get_csbi(handle, ctypes.byref(csbi)):
-                print("⚠️ 无法读取 Windows 控制台缓冲区（stdout 可能已重定向）；控制台进度监视已停止，翻译进程继续运行。")
+                logger.warning("⚠️ 无法读取 Windows 控制台缓冲区（stdout 可能已重定向）；控制台进度监视已停止，翻译进程继续运行。")
                 break
 
             width = max(int(csbi.dwSize.X), 1)

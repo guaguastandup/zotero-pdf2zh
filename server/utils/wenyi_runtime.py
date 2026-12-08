@@ -10,6 +10,8 @@ import threading
 import urllib.request
 from pathlib import Path
 
+from utils.logging_setup import rotate_log_file_if_needed
+
 
 class ManagedWenyiRuntime:
     def __init__(
@@ -64,7 +66,9 @@ class ManagedWenyiRuntime:
         bridge_environment["ZOTERO_WENYI_CACHE_DIR"] = str(self.cache_root)
         command = [str(python), "-I", str(Path(__file__).with_name("wenyi_bridge.py"))]
         try:
-            with (self.runtime_root / "bridge.log").open("ab") as log:
+            bridge_log = self.runtime_root / "bridge.log"
+            rotate_log_file_if_needed(bridge_log)
+            with bridge_log.open("ab") as log:
                 self._process = subprocess.Popen(
                     command,
                     cwd=self.runtime_root,

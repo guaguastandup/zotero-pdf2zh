@@ -1,8 +1,10 @@
 import fitz
 import os
-import traceback
 import shutil
 import math
+from utils.logging_setup import get_logger
+
+logger = get_logger("cropper")
 
 # --- 辅助函数 ---
 def _apply_redactions_outside_clip(page, clip_rect):
@@ -84,30 +86,26 @@ class Cropper():
         return left_clip, right_clip, w, h
 
     def crop_pdf(self, config, input_pdf, infile_type, output_pdf, outfile_type):
-        print(f"🐲 [Cropper] 开始裁剪PDF: {input_pdf} -> {output_pdf} (模式: {outfile_type})")
-        try:
-            with fitz.open(input_pdf) as src_doc, fitz.open() as new_doc:
-                if len(src_doc) == 0:
-                    raise ValueError("输入 PDF 没有页面")
+        logger.info("🐲 [Cropper] 开始裁剪PDF: %s -> %s (模式: %s)", input_pdf, output_pdf, outfile_type)
+        with fitz.open(input_pdf) as src_doc, fitz.open() as new_doc:
+            if len(src_doc) == 0:
+                raise ValueError("输入 PDF 没有页面")
 
-                if outfile_type == 'mono-cut':
-                    self._process_mono_cut(src_doc, new_doc, config)
-                elif outfile_type == 'dual-cut':
-                    self._process_dual_cut(src_doc, new_doc, config)
-                elif outfile_type == 'crop-compare':
-                    self._process_crop_compare(src_doc, new_doc, config)
-                elif outfile_type == 'origin-cut':
-                    self._process_mono_cut(src_doc, new_doc, config)
-                else:
-                    raise ValueError(f"未知的裁剪模式: {outfile_type}")
+            if outfile_type == 'mono-cut':
+                self._process_mono_cut(src_doc, new_doc, config)
+            elif outfile_type == 'dual-cut':
+                self._process_dual_cut(src_doc, new_doc, config)
+            elif outfile_type == 'crop-compare':
+                self._process_crop_compare(src_doc, new_doc, config)
+            elif outfile_type == 'origin-cut':
+                self._process_mono_cut(src_doc, new_doc, config)
+            else:
+                raise ValueError(f"未知的裁剪模式: {outfile_type}")
 
-                if len(new_doc) == 0:
-                    raise ValueError(f"PDF 处理没有生成页面: {outfile_type}")
-                new_doc.save(output_pdf, garbage=4, deflate=True, clean=True)
-                print(f"✅ 处理完成: {output_pdf}")
-        except Exception:
-            traceback.print_exc()
-            raise
+            if len(new_doc) == 0:
+                raise ValueError(f"PDF 处理没有生成页面: {outfile_type}")
+            new_doc.save(output_pdf, garbage=4, deflate=True, clean=True)
+            logger.info("✅ 裁剪完成: %s", output_pdf)
 
     # Mode: LR -> TB (将宽页拆分成两张窄页)
     # 输入: LR_dual (P1 = [Trans | Origin])
@@ -164,7 +162,7 @@ class Cropper():
         修复：奇数页时，最后一页单独放在左侧，右侧留白
         trans_first=False 时原文在左 (#290)。
         """
-        print(f"🐲 开始合并(Compare): {input_path} -> {output_path}")
+        logger.info("🐲 开始合并(Compare): %s -> %s", input_path, output_path)
         dual_pdf = output_pdf = None
         try:
             dual_pdf = fitz.open(input_path)
@@ -217,11 +215,10 @@ class Cropper():
                     # print(f"ℹ️ 处理奇数尾页: 第 {p_trans_idx + 1} 页")
 
             output_pdf.save(output_path, garbage=4, deflate=True)
-            print(f"✅ 合并成功: {output_path}")
+            logger.info("✅ 合并成功: %s", output_path)
 
             return output_path
         except Exception as e:
-            traceback.print_exc()
             raise RuntimeError(f"PDF 合并失败: {input_path} -> {output_path}") from e
         finally:
             if output_pdf is not None:
@@ -283,7 +280,7 @@ class Cropper():
                     shutil.copyfile(dual_path, LR_dual_path)
                 source = LR_dual_path
 
-            print(f"🐲 开始拆分(LR->TB): {source} -> {TB_dual_path}")
+            logger.info("🐲 开始拆分(LR->TB): %s -> %s", source, TB_dual_path)
             with fitz.open(source) as src_doc, fitz.open() as new_doc:
                 self._process_LR_to_TB(src_doc, new_doc)
                 if len(new_doc) == 0:
@@ -291,7 +288,7 @@ class Cropper():
                 if os.path.exists(TB_dual_path):
                     os.remove(TB_dual_path)
                 new_doc.save(TB_dual_path, garbage=4, deflate=True)
-            print(f"✅ 拆分成功: {TB_dual_path}")
+            logger.info("✅ 拆分成功: %s", TB_dual_path)
             return LR_dual_path, TB_dual_path
 
         raise ValueError(f"不支持的 dual 布局转换: {from_mode} -> {to_mode}")
