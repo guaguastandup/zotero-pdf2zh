@@ -97,8 +97,7 @@ export function wenyiModelOptions(
     ) {
         throw new Error("DeepSeek thinking mode must be disabled or enabled");
     }
-    // DeepSeek 官方七档(minimal~ultra), 与插件 LLM API 编辑器保持一致。
-    // DeepSeek 实际映射仅三档; minimal~ultra 七个名字是 API 别名。
+    // Keep the three supported levels aligned with the API editor and Server.
     const EFFORTS: readonly WenyiEffort[] = ["low", "high", "max"];
     const rawEffort = fields.deepseek_reasoning_effort;
     const effort = typeof rawEffort === "string" ? rawEffort : "";

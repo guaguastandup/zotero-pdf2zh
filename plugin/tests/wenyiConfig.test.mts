@@ -307,7 +307,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         "./pdf2zhAttachmentUtils": { classifyPDFFileName },
         "../utils/locale": { getString: (key: string) => key },
         "./wenyiConfig": { translationConfig, wenyiModelOptions },
-        "./llmApiManager": { llmApiManager: { updateLLMApi() {} } },
+        "./llmApiManager": { llmApiManager: { clear() {}, updateLLMApi() {} } },
         "../modules/pdf2zhAttachmentUtils": { classifyPDFFileName },
         "./pdf2zhAttachmentUtils": { classifyPDFFileName },
     };

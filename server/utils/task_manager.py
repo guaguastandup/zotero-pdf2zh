@@ -1,5 +1,6 @@
 import json
 import os
+import copy
 import threading
 import time
 from datetime import datetime
@@ -171,12 +172,12 @@ class TaskManager:
 
     def get_active_tasks_list(self):
         with self.lock:
-            tasks = list(self.active_tasks.values())
+            tasks = copy.deepcopy(list(self.active_tasks.values()))
             return tasks
 
     def get_history(self):
         with self.lock:
-            return list(self.progress_history)
+            return copy.deepcopy(self.progress_history)
 
     def _delayed_remove(self, task_id):
         time.sleep(30)

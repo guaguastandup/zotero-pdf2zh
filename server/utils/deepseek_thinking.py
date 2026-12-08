@@ -18,11 +18,8 @@ FLASH_PATCH_FLAG = "--zotero-deepseek-flash-patch"
 # table_runner 子进程安装校验绕过补丁。flag 机制同 FLASH_PATCH_FLAG。
 EFFORT_PATCH_FLAG = "--zotero-deepseek-effort-patch"
 
-# DeepSeek 官方 reasoning effort 全集(https://api-docs.deepseek.com thinking_mode)。
-# 实测 pdf2zh-next 2.9.0: DeepSeekSettings.transform 对全部档位原样透传
-# openai_reasoning_effort(引擎字段里的 choices 只是 GUI 元数据, 不构成校验),
-# 因此 V4 与 deepseek-flash 统一放开七档。
-DEEPSEEK_EFFORT_VALUES = ("minimal", "low", "medium", "high", "xhigh", "max", "ultra")
+# Keep DeepSeek choices aligned with the plugin and Wenyi.
+DEEPSEEK_EFFORT_VALUES = ("low", "high", "max")
 
 _RUNTIME_CAPABILITY_CACHE: dict[tuple[str, ...], bool] = {}
 

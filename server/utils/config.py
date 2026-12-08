@@ -53,6 +53,12 @@ def _safe_log_value(key, value):
         if not raw:
             return ''
         return ('*' * 8 + raw[-4:]) if len(raw) > 4 else ('*' * len(raw))
+    if any(token in name for token in ('url', 'endpoint')) and isinstance(value, str):
+        try:
+            parsed = urlsplit(value)
+            return parsed._replace(netloc=parsed.netloc.rsplit('@', 1)[-1], query='', fragment='').geturl()
+        except ValueError:
+            return '[invalid URL]'
     return value
 
 
@@ -129,12 +135,18 @@ def clear_saved_credential(config_file, engine, service):
         return False
 
     container[mapped_key] = placeholder
-    if engine == pdf2zh:
-        with open(config_file, 'w', encoding='utf-8') as f:
-            json.dump(config, f, indent=4, ensure_ascii=False)
-    else:
-        with open(config_file, 'w', encoding='utf-8') as f:
-            toml.dump(config, f)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=Path(config_file).parent, delete=False) as f:
+            temporary = f.name
+            if engine == pdf2zh:
+                json.dump(config, f, indent=4, ensure_ascii=False)
+            else:
+                toml.dump(config, f)
+        os.replace(temporary, config_file)
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
     print(f"🧹 已清除 {engine} 配置中 {service} 保存的密钥 ({mapped_key})")
     return True
 
@@ -472,10 +484,7 @@ class Config:
                     if self.replace_api_config or value not in (None, "", [], {}):
                         translator['envs'][mapped_key] = value
                         translator_keys.append(mapped_key)
-                        if key == "apiKey":
-                            print(f"✏️ 更新 {key}: {mapped_key} = {'*' * 8 + value[-4:] if len(value) > 4 else '*' * len(value)}")
-                        else:
-                            print(f"✏️ 更新 {key}: {mapped_key} = {value}") 
+                        print(f"✏️ 更新 {key}: {mapped_key} = {_safe_log_value(mapped_key, value)}")
                     else:
                         translator_keys.append(mapped_key)
                         print(f"✏️ 跳过 {key}: {mapped_key} = {value} (empty or null)")
@@ -600,10 +609,7 @@ class Config:
                     if self.replace_api_config or value not in (None, "", [], {}):
                         translator[mapped_key] = value
                         translator_keys.append(mapped_key)
-                        if key == "apiKey":
-                            print(f"✏️ 更新 {key}: {mapped_key} = {'*' * 8 + value[-4:] if len(value) > 4 else '*' * len(value)}")
-                        else:
-                            print(f"✏️ 更新 {key}: {mapped_key} = {value}") 
+                        print(f"✏️ 更新 {key}: {mapped_key} = {_safe_log_value(mapped_key, value)}")
                     else:
                         translator_keys.append(mapped_key)
                         print(f"✏️ 跳过 {key}: {mapped_key} = {value} (empty or null)")

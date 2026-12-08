@@ -17,8 +17,34 @@ where uv.exe >nul 2>nul || goto :install_error
 
 :start
 echo 正在准备 Python 3.12 和 Server 依赖。翻译时请保持此终端打开。
-uv.exe run --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=notify %*
+if not defined UV_HTTP_TIMEOUT set "UV_HTTP_TIMEOUT=30"
+if not defined UV_HTTP_RETRIES set "UV_HTTP_RETRIES=1"
+call :prepare
+if not errorlevel 1 goto :run_server
+set "UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple"
+echo 环境准备失败，自动尝试清华 PyPI 镜像。
+call :prepare
+if not errorlevel 1 goto :run_server
+set "UV_DEFAULT_INDEX=https://mirrors.ustc.edu.cn/pypi/simple"
+echo 环境准备失败，自动尝试中科大 PyPI 镜像。
+call :prepare
+if not errorlevel 1 goto :run_server
+set "UV_DEFAULT_INDEX=https://pypi.org/simple"
+echo 环境准备失败，自动尝试官方 PyPI 源。
+call :prepare
+if not errorlevel 1 goto :run_server
+echo 自动换源后仍无法准备环境。请查看上方错误：Python 下载、代理或目录权限问题不能通过更换 PyPI 源解决。
+set "result=1"
+goto :finish
+
+:prepare
+uv.exe run --no-project --python 3.12 --with-requirements requirements.txt python -c "pass"
+exit /b %errorlevel%
+
+:run_server
+uv.exe run --offline --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=notify %*
 set "result=%errorlevel%"
+:finish
 popd
 pause
 exit /b %result%

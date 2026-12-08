@@ -23,7 +23,27 @@ start_server() {
     fi
 
     printf '%s\n' '正在准备 Python 3.12 和 Server 依赖。翻译时请保持此终端打开。'
-    uv run --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=notify "$@"
+    # Prepare separately: a Server error must never trigger another launch.
+    UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT:-30}
+    UV_HTTP_RETRIES=${UV_HTTP_RETRIES:-1}
+    export UV_HTTP_TIMEOUT UV_HTTP_RETRIES
+    prepare() {
+        uv run --no-project --python 3.12 --with-requirements requirements.txt python -c 'pass'
+    }
+    if ! prepare; then
+        ready=false
+        for source in https://pypi.tuna.tsinghua.edu.cn/simple https://mirrors.ustc.edu.cn/pypi/simple https://pypi.org/simple; do
+            printf '%s\n' "环境准备失败，自动尝试依赖源：$source"
+            UV_DEFAULT_INDEX=$source
+            export UV_DEFAULT_INDEX
+            if prepare; then ready=true; break; fi
+        done
+        if [ "$ready" != true ]; then
+            printf '%s\n' '自动换源后仍无法准备环境。请查看上方错误：Python 下载、代理或目录权限问题不能通过更换 PyPI 源解决。' >&2
+            return 1
+        fi
+    fi
+    uv run --offline --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=notify "$@"
 }
 
 start_server "$@"

@@ -217,7 +217,7 @@ domain adaptation,领域自适应
 attention mechanism,注意力机制
 ```
 
-An optional `tgt_lng` column limits an entry to a target language, such as `zh-CN`. Keep the selected file available. The plugin reads it and sends it to the configured Server when translating. Click **Remove** to stop using it. This requires a Server that supports glossary uploads and can be used independently of automatic term extraction. The selected file takes precedence over the Server's `glossaries` setting.
+An optional `tgt_lng` column limits an entry to a target language, such as `zh-CN`. The plugin stores the selected CSV content in its settings and sends it to the configured Server when translating. Moving or deleting the original file does not affect translation. Click **Remove** to stop using it. This requires a Server that supports glossary uploads and can be used independently of automatic term extraction. The selected file takes precedence over the Server's `glossaries` setting.
 
 ## DeepSeek
 
@@ -249,7 +249,7 @@ Thinking Mode = Disabled
 When enabled:
 
 ```text
-Reasoning Effort = high / max
+Reasoning Effort = low / high / max
 ```
 
 Thinking Control requires a compatible actual `pdf2zh_next` runtime. New configurations default to disabled, and saved choices are preserved. Both enabling and disabling must be sent explicitly to the provider; an unsupported runtime stops before an API request and shows an update message. See [Extra Parameters](/en/guide/extra-params) and [Translation Environment Updates](/en/guide/package-update).

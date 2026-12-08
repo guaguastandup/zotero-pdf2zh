@@ -31,6 +31,10 @@ class LLMApiManager {
     constructor() {
         this.data = new Map<string, LLMApiData>();
     }
+    public clear(): void {
+        this.data.clear();
+    }
+
     public updateLLMApi(llmApi: LLMApiData): string {
         let key = llmApi.key;
         if (!key) {

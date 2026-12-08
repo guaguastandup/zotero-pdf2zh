@@ -409,6 +409,7 @@ function bindPrefEvents() {
                     llmApis.splice(index, 1);
                     llmApis.unshift(llmApi);
                     addon.data.llmApis?.map.clear();
+                    llmApiManager.clear();
                     llmApis.forEach((llmApi) => {
                         addon.data.llmApis?.map.set(llmApi.key, llmApi);
                     });
@@ -663,11 +664,21 @@ function saveLLMApisToPrefs() {
 
 function migrateLegacyDeepSeekConfig(llmApi: LLMApiData): boolean {
     if (llmApi.service !== "deepseek") return false;
+    let effortChanged = false;
+    const effort = llmApi.extraData?.deepseek_reasoning_effort;
+    if (
+        typeof effort === "string" &&
+        ["minimal", "medium", "xhigh", "ultra"].includes(effort)
+    ) {
+        // Previous editor accepted unsupported values; restore the documented default.
+        llmApi.extraData!.deepseek_reasoning_effort = "high";
+        effortChanged = true;
+    }
     if (
         llmApi.model !== "deepseek-chat" &&
         llmApi.model !== "deepseek-reasoner"
     ) {
-        return false;
+        return effortChanged;
     }
 
     llmApi.model = "deepseek-v4-flash";
@@ -686,6 +697,7 @@ function migrateLegacyDeepSeekConfig(llmApi: LLMApiData): boolean {
 export function loadLLMApisFromPrefs() {
     // Empty or invalid preferences must not leave a previously active key usable.
     addon.data.llmApis?.map.clear();
+    llmApiManager.clear();
     updateCachedLLMApiKeys();
     const llmApisJson = getPref("llmApis");
     if (!llmApisJson || typeof llmApisJson !== "string") {
@@ -730,6 +742,7 @@ export function loadLLMApisFromPrefs() {
         }
     } catch (error) {
         addon.data.llmApis?.map.clear();
+        llmApiManager.clear();
         updateCachedLLMApiKeys();
         // JSON parser errors can quote input containing credentials.
         ztoolkit.log(

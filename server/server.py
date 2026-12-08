@@ -410,14 +410,16 @@ class PDFTranslator:
         if not service:
             return jsonify({'status': 'error', 'message': 'service is required'}), 400
         cleared = []
+        failed = []
         for engine in (pdf2zh, pdf2zh_next):
             try:
                 if clear_saved_credential(config_path.get(engine), engine, service):
                     cleared.append(engine)
             except Exception as exc:
+                failed.append(engine)
                 print(f"⚠️ 清除 {engine} 中 {service} 保存的密钥失败: {exc}")
         print(f"🧹 /api/llm-api/clear service={service} cleared={cleared}")
-        return jsonify({'status': 'success', 'service': service, 'cleared': cleared}), 200
+        return jsonify({'status': 'error' if failed else 'success', 'service': service, 'cleared': cleared, 'failed': failed}), 500 if failed else 200
 
     ##################################################################
     # Favicon 路由
@@ -1806,7 +1808,13 @@ if __name__ == '__main__':
         print("   1. 根据上述提示修复问题后重新启动")
         print("   2. 忽略警告继续运行（可能遇到错误）")
 
-        user_input = input("\n是否继续启动？(y/n): ").strip().lower()
+        if not sys.stdin or not sys.stdin.isatty():
+            print("非交互启动自检失败，请修复上方问题后重试。")
+            sys.exit(1)
+        try:
+            user_input = input("\n是否继续启动？(y/n): ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            sys.exit(1)
         if user_input != 'y':
             print("👋 已取消启动，请修复问题后重试")
             sys.exit(0)

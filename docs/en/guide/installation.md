@@ -75,6 +75,8 @@ If the extracted folder contains launchers, double-click `Start-Server.cmd` on W
 
 The launcher uses an existing uv or downloads it from Astral into the local `.launcher-tools` directory. It prepares Python 3.12 and the Server dependencies. Keep the terminal open, enter the displayed address in Zotero, and click **Check Connection**. The default is `http://127.0.0.1:8890`. A second launch recognizes an existing PDF2zh service on that port. If Zotero already uses a different port, create `launcher-port.txt` beside `server.py` and enter just that port number (for example, `8891`). Subsequent double-clicks will use that port.
 
+The launcher first prepares the environment with the existing configuration. On failure, it automatically tries the Tsinghua, USTC, and official PyPI indexes, with no manual selection. Retries only apply to dependency preparation before startup; a Server failure does not restart the Server or change the translation API. Downloads of uv, the Python interpreter, and BabelDOC assets require separate troubleshooting.
+
 For the published v4.1.8 archive, which predates these launchers, use the commands below.
 
 With uv, run `uv run --python 3.12 --with-requirements requirements.txt server.py` from the extracted Server directory. If you installed the requirements into an activated Python environment in step 2, use:

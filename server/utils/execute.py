@@ -461,15 +461,21 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
     except Exception:
         pass
 
-    process = subprocess.Popen(
-        final_cmd,
-        stdout=slave_fd,
-        stderr=slave_fd,
-        env=final_env,
-        bufsize=0,
-        close_fds=True,
-    )
-    os.close(slave_fd)
+    process = None
+    try:
+        process = subprocess.Popen(
+            final_cmd,
+            stdout=slave_fd,
+            stderr=slave_fd,
+            env=final_env,
+            bufsize=0,
+            close_fds=True,
+        )
+    except BaseException:
+        os.close(master_fd)
+        raise
+    finally:
+        os.close(slave_fd)
     leftover = b""
 
     try:
@@ -499,7 +505,6 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
                     pass
                 break
 
-        os.close(master_fd)
         return_code = process.wait()
         if return_code != 0:
             raise subprocess.CalledProcessError(
@@ -509,11 +514,10 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
     except Exception:
         if process.poll() is None:
             process.kill()
-        try:
-            os.close(master_fd)
-        except Exception:
-            pass
+        process.wait()
         raise
+    finally:
+        os.close(master_fd)
 
 
 def _monitor_windows_console_translate_progress(task_id, stop_event):

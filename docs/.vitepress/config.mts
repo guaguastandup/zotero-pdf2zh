@@ -2,6 +2,13 @@ import { defineConfig } from 'vitepress'
 
 // https://vitepress.dev/reference/site-config
 export default defineConfig({
+  srcExclude: [
+    "SYNC_GUIDE.md",
+    "secret-audit-*.md",
+    "code-review-*.md",
+    "maintenance/**",
+    "reviews/**",
+  ],
   // 通用配置
   title: "Zotero PDF2zh",
   description: "在Zotero中使用PDF2zh和PDF2zh_next进行PDF翻译",

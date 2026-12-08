@@ -1672,7 +1672,14 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             }
 
             function checkAllDeleteButtons() {
-                const s = document.getElementById("service").value;
+                const serviceInput = document.getElementById("service");
+                const s = serviceInput.value.trim();
+                if (!s) {
+                    alert(t("serviceName"));
+                    serviceInput.focus();
+                    return;
+                }
+                serviceInput.value = s;
                 const m = document.getElementById("model").value;
                 const u = document.getElementById("apiUrl").value;
                 const k = document.getElementById("apiKey").value;
@@ -1983,7 +1990,14 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         extraDataObject[k] = v;
                 }
 
-                const s = document.getElementById("service").value;
+                const serviceInput = document.getElementById("service");
+                const s = serviceInput.value.trim();
+                if (!s) {
+                    alert(t("serviceName"));
+                    serviceInput.focus();
+                    return;
+                }
+                serviceInput.value = s;
                 // let 而非 const: 兼容守卫会把非 V4 的 deepseek-* 名称
                 // 自动改写为 deepseek-v4-flash。
                 let m = document.getElementById("model").value;
@@ -2033,15 +2047,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 }
                 if (s === "deepseek") {
                     const mode = extraDataObject.deepseek_thinking_mode;
-                    const FLASH_EFFORTS = [
-                        "minimal",
-                        "low",
-                        "medium",
-                        "high",
-                        "xhigh",
-                        "max",
-                        "ultra",
-                    ];
+                    const FLASH_EFFORTS = ["low", "high", "max"];
                     if (mode !== "enabled") {
                         extraDataObject.deepseek_thinking_mode = "disabled";
                         delete extraDataObject.deepseek_reasoning_effort;

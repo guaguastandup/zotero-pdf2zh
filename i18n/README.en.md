@@ -38,6 +38,9 @@ This guide will walk you through the installation and configuration of the Zoter
 
 > Follow the official guide at <https://zotero-pdf2zh.github.io/zh/guide/agent-install.html> to set up Zotero PDF2zh. Check my existing installation, help me choose a translation service, let me enter my own API key if needed, and show me how to translate one page. For a local Server, help me create and test a double-click launcher.
 
+The double-click launchers automatically retry dependency preparation using Tsinghua, USTC, and official PyPI indexes if the existing configuration fails. No manual mirror selection is needed. This does not cover uv, Python interpreter, or BabelDOC asset downloads.
+
+
 ## Step 0: Install Python and Zotero
 
 - [Python Download Link](https://www.python.org/downloads/) - Version 3.12 recommended

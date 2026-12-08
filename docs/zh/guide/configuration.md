@@ -102,7 +102,7 @@ domain adaptation,领域自适应
 attention mechanism,注意力机制
 ```
 
-可选的 `tgt_lng` 列用于限定目标语言，例如 `zh-CN`。插件记住所选文件，每次翻译时读取并发送给配置的 Server，请保留原文件。点击「移除」可停止使用。这个功能需要支持术语表上传的 Server，和「禁用自动术语提取」可以分别设置。选择的文件优先于 Server 配置里的 `glossaries`。
+可选的 `tgt_lng` 列用于限定目标语言，例如 `zh-CN`。选择 CSV 后，插件将其内容保存到设置，并在翻译时发送给 Server；移动或删除原文件不影响使用。点击「移除」可停止使用。这个功能需要支持术语表上传的 Server，和「禁用自动术语提取」可以分别设置。选择的文件优先于 Server 配置里的 `glossaries`。
 
 ## 智谱免费 API
 
@@ -138,7 +138,7 @@ Thinking Mode = Disabled
 开启后可选：
 
 ```text
-Reasoning Effort = high / max
+Reasoning Effort = low / high / max
 ```
 
 Thinking Control 需要实际 `pdf2zh_next` runtime 支持。新配置默认关闭思考，已保存的开关会被保留；开启与关闭都必须明确传递给服务端，runtime 不支持时会在 API 请求前停止并提示更新。详见 [额外参数](/zh/guide/extra-params) 与 [翻译环境更新](/zh/guide/package-update)。

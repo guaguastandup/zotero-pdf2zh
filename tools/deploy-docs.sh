@@ -79,6 +79,11 @@ rsync -av --delete \
   --exclude='.vitepress/dist/' \
   --exclude='.vitepress/cache/' \
   --exclude='.DS_Store' \
+  --exclude='SYNC_GUIDE.md' \
+  --exclude='secret-audit-*.md' \
+  --exclude='code-review-*.md' \
+  --exclude='maintenance/' \
+  --exclude='reviews/' \
   "$DOCS_SRC/" "$DOCS_REPO/"
 
 # source 分支自己的部署 workflow 不属于主项目 docs/，必须保留。

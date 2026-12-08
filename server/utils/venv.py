@@ -8,6 +8,8 @@ import shutil
 import subprocess
 import sys
 import traceback
+import threading
+from functools import wraps
 from collections import defaultdict
 from pathlib import Path
 
@@ -49,6 +51,14 @@ def check_packages_python_snippet(requirements_list):
     print(json.dumps(result))
 
 
+def _serialized_environment(method):
+    @wraps(method)
+    def wrapped(self, *args, **kwargs):
+        with self._environment_lock:
+            return method(self, *args, **kwargs)
+    return wrapped
+
+
 class VirtualEnvManager:
     """Resolve and maintain separate translation-engine environments.
 
@@ -71,6 +81,7 @@ class VirtualEnvManager:
         skip_install=False,
         mirror_source=None,
     ):
+        self._environment_lock = threading.RLock()
         self.is_windows = platform.system() == "Windows"
         self.config_path = config_path
         self.env_name = env_name or ENGINE_ENV_NAMES.copy()
@@ -249,6 +260,7 @@ class VirtualEnvManager:
             return False
         return self._requirements_ok(engine, envtool, existing[2])
 
+    @_serialized_environment
     def install_packages(self, engine, envtool, envname=None, force_reinstall=False):
         if self.skip_install:
             print(f"⚠️ skip_install=True，不修改 {engine} 环境")
@@ -268,6 +280,7 @@ class VirtualEnvManager:
     def create_env(self, engine, envtool):
         return self.install_packages(engine, envtool)
 
+    @_serialized_environment
     def ensure_env(self, engine):
         cached = self.ensured_env.get(engine)
         if cached:
@@ -402,7 +415,8 @@ class VirtualEnvManager:
                 "`--enable_venv=False` 启动 Server。"
             )
 
-        existing = self._existing(engine, self.curr_envtool)
+        tool = self.ensured_env[engine][0]
+        existing = self._existing(engine, tool)
         if not existing:
             raise RuntimeError(f"已选择的 {engine} 翻译环境在执行前不可用。")
         _, env_dir, python_path = existing
@@ -420,7 +434,7 @@ class VirtualEnvManager:
 
         env = managed_python_env()
         env["PYTHONUNBUFFERED"] = "1"
-        path_entries = environment_path_entries(env_dir, self.curr_envtool)
+        path_entries = environment_path_entries(env_dir, tool)
         if not path_entries:
             path_entries = [bin_dir]
         current_path = env.get("PATH", "")
