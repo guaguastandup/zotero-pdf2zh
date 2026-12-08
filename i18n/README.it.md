@@ -26,7 +26,7 @@ Questa guida ti guiderà attraverso l'installazione e la configurazione del plug
 
 ❓ Hai bisogno di aiuto?
 
-- Vai alle FAQ: [Domande Frequenti](#frequently-asked-questions-faq)
+- Vai alle FAQ: [Domande Frequenti](#domande-frequenti-faq)
 - Chiedi domande base (come installare Python, conda, ecc.) all'AI
 - Chiedi nei GitHub Issues
 - [Gruppi QQ attuali](../README.md#如何使用本插件)
@@ -134,9 +134,8 @@ python -m pip install -r requirements.txt
 python server.py --env_tool=conda
 ```
 
-::: danger Importante
-La funzione di traduzione dipende da questo script Python, **devi mantenere lo script in esecuzione**. Finché hai bisogno di usare la funzione di traduzione, **non chiudere questa finestra dello script Python**. Chiudere lo script disabiliterà la funzione di traduzione.
-:::
+> [!CAUTION]
+> La funzione di traduzione dipende da questo script Python, **devi mantenere lo script in esecuzione**. Finché hai bisogno di usare la funzione di traduzione, **non chiudere questa finestra dello script Python**. Chiudere lo script disabiliterà la funzione di traduzione.
 
 ### Configurazione Predefinita
 
@@ -162,10 +161,9 @@ La funzione di traduzione dipende da questo script Python, **devi mantenere lo s
 | `--mirror_source` | Mirror sorgente personalizzato | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Modalità Windows exe | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
-::: tip Nota
-- update_source opzioni: `github` / `gitee` (predefinito)
-- mirror_source predefinito: mirror USTC
-:::
+> [!TIP]
+> - update_source opzioni: `github` / `gitee` (predefinito)
+> - mirror_source predefinito: mirror USTC
 
 ### Note
 
@@ -201,9 +199,8 @@ In Zotero, apri "Strumenti → Plugin", trascina il file xpi per installare. Ria
 | **Servizi Supportati** | Relativamente meno | Supporta più servizi (incluso siliconflowfree gratuito) |
 | **Progetto Upstream** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
 
-::: tip Raccomandazione
-A meno che tu non abbia bisogno di font personalizzati o richieda la massima velocità, consigliamo di utilizzare il motore **PDF2ZH Next**.
-:::
+> [!TIP]
+> A meno che tu non abbia bisogno di font personalizzati o richieda la massima velocità, consigliamo di utilizzare il motore **PDF2ZH Next**.
 
 - Configura **qps** e **poolsize** in base al tuo fornitore di servizi
 - Font personalizzati per motore pdf2zh
@@ -343,7 +340,7 @@ A:
 # Ringraziamenti
 
 - @Byaidu [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)
-- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)
+- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
 - @windingwind [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)
 - [Immersive Translate](https://immersivetranslate.com) per sponsorizzare le membership Pro
 
@@ -358,7 +355,7 @@ Grazie a tutti i contributori!
 💐 Plugin gratuito e open-source, il tuo supporto mi mantiene in attività!
 
 - ☕️ [Buy me a coffee (WeChat/Alipay)](https://github.com/guaguastandup/guaguastandup)
-- 🐳 [AiDian](https://afdian.com/a/guaguastandup)
+- 🐳 [Afdian](https://afdian.com/a/guaguastandup)
 - 🤖 [Invito SiliconFlow](https://cloud.siliconflow.cn/i/WLYnNanQ)
 
 # Star History

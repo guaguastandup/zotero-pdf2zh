@@ -138,9 +138,8 @@ python -m pip install -r requirements.txt
 python server.py --env_tool=conda
 ```
 
-::: danger Important
-The translation function depends on this Python script, **you need to keep the script running**. As long as you need to use the translation function, **do not close this Python script window**. Closing the script will disable the translation function.
-:::
+> [!CAUTION]
+> The translation function depends on this Python script, **you need to keep the script running**. As long as you need to use the translation function, **do not close this Python script window**. Closing the script will disable the translation function.
 
 ### Default Configuration
 
@@ -166,10 +165,9 @@ The translation function depends on this Python script, **you need to keep the s
 | `--mirror_source` | Custom mirror source | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Windows exe mode | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
-::: tip Note
-- update_source options: `github` / `gitee` (default)
-- mirror_source default: USTC mirror
-:::
+> [!TIP]
+> - update_source options: `github` / `gitee` (default)
+> - mirror_source default: USTC mirror
 
 ### Notes
 
@@ -207,9 +205,8 @@ In Zotero, open "Tools → Plugins", drag the xpi file to install. Restart Zoter
 | **Supported Services** | Relatively fewer | Supports more services (including free siliconflowfree) |
 | **Upstream Project** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
 
-::: tip Recommendation
-Unless you need custom fonts or require maximum speed, we recommend using **PDF2ZH Next** engine.
-:::
+> [!TIP]
+> Unless you need custom fonts or require maximum speed, we recommend using **PDF2ZH Next** engine.
 
 - Configure **qps** and **poolsize** based on your service provider
 - Custom fonts for pdf2zh engine
@@ -349,7 +346,7 @@ A:
 # Acknowledgments
 
 - @Byaidu [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)
-- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)
+- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
 - @windingwind [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)
 - [Immersive Translate](https://immersivetranslate.com) for sponsoring Pro memberships
 
@@ -364,7 +361,7 @@ Thanks to all contributors!
 💐 Free and open-source plugin, your support keeps me going!
 
 - ☕️ [Buy me a coffee (WeChat/Alipay)](https://github.com/guaguastandup/guaguastandup)
-- 🐳 [AiDian](https://afdian.com/a/guaguastandup)
+- 🐳 [Afdian](https://afdian.com/a/guaguastandup)
 - 🤖 [SiliconFlow Invite](https://cloud.siliconflow.cn/i/WLYnNanQ)
 
 # Star History

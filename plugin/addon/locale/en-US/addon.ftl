@@ -48,7 +48,6 @@ operation-batch-completed =
        *[success] All done. Succeeded: { $succeeded }
     }
 operation-error-no-output-selected = Select at least one PDF under the output options in PDF2zh settings before translating.
-operation-error-babeldoc-compare = BabelDOC mode in pdf2zh 1.x cannot generate a direct side-by-side comparison. Turn off BabelDOC to generate that comparison, or choose another output such as a translated-only PDF.
 operation-error-no-files = The Server returned no files to import. Check the task record and output folder first.
 operation-error-completed-no-files = The Server marked the task complete but returned no files. Check the output folder before translating again.
 operation-table-native-fallback = This Server does not support the selected enhanced table mode. Standard table translation is used for this task.

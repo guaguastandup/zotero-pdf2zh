@@ -392,6 +392,22 @@
                     data-l10n-id="pref-showProgress"
                 />
             </hbox>
+            <hbox class="legacy-pdf-config" align="center" flex="1">
+                <html:label
+                    data-l10n-id="pref-dualMode"
+                    id="zotero-prefpane-__addonRef__-dualMode-label"
+                />
+                <menulist
+                    id="zotero-prefpane-__addonRef__-dualMode"
+                    aria-labelledby="zotero-prefpane-__addonRef__-dualMode-label"
+                    preference="extensions.zotero.__addonRef__.dualMode"
+                >
+                    <menupopup>
+                        <menuitem value="LR" data-l10n-id="pref-dualMode-lr" />
+                        <menuitem value="TB" data-l10n-id="pref-dualMode-tb" />
+                    </menupopup>
+                </menulist>
+            </hbox>
             <hbox align="center" flex="1">
                 <checkbox
                     id="zotero-prefpane-__addonRef__-transFirst"
@@ -472,22 +488,6 @@
                     <menuitem value="serif" label="serif" />
                     <menuitem value="sans-serif" label="sans-serif" />
                     <menuitem value="script" label="script" />
-                </menupopup>
-            </menulist>
-        </hbox>
-        <hbox align="center" flex="1">
-            <html:label
-                data-l10n-id="pref-dualMode"
-                id="zotero-prefpane-__addonRef__-dualMode-label"
-            />
-            <menulist
-                id="zotero-prefpane-__addonRef__-dualMode"
-                aria-labelledby="zotero-prefpane-__addonRef__-dualMode-label"
-                preference="extensions.zotero.__addonRef__.dualMode"
-            >
-                <menupopup>
-                    <menuitem value="LR" data-l10n-id="pref-dualMode-lr" />
-                    <menuitem value="TB" data-l10n-id="pref-dualMode-tb" />
                 </menupopup>
             </menulist>
         </hbox>

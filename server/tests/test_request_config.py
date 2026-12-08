@@ -135,6 +135,81 @@ class RequestConfigTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'apiKey'):
             self.config(apiKey=123)
 
+    def test_both_engines_write_a_side_by_side_pdf(self):
+        import pymupdf
+        import server
+        from types import SimpleNamespace
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator.cropper = server.Cropper()
+        folder = Path(self.directory)
+        alternating = folder / 'paper-dual.pdf'
+        with pymupdf.open() as document:
+            for label in ('ORIGINAL', 'TRANSLATED'):
+                page = document.new_page(width=200, height=100)
+                page.insert_text((20, 50), label, fontsize=12)
+            document.save(alternating)
+        legacy = SimpleNamespace(
+            engine='pdf2zh', babeldoc=False, trans_first=False,
+            dual_source_trans_first=False, dual_mode='LR',
+        )
+        stitched = Path(translator._write_side_by_side(str(alternating), legacy, 'pdf2zh', 'TB'))
+        with pymupdf.open(stitched) as document:
+            self.assertEqual(len(document), 1)
+            original = document[0].search_for('ORIGINAL')[0]
+            translated = document[0].search_for('TRANSLATED')[0]
+            self.assertLess(original.x0, translated.x0)
+
+        side_by_side = folder / 'paper.zh.dual.pdf'
+        with pymupdf.open() as document:
+            page = document.new_page(width=400, height=100)
+            page.insert_text((20, 50), 'SIDE', fontsize=12)
+            document.save(side_by_side)
+        babeldoc = SimpleNamespace(
+            engine='pdf2zh', babeldoc=True, trans_first=False, dual_mode='TB',
+        )
+        self.assertEqual(server.PDFTranslator._default_dual_mode(babeldoc), 'LR')
+        copied = Path(translator._write_side_by_side(str(side_by_side), babeldoc, 'pdf2zh'))
+        self.assertEqual(copied.name, 'paper.zh.compare.pdf')
+        self.assertEqual(copied.read_bytes(), side_by_side.read_bytes())
+
+        newer = SimpleNamespace(engine='pdf2zh_next', babeldoc=False, dual_mode='LR')
+        self.assertEqual(server.PDFTranslator._default_dual_mode(newer), 'LR')
+
+        wide = folder / 'wide.LR_dual.pdf'
+        with pymupdf.open() as document:
+            page = document.new_page(width=400, height=100)
+            page.insert_text((20, 50), 'LEFT', fontsize=12)
+            page.insert_text((220, 50), 'RIGHT', fontsize=12)
+            document.save(wide)
+        split = Path(translator._ensure_dual_layout(str(wide), babeldoc, 'TB', 'LR'))
+        with pymupdf.open(split) as document:
+            self.assertEqual(len(document), 2)
+            self.assertEqual(len(document[0].search_for('LEFT')), 1)
+            self.assertEqual(document[0].search_for('RIGHT'), [])
+            self.assertEqual(len(document[1].search_for('RIGHT')), 1)
+        stitched_back = Path(translator._ensure_dual_layout(str(alternating), legacy, 'LR', 'TB'))
+        with pymupdf.open(stitched_back) as document:
+            self.assertEqual(len(document), 1)
+            self.assertLess(
+                document[0].search_for('ORIGINAL')[0].x0,
+                document[0].search_for('TRANSLATED')[0].x0,
+            )
+
+    def test_published_results_keep_their_names_and_replace_older_copies(self):
+        import server
+        output = Path(self.directory) / 'translated'
+        output.mkdir()
+        previous = output / 'paper.zh-CN.mono.pdf'
+        previous.write_bytes(b'old')
+        workspace = server._JobFiles(output, 'paper.pdf')
+        produced = workspace.directory / 'paper.zh-CN.mono.pdf'
+        produced.write_bytes(b'new')
+        published = workspace.publish([produced])
+        self.assertEqual(published, [str(previous.resolve())])
+        self.assertEqual(previous.read_bytes(), b'new')
+        self.assertFalse(any(path.name.startswith('job-') for path in output.iterdir() if path.is_file()))
+        self.assertTrue(workspace.directory.is_dir())
+
     def test_normal_translation_entry_uses_private_config_until_engine_returns(self):
         import server
         from types import SimpleNamespace

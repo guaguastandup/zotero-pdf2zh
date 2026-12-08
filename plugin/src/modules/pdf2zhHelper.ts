@@ -86,15 +86,6 @@ export class PDF2zhHelperFactory {
                         getString("operation-error-no-output-selected"),
                     );
                 }
-                if (
-                    !hasOtherOutput &&
-                    config.engine === "pdf2zh" &&
-                    this.isTrue(config.babeldoc)
-                ) {
-                    throw new Error(
-                        getString("operation-error-babeldoc-compare"),
-                    );
-                }
             }
         } catch (error) {
             ztoolkit.getGlobal("alert")(this.userFacingError(error));
@@ -1203,6 +1194,7 @@ export class PDF2zhHelperFactory {
     static storageLeafName(fileName: string): string {
         const leaf = String(fileName || "")
             .replace(/^.*[/\\]/, "")
+            // Older servers prefixed a job id. New results use the product name.
             .replace(/^job-[0-9a-f]{32}\./, "")
             .trim();
         return leaf || "translated.pdf";

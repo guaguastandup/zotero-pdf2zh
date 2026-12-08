@@ -83,7 +83,19 @@ function harness(
             readGlossaryFile: async () => "source,target\nattention,注意力\n",
         },
         "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
-        "./pdf2zhTypes": { PDFType: {} },
+        "./pdf2zhTypes": {
+            PDFType: {
+                MONO: "mono",
+                DUAL: "dual",
+                MONO_CUT: "mono-cut",
+                DUAL_CUT: "dual-cut",
+                CROP_COMPARE: "crop-compare",
+                COMPARE: "compare",
+                ORIGIN_CUT: "origin-cut",
+                ORIGIN: "origin",
+                UNKNOWN: "unknown",
+            },
+        },
         "./preferenceScript": { loadLLMApisFromPrefs: () => {} },
         "./pdf2zhServerErrors": serverErrors,
         axios: {
@@ -271,11 +283,32 @@ test("invalid translation output choices stop the whole batch before preflight, 
     assert.deepEqual(alerts, ["operation-error-no-output-selected"]);
     config.compare = "true";
     await helper.processWorker("translate");
-    assert.equal(alerts[1], "operation-error-babeldoc-compare");
-    assert.equal(calls.health, 0);
-    assert.equal(calls.posts, 0);
-    await helper.processWorker("crop");
+    assert.deepEqual(alerts, ["operation-error-no-output-selected"]);
     assert.equal(calls.batch, 1);
+    assert.equal(calls.health, 1);
+    await helper.processWorker("crop");
+    assert.equal(calls.batch, 2);
+});
+
+test("pdf2zh BabelDOC can request a side-by-side comparison", async () => {
+    const { helper, alerts, calls, selectedItems } = harness(async () => ({
+        status: 200,
+        data: { status: "ok", version: "4.1.8" },
+    }));
+    selectedItems.splice(0, selectedItems.length, { id: 1 });
+    helper.getServerConfig = () => ({
+        engine: "pdf2zh",
+        serverUrl: "http://localhost:8890",
+        babeldoc: "true",
+        compare: "true",
+    });
+    await helper.processWorker("compare");
+    assert.deepEqual(alerts, []);
+    assert.equal(calls.batch, 1);
+    helper.getFileType = () => "dual";
+    await helper.processWorker("compare");
+    assert.deepEqual(alerts, []);
+    assert.equal(calls.batch, 2);
 });
 
 test("a mixed batch counts cancelled, failed and successful files separately and continues in order", async () => {

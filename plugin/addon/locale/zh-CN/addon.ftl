@@ -48,7 +48,6 @@ operation-batch-completed =
        *[success] 全部完成。成功 { $succeeded } 个
     }
 operation-error-no-output-selected = 请在 PDF2zh 设置的「默认生成文件」中至少勾选一种 PDF，再开始翻译。
-operation-error-babeldoc-compare = pdf2zh 1.x 的 BabelDOC 模式无法直接生成左右对照文件。要生成直接左右对照，请关闭 BabelDOC。要继续使用 BabelDOC，请改选其他产物，例如单语译文。
 operation-error-no-files = Server 没有返回可导入的文件。请先检查任务记录和输出目录。
 operation-error-completed-no-files = Server 已标记任务完成，但没有返回文件。请先检查输出目录，确认结果后再决定是否重新翻译。
 operation-table-native-fallback = 当前 Server 不支持所选的增强表格模式。本次使用普通表格翻译。

@@ -26,7 +26,7 @@ Zoteroで[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)と[PDF2zh_next](ht
 
 ❓ ヘルプが必要ですか？
 
-- FAQへ移動: [よくある質問](#frequently-asked-questions-faq)
+- FAQへ移動: [よくある質問](#よくある質問faq)
 - 基本的な質問（Pythonのインストール方法など）はAIに質問してください
 - GitHub Issuesで質問する
 - [現在のQQグループ](../README.md#如何使用本插件)
@@ -133,9 +133,8 @@ python -m pip install -r requirements.txt
 python server.py --env_tool=conda
 ```
 
-::: danger 重要
-翻訳機能はPythonスクリプトに依存しているため、**スクリプトを実行したままにする必要があります**。翻訳機能を使用している間は、**このPythonスクリプトウィンドウを閉じないでください**。スクリプトを閉じると翻訳機能が使用できなくなります。
-:::
+> [!CAUTION]
+> 翻訳機能はPythonスクリプトに依存しているため、**スクリプトを実行したままにする必要があります**。翻訳機能を使用している間は、**このPythonスクリプトウィンドウを閉じないでください**。スクリプトを閉じると翻訳機能が使用できなくなります。
 
 ### デフォルト設定
 
@@ -161,10 +160,9 @@ python server.py --env_tool=conda
 | `--mirror_source` | カスタムミラーソース | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Windows exeモード | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
-::: tip 注意
-- update_source の選択肢：`github` / `gitee`（デフォルト）
-- mirror_source デフォルト：中科大ミラー
-:::
+> [!TIP]
+> - update_source の選択肢：`github` / `gitee`（デフォルト）
+> - mirror_source デフォルト：中科大ミラー
 
 ### 注意事項
 
@@ -200,9 +198,8 @@ Zoteroで「ツール→プラグイン」を開き、xpiファイルをドラ�
 | **対応サービス** | 比較的少ない | より多くのサービス対応（無料 siliconflowfree 含む） |
 | **上流プロジェクト** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
 
-::: tip 推奨
-カスタムフォントが必要であったり、最高速度を求める場合を除き、**PDF2ZH Next** エンジンの使用をお勧めします。
-:::
+> [!TIP]
+> カスタムフォントが必要であったり、最高速度を求める場合を除き、**PDF2ZH Next** エンジンの使用をお勧めします。
 
 - サービスプロバイダーに基づいて**qps**と**poolsize**を設定
 - pdf2zhエンジンのカスタムフォント
@@ -342,7 +339,7 @@ A:
 # 謝辞
 
 - @Byaidu [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)
-- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)
+- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
 - @windingwind [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)
 - [Immersive Translate](https://immersivetranslate.com) Proメンバーシップの提供
 
@@ -357,7 +354,7 @@ A:
 💐 無料のオープンソースプラグイン、あなたのサポートが開発の原動力です！
 
 - ☕️ [Buy me a coffee (WeChat/Alipay)](https://github.com/guaguastandup/guaguastandup)
-- 🐳 [AiDian](https://afdian.com/a/guaguastandup)
+- 🐳 [Afdian](https://afdian.com/a/guaguastandup)
 - 🤖 [SiliconFlow招待リンク](https://cloud.siliconflow.cn/i/WLYnNanQ)
 
 # Star History

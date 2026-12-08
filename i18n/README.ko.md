@@ -26,7 +26,7 @@ Zotero에서[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)와[PDF2zh_next]
 
 ❓ 도움이 필요하신가요?
 
-- FAQ로 이동: [자주 묻는 질문](#frequently-asked-questions-faq)
+- FAQ로 이동: [자주 묻는 질문](#자주-묻는-질문faq)
 - 기본 질문(Python 설치 방법 등)은 AI에게 질문하세요
 - GitHub Issues에서 질문하기
 - [현재 QQ 그룹](../README.md#如何使用本插件)
@@ -133,9 +133,8 @@ python -m pip install -r requirements.txt
 python server.py --env_tool=conda
 ```
 
-::: danger 중요
-번역 기능은 Python 스크립트에 의존하므로 **스크립트가 실행된 상태로 유지해야 합니다**. 번역 기능을 사용하는 동안은 **이 Python 스크립트 창을 닫지 마세요**. 스크립트를 닫으면 번역 기능을 사용할 수 없습니다.
-:::
+> [!CAUTION]
+> 번역 기능은 Python 스크립트에 의존하므로 **스크립트가 실행된 상태로 유지해야 합니다**. 번역 기능을 사용하는 동안은 **이 Python 스크립트 창을 닫지 마세요**. 스크립트를 닫으면 번역 기능을 사용할 수 없습니다.
 
 ### 기본 구성
 
@@ -161,10 +160,9 @@ python server.py --env_tool=conda
 | `--mirror_source` | 사용자 정의 미러 소스 | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Windows exe 모드 | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
-::: tip 참고
-- update_source 선택지: `github` / `gitee` (기본값)
-- mirror_source 기본값: 중국과학기술 미러
-:::
+> [!TIP]
+> - update_source 선택지: `github` / `gitee` (기본값)
+> - mirror_source 기본값: 중국과학기술 미러
 
 ### 주의사항
 
@@ -200,9 +198,8 @@ Zotero에서「도구→플러그인」을 열고 xpi 파일을 드래그하여 
 | **지원 서비스** | 상대적으로 적음 | 더 많은 서비스 지원(무료 siliconflowfree 포함) |
 | **상위 프로젝트** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
 
-::: tip 권장사항
-사용자 정의 폰트가 필요하거나 최고 속도가 필요한 경우를 제외하고 **PDF2ZH Next** 엔진 사용을 권장합니다.
-:::
+> [!TIP]
+> 사용자 정의 폰트가 필요하거나 최고 속도가 필요한 경우를 제외하고 **PDF2ZH Next** 엔진 사용을 권장합니다.
 
 - 서비스 제공자에 따라**qps**와**poolsize** 설정
 - pdf2zh 엔진의 사용자 정의 폰트
@@ -342,7 +339,7 @@ A:
 # 감사의 말씀
 
 - @Byaidu [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)
-- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)
+- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
 - @windingwind [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)
 - [Immersive Translate](https://immersivetranslate.com) Pro 회원권 제공
 
@@ -357,7 +354,7 @@ A:
 💐 무료 오픈소스 플러그인, 여러분의 지원이 개발의 원동력입니다!
 
 - ☕️ [Buy me a coffee (WeChat/Alipay)](https://github.com/guaguastandup/guaguastandup)
-- 🐳 [AiDian](https://afdian.com/a/guaguastandup)
+- 🐳 [Afdian](https://afdian.com/a/guaguastandup)
 - 🤖 [SiliconFlow 초대 링크](https://cloud.siliconflow.cn/i/WLYnNanQ)
 
 # Star History

@@ -76,7 +76,7 @@ pref-pdf2x-config-title = pdf2zh 2.x 配置
 pref-dualMode-lr =
     .label = 左右对照
 pref-dualMode-tb =
-    .label = 原文/译文交替页
+    .label = 上下对照（原文/译文交替页）
 pref-saveGlossary    = 保存自动提取术语表
 pref-disableGlossary = 禁用自动术语提取
 
