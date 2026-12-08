@@ -288,7 +288,9 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
     final_env.pop("NO_COLOR", None)
     final_env["TERM"] = "xterm-256color"
 
-    cols, rows = _detect_terminal_size()
+    # With no POSIX parent terminal, leave room for the Rich x/y count
+    # consumed by the web progress parser. A real terminal still sets its size.
+    cols, rows = _detect_terminal_size(default_cols=80 if sys.platform == "win32" else 160)
     child_cols, child_rows = _child_terminal_size(cols, rows)
     _apply_terminal_size_env(final_env, child_cols, child_rows)
 
