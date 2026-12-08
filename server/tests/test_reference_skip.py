@@ -120,6 +120,75 @@ class ReferenceRegionTests(unittest.TestCase):
         for para in doc.page[1].pdf_paragraph:
             self.assertNotIn(id(para), ids)
 
+    def test_unlabeled_enumerated_appendix_exits(self):
+        # 无标题编号列表附录: 裸数字开头与编号文献同形, 但整组无年份/
+        # doi/出处 -> 判为散文枚举页, 退出文献区(正文压比例防保险丝误发)。
+        doc = document(
+            *[[paragraph("Body of the study with analysis text.")]
+              for _ in range(10)],
+            [paragraph("References", "title"),
+             paragraph("[1] Q. Liu, Pollux scheduling, doi 10.1145/1234"),
+             paragraph("[2] A. Peng, Role-playing agents, arXiv:2606.17016"),
+             paragraph("[3] B. Smith, Goodput optimization, 2021"),
+             paragraph("[4] C. Doe, Cluster scheduling, 2020")],
+            [paragraph("1. We first describe the algorithm steps."),
+             paragraph("2. Then we prove the convergence properties."),
+             paragraph("3. Finally we present ablation studies."),
+             paragraph("The remaining discussion covers limitations.")],
+            [paragraph("4. Additional hyperparameter tables are listed."),
+             paragraph("5. More ablation results across seeds follow."),
+             paragraph("Overall these results confirm the findings.")],
+        )
+        ids = reference_skip.find_reference_paragraph_ids(doc)
+        self.assertEqual(len(ids), 4)
+        for page in doc.page[11:]:
+            for para in page.pdf_paragraph:
+                self.assertNotIn(id(para), ids)
+
+    def test_bare_numbered_bibliography_stays(self):
+        # 裸数字编号(无方括号)的真文献条目带年份 -> 不算散文枚举页。
+        doc = document(
+            *[[paragraph("Body of the study with analysis text.")]
+              for _ in range(10)],
+            [paragraph("References", "title"),
+             paragraph("1. Liu, Q. and Smith, S., Pollux scheduling, 2021."),
+             paragraph("2. Peng, A. and Shang, B., Role-playing agents, 2025."),
+             paragraph("3. Doe, C., Cluster scheduling, IEEE Trans., 2020.")],
+            [paragraph("4. Roe, D., Serving systems, ICML, 2022."),
+             paragraph("5. Moe, E., Mixed precision training, 2019.")],
+        )
+        ids = reference_skip.find_reference_paragraph_ids(doc)
+        self.assertEqual(len(ids), 5)
+
+    def test_numbered_section_heading_label_exits(self):
+        # 同页文献续行 + "A.1 Further Ablation Results" 式编号小节(带
+        # heading 标签): 密度不足以退出, 由段落级 A.1 规则救回附录。
+        doc = document(
+            *[[paragraph("Body of the study with analysis text.")]
+              for _ in range(10)],
+            [paragraph("References", "title"),
+             paragraph("[1] Q. Liu, Pollux scheduling, 2024"),
+             paragraph("[2] A. Peng, Role-playing agents, 2025")],
+            [paragraph("[3] C. Doe, Cluster scheduling, 2023"),
+             paragraph("[4] D. Roe, Serving systems, 2022"),
+             paragraph("[5] E. Moe, Mixed precision training, 2019"),
+             paragraph("A.1 Further Ablation Results", "section heading"),
+             paragraph("We report additional ablation results here."),
+             paragraph("Trends are consistent across all seeds.")],
+        )
+        ids = reference_skip.find_reference_paragraph_ids(doc)
+        self.assertEqual(
+            [_t.unicode for page in doc.page for _t in page.pdf_paragraph
+             if id(_t) in ids],
+            [
+                "[1] Q. Liu, Pollux scheduling, 2024",
+                "[2] A. Peng, Role-playing agents, 2025",
+                "[3] C. Doe, Cluster scheduling, 2023",
+                "[4] D. Roe, Serving systems, 2022",
+                "[5] E. Moe, Mixed precision training, 2019",
+            ],
+        )
+
     def test_unknown_version_fails_closed(self):
         with patch.object(reference_skip, "version", return_value="0.6.2"):
             self.assertFalse(reference_skip.policy_supported())

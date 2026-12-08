@@ -111,6 +111,45 @@ def _is_reference_heading(paragraph) -> bool:
     )
 
 
+# 裸数字开头的列表条目("1. ..." / "3) ..."): 与编号制文献条目同形,
+# 但也可能是无标题附录的枚举段。方括号 "[3]" 起段几乎只属于文献。
+_BARE_NUMBERED_START_RE = re.compile(r"^\d{1,4}[.)]\s")
+
+# 文献条目组内应携带的元数据信号: 年份/doi/arXiv/ISBN/出处/页码/链接。
+# 枚举散文("1. We first describe ...")整组都不会命中其中任何一项。
+_ENTRY_META_RE = re.compile(
+    r"(?:\b(?:19|20)\d{2}\b|doi|arxiv|isbn|issn|pp\.|\bpages\b|"
+    r"proceedings|https?://)",
+    re.I,
+)
+
+
+def _enumerated_prose_page(texts) -> bool:
+    """判断一页是否为"无文献元数据的裸数字枚举散文页"。
+
+    真编号文献条目几乎必带年份/doi/出处; 无标题附录的枚举段不带。
+    页内 >= 2 组裸数字条目且全部无元数据 -> 判为散文页退出文献区。
+    误判的失败方向是"多翻译"(可见、无损失), 不是吞内容。
+    """
+    groups = meta_groups = 0
+    in_group = False
+    has_meta = False
+    for text in texts:
+        text = str(text or "")
+        if _BARE_NUMBERED_START_RE.match(text):
+            if in_group:
+                groups += 1
+                meta_groups += 1 if has_meta else 0
+            in_group = True
+            has_meta = bool(_ENTRY_META_RE.search(text))
+        elif in_group:
+            has_meta = has_meta or bool(_ENTRY_META_RE.search(text))
+    if in_group:
+        groups += 1
+        meta_groups += 1 if has_meta else 0
+    return groups >= 2 and meta_groups == 0
+
+
 # 证据专用: 文献条目"开头"的强形态(编号制/作者-年份/作者名, 姓氏, 逗号)。
 # 比 _citation_like 严格——后者会命中正文散文里的 doi.org/arXiv 链接,
 # 而"数据集发布段/文献计量研究"类正文恰好会密集出现这类链接。
@@ -171,10 +210,10 @@ def _exit_reference(paragraph, first_meaningful: bool, new_page: bool) -> bool:
     ) and len(text) < 100:
         return True
     # Common NeurIPS appendix format on the SAME page as the references:
-    # "A. Proof of Theorem 1", "B Experimental Details".
+    # "A. Proof of Theorem 1", "B Experimental Details", "A.1 Further Ablations".
     # Require a heading-like layout label to avoid matching author initials.
     if label in HEADING_LABELS and len(text) <= 100 and re.match(
-        r"^[a-z](?:[.)])?\s+[a-z][a-z0-9\s,:()\-]{3,}$", text
+        r"^[a-z](?:(?:\.\d+){1,3})?[.)]?\s+[a-z][a-z0-9\s,:()\-]{3,}$", text
     ):
         return True
     if new_page and first_meaningful and not _citation_like(_text(paragraph)):
@@ -234,23 +273,30 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
                 if not _noise(para)
             ]
             if valid:
-                cites = sum(
-                    1 for para in valid if _citation_like(_text(para))
-                )
-                # 占比判据: 文献页的引用标识碎片占绝对多数(实测 31%-100%),
-                # 附录/正文页 <15%。占比对页大小与碎片切分方式都不敏感。
-                # Wrapped entries can have many non-citation continuation
-                # fragments. Two distinct entry starts still establish a
-                # bibliography. Only count starts that are themselves
-                # citation-like ("[3] ...", "Peng, S. (2025) ..."): prose
-                # openings such as author-contribution lists ("Chen, L.
-                # designed ...") share the shape but are not evidence.
-                entry_starts = sum(
-                    1 for para in valid
-                    if _entry_start(_text(para)) and _citation_like(_text(para))
-                )
-                if cites / len(valid) < 0.3 and entry_starts < 2:
+                # 无标题的编号列表附录与裸数字文献条目同形, 密度判据对它
+                # 失效(编号开头本身就是 citation-like)。整组都无文献
+                # 元数据的散文枚举页直接退出; 方括号 [n] 开头不受此查
+                # (正文几乎没有以 [n] 起段的写法)。
+                if _enumerated_prose_page(_text(para) for para in valid):
                     in_references = False
+                else:
+                    # 占比判据: 文献页的引用标识碎片占绝对多数(实测 31%-100%),
+                    # 附录/正文页 <15%。占比对页大小与碎片切分方式都不敏感。
+                    # Wrapped entries can have many non-citation continuation
+                    # fragments. Two distinct entry starts still establish a
+                    # bibliography. Only count starts that are themselves
+                    # citation-like ("[3] ...", "Peng, S. (2025) ..."): prose
+                    # openings such as author-contribution lists ("Chen, L.
+                    # designed ...") share the shape but are not evidence.
+                    cites = sum(
+                        1 for para in valid if _citation_like(_text(para))
+                    )
+                    entry_starts = sum(
+                        1 for para in valid
+                        if _entry_start(_text(para)) and _citation_like(_text(para))
+                    )
+                    if cites / len(valid) < 0.3 and entry_starts < 2:
+                        in_references = False
 
         meaningful_count = 0
         for paragraph_index, paragraph in enumerate(
