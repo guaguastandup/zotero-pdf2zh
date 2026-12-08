@@ -117,14 +117,27 @@ function bindPrefEvents() {
         translateTableCheckbox.addEventListener("command", syncTableOptions);
         translateTableCheckbox.addEventListener("change", syncTableOptions);
     }
-    for (const id of ["sourceLangSelect", "targetLangSelect"]) {
+    for (const id of ["sourceLangSelect", "targetLangSelect"] as const) {
         const menu = doc.querySelector<XUL.MenuList>(
             `#zotero-prefpane-${config.addonRef}-${id}`,
         );
-        if (!menu) continue;
+        // The menu is empty in the markup. Fill it once, then select the saved
+        // code. A custom code that is not in the list stays in the text field.
+        if (!menu || menu.getAttribute("data-pdf2zh-langs") === "ready") {
+            continue;
+        }
+        const pref = id === "sourceLangSelect" ? "sourceLang" : "targetLang";
+        const current = String(getPref(pref) ?? "");
         for (const [label, value] of Object.entries(lang_map)) {
             menu.appendItem(label, value);
         }
+        for (let index = 0; index < menu.itemCount; index++) {
+            if (menu.getItemAtIndex(index).value === current) {
+                menu.value = current;
+                break;
+            }
+        }
+        menu.setAttribute("data-pdf2zh-langs", "ready");
     }
     // ********************* Engine *********************
     doc

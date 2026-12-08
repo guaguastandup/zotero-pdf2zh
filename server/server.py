@@ -184,18 +184,18 @@ class _QuietAccessHandler(WSGIRequestHandler):
 
 
 class _JobFiles:
-    """Isolate engine files and publish results under unique download names."""
+    """Keep one translation's working files private, then publish stable names."""
     def __init__(self, output_root, input_name):
         self.input_name = input_name
         self.output_root = Path(output_root).resolve()
         self.output_root.mkdir(parents=True, exist_ok=True)
         self.directory = Path(tempfile.mkdtemp(prefix='.job-', dir=self.output_root))
-        self.token = uuid.uuid4().hex
         self._published = {}
         self.results_published = False
 
     def publish(self, paths):
         published = []
+        root = self.output_root.resolve()
         for raw in paths:
             source = Path(raw).resolve()
             if source.parent != self.directory.resolve():
@@ -203,11 +203,16 @@ class _JobFiles:
             if source in self._published:
                 published.append(self._published[source])
                 continue
-            # Keep the product suffix intact, including on long Unicode names.
-            leaf = source.name.encode('utf-8')[-218:].decode('utf-8', errors='ignore')
-            destination = self.output_root / f'job-{self.token}.{leaf}'
-            # Both locations are on the same filesystem. Moving after the
-            # engine exits is atomic and does not duplicate large PDFs on disk.
+            # Same product name replaces the previous file. The hidden job
+            # directory still keeps concurrent translations from mixing.
+            leaf = source.name
+            if len(leaf.encode('utf-8')) > 255:
+                leaf = leaf.encode('utf-8')[-255:].decode('utf-8', errors='ignore')
+            if not leaf or leaf in {'.', '..'}:
+                raise ValueError('任务结果文件名无效。')
+            destination = root / leaf
+            if destination.parent != root:
+                raise ValueError('任务结果文件名无效。')
             os.replace(source, destination)
             self._published[source] = str(destination)
             published.append(str(destination))
@@ -779,11 +784,6 @@ class PDFTranslator:
             engine = config.engine
             if not any((config.mono, config.dual, config.mono_cut, config.dual_cut, config.crop_compare, config.compare)):
                 raise ValueError('请在「默认生成文件」中至少选择一种 PDF，再开始翻译。')
-            if engine == pdf2zh and config.babeldoc and config.compare:
-                if not any((config.mono, config.dual, config.mono_cut, config.dual_cut, config.crop_compare)):
-                    raise ValueError('pdf2zh 1.x 的 BabelDOC 模式不支持直接生成左右对照文件。请关闭 BabelDOC 或选择其他产物。')
-                config.compare = False
-                config.warnings.append('pdf2zh 1.x 的 BabelDOC 模式已跳过直接左右对照，其他选中的文件将正常生成。')
             task_info = self._build_task_info(
                 task_id, input_path, config, engine, start_time, status='开始翻译'
             )
@@ -824,26 +824,30 @@ class PDFTranslator:
             print("🔍 [Zotero PDF2zh Server] PDF2zh 开始翻译文件...")
             mono_path, dual_path = self.translate_pdf(input_path, config, task_id)
             fileList = []
+            native = 'LR' if config.babeldoc else 'TB'
+            wanted = self._requested_dual_layout(config)
+            # Cuts need alternating pages. Side-by-side compare needs one wide page.
+            # Build whichever form the engine did not emit.
+            tb_path = self._ensure_dual_layout(dual_path, config, 'TB', native)
+            lr_path = self._ensure_dual_layout(dual_path, config, 'LR', native)
             if config.mono:
                 fileList.append(mono_path)
             if config.dual:
-                fileList.append(dual_path)
+                fileList.append(lr_path if wanted == 'LR' else tb_path)
             if config.mono_cut:
                 mono_cut_path = self.get_filename_after_process(mono_path, 'mono-cut', engine)
                 self.cropper.crop_pdf(config, mono_path, 'mono', mono_cut_path, 'mono-cut')
                 fileList.append(mono_cut_path)
             if config.dual_cut:
-                dual_cut_path = self.get_filename_after_process(dual_path, 'dual-cut', engine)
-                self.cropper.crop_pdf(config, dual_path, 'dual', dual_cut_path, 'dual-cut')
+                dual_cut_path = self.get_filename_after_process(tb_path, 'dual-cut', engine)
+                self.cropper.crop_pdf(config, tb_path, 'dual', dual_cut_path, 'dual-cut')
                 fileList.append(dual_cut_path)
             if config.crop_compare:
-                crop_compare_path = self.get_filename_after_process(dual_path, 'crop-compare', engine)
-                self.cropper.crop_pdf(config, dual_path, 'dual', crop_compare_path, 'crop-compare')
+                crop_compare_path = self.get_filename_after_process(tb_path, 'crop-compare', engine)
+                self.cropper.crop_pdf(config, tb_path, 'dual', crop_compare_path, 'crop-compare')
                 fileList.append(crop_compare_path)
             if config.compare:
-                compare_path = self.get_filename_after_process(dual_path, 'compare', engine)
-                self.cropper.merge_pdf(dual_path, compare_path, trans_first=not config.trans_first)
-                fileList.append(compare_path)
+                fileList.append(self._write_side_by_side(lr_path, config, engine, 'LR'))
 
         elif engine == pdf2zh_next:
             print("🔍 [Zotero PDF2zh Server] PDF2zh_next 开始翻译文件...")
@@ -905,23 +909,11 @@ class PDFTranslator:
                 fileList.append(crop_compare_path)
 
             if config.compare:
-                if config.dual_mode == 'LR':
-                    if not LR_dual_path:
-                        raise ValueError("compare 需要 LR dual 输入，但未能准备该布局。")
-                    compare_path = self.get_filename_after_process(LR_dual_path, 'compare', engine)
-                    if os.path.exists(compare_path):
-                        os.remove(compare_path)
-                    shutil.copyfile(LR_dual_path, compare_path)
-                    fileList.append(compare_path)
-                else:
-                    if not TB_dual_path:
-                        raise ValueError("compare 需要 TB dual 输入，但未能准备该布局。")
-                    compare_path = self.get_filename_after_process(TB_dual_path, 'compare', engine)
-                    self.cropper.merge_pdf(
-                        TB_dual_path, compare_path,
-                        trans_first=config.trans_first == config.dual_source_trans_first,
-                    )
-                    fileList.append(compare_path)
+                layout = 'LR' if str(config.dual_mode).upper() == 'LR' else 'TB'
+                source = LR_dual_path if layout == 'LR' else TB_dual_path
+                if not source:
+                    raise ValueError(f"compare 需要 {layout} dual 输入，但未能准备该布局。")
+                fileList.append(self._write_side_by_side(source, config, engine, layout))
         else:
             raise ValueError(f"Unsupported translation engine: {engine}")
 
@@ -1239,17 +1231,7 @@ class PDFTranslator:
         if infile_type != 'dual':
             raise ValueError(f'当前 PDF 类型 {infile_type} 不能执行 compare。请选择原文或 dual 文件。')
 
-        new_path = self.get_filename_after_process(input_path, 'compare', engine)
-        if self.get_dual_mode(input_path, self._default_dual_mode(config)) == 'LR':
-            if os.path.exists(new_path):
-                os.remove(new_path)
-            shutil.copyfile(input_path, new_path)
-        else:
-            source_order = getattr(config, 'dual_source_trans_first', None)
-            self.cropper.merge_pdf(
-                input_path, new_path,
-                trans_first=source_order is None or config.trans_first == source_order,
-            )
+        new_path = self._write_side_by_side(input_path, config, engine)
 
         if not os.path.exists(new_path):
             raise RuntimeError(f'Compare failed: {new_path} not found')
@@ -1281,11 +1263,55 @@ class PDFTranslator:
 
     @staticmethod
     def _default_dual_mode(config):
-        # The normal pdf2zh 1.x engine emits alternating pages. The next-engine
-        # preference must not make an unmarked legacy dual look like an LR page.
-        if config.engine == pdf2zh and not config.babeldoc:
-            return 'TB'
+        # Native pdf2zh 1.x emits alternating pages. Its BabelDOC path emits the
+        # side-by-side dual used by pdf2zh_next's LR mode. The next-engine
+        # preference must not relabel either of those files.
+        if config.engine == pdf2zh:
+            return 'LR' if config.babeldoc else 'TB'
         return config.dual_mode
+
+    @staticmethod
+    def _requested_dual_layout(config):
+        mode = str(getattr(config, 'dual_mode', 'LR') or 'LR').upper()
+        return 'TB' if mode == 'TB' else 'LR'
+
+    def _merge_trans_first(self, config):
+        """Put the translated page on the left only when that is the saved order."""
+        source_order = getattr(config, 'dual_source_trans_first', None)
+        if source_order is None and getattr(config, 'engine', None) == pdf2zh and not getattr(config, 'babeldoc', False):
+            source_order = False
+        return source_order is None or bool(getattr(config, 'trans_first', False)) == source_order
+
+    def _ensure_dual_layout(self, dual_path, config, target, native=None):
+        """Return the dual PDF in ``target`` layout, stitching when necessary.
+
+        pdf2zh 1.x emits alternating pages, so a left-right request is stitched
+        from those pages. BabelDOC and pdf2zh_next can emit a side-by-side page;
+        an alternating request is split from that page. Matching layouts are reused.
+        """
+        target = 'TB' if str(target).upper() == 'TB' else 'LR'
+        source = self.get_dual_mode(dual_path, native or self._default_dual_mode(config))
+        if source == target:
+            return dual_path
+        lr_path, tb_path = self.cropper.pdf_dual_mode(
+            dual_path, source, target, trans_first=self._merge_trans_first(config),
+        )
+        return tb_path if target == 'TB' else lr_path
+
+    def _write_side_by_side(self, dual_path, config, engine, layout=None):
+        """Publish the left-right form under the compare filename."""
+        layout = str(layout or self.get_dual_mode(
+            dual_path, self._default_dual_mode(config),
+        )).upper()
+        source = dual_path if layout == 'LR' else self._ensure_dual_layout(
+            dual_path, config, 'LR', layout,
+        )
+        compare_path = self.get_filename_after_process(dual_path, 'compare', engine)
+        if os.path.abspath(source) != os.path.abspath(compare_path):
+            if os.path.exists(compare_path):
+                os.remove(compare_path)
+            shutil.copyfile(source, compare_path)
+        return compare_path
 
     def get_dual_mode(self, path, fallback='TB'):
         name = os.path.basename(str(path)).lower()

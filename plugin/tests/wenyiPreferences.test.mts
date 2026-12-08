@@ -392,3 +392,130 @@ test("Wenyi controls use native checkboxes with localized labels and compatible 
         }
     }
 });
+
+test("language menus select the saved code once and keep an unknown code unchanged", () => {
+    function createMenu() {
+        const items: Array<{ label: string; value: string }> = [];
+        const menu = {
+            value: "",
+            attrs: {} as Record<string, string>,
+            get itemCount() {
+                return items.length;
+            },
+            appendItem(label: string, value: string) {
+                items.push({ label, value });
+                return { label, value };
+            },
+            getItemAtIndex(index: number) {
+                return items[index];
+            },
+            getAttribute(name: string) {
+                return menu.attrs[name] ?? null;
+            },
+            setAttribute(name: string, value: string) {
+                menu.attrs[name] = value;
+            },
+            addEventListener() {},
+            items,
+        };
+        return menu;
+    }
+    const menus = new Map([
+        ["sourceLangSelect", createMenu()],
+        ["targetLangSelect", createMenu()],
+    ]);
+    const prefs: Record<string, unknown> = {
+        sourceLang: "en",
+        targetLang: "zh-CN",
+    };
+    const document = {
+        getElementById: () => null,
+        querySelectorAll: () => [],
+        querySelector: (selector: string) =>
+            menus.get(selector.replace(/^#zotero-prefpane-pdf2zh-/, "")) ??
+            null,
+    };
+    const context = vm.createContext({
+        addon: { data: { prefs: { window: { document } } } },
+        ztoolkit: { log() {} },
+    });
+    const exports: { bindEvents?: () => void } = {};
+    vm.runInContext(
+        `(function(require, exports) {${js}
+        exports.bindEvents = bindPrefEvents;})`,
+        context,
+    )(
+        (name: string) =>
+            ({
+                "../../package.json": { config: { addonRef: "pdf2zh" } },
+                "../utils/prefs": {
+                    getPref: (key: string) => prefs[key],
+                    setPref: (key: string, value: unknown) => {
+                        prefs[key] = value;
+                    },
+                },
+                "./pdf2zhTitleFormat": { titlePrefixOf: () => "" },
+                "./wenyiConfig": {
+                    wenyiExportOptions,
+                    wenyiPipelineOptions,
+                    wenyiPromptGenre,
+                },
+            })[name] ?? {},
+        exports,
+    );
+    exports.bindEvents?.();
+    exports.bindEvents?.();
+    assert.equal(menus.get("sourceLangSelect")?.value, "en");
+    assert.equal(menus.get("targetLangSelect")?.value, "zh-CN");
+    assert.equal(
+        menus.get("targetLangSelect")?.items.filter((item) => item.value === "zh-CN")
+            .length,
+        1,
+    );
+    assert.deepEqual(prefs, { sourceLang: "en", targetLang: "zh-CN" });
+
+    const custom = createMenu();
+    menus.set("targetLangSelect", custom);
+    prefs.targetLang = "zh-Hans";
+    const fresh = {
+        getElementById: () => null,
+        querySelectorAll: () => [],
+        querySelector: (selector: string) =>
+            selector.endsWith("targetLangSelect")
+                ? custom
+                : selector.endsWith("sourceLangSelect")
+                  ? menus.get("sourceLangSelect")
+                  : null,
+    };
+    const customContext = vm.createContext({
+        addon: { data: { prefs: { window: { document: fresh } } } },
+        ztoolkit: { log() {} },
+    });
+    const customExports: { bindEvents?: () => void } = {};
+    vm.runInContext(
+        `(function(require, exports) {${js}
+        exports.bindEvents = bindPrefEvents;})`,
+        customContext,
+    )(
+        (name: string) =>
+            ({
+                "../../package.json": { config: { addonRef: "pdf2zh" } },
+                "../utils/prefs": {
+                    getPref: (key: string) => prefs[key],
+                    setPref() {
+                        throw new Error("language menu must not rewrite a custom code");
+                    },
+                },
+                "./pdf2zhTitleFormat": { titlePrefixOf: () => "" },
+                "./wenyiConfig": {
+                    wenyiExportOptions,
+                    wenyiPipelineOptions,
+                    wenyiPromptGenre,
+                },
+            })[name] ?? {},
+        customExports,
+    );
+    customExports.bindEvents?.();
+    assert.equal(custom.value, "");
+    assert.equal(prefs.targetLang, "zh-Hans");
+});

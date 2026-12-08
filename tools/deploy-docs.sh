@@ -82,6 +82,10 @@ rsync -av --delete \
   --exclude='SYNC_GUIDE.md' \
   --exclude='secret-audit-*.md' \
   --exclude='code-review-*.md' \
+  --exclude='docker-update-*.md' \
+  --exclude='maintenance-*.md' \
+  --exclude='server-maintenance-*.md' \
+  --exclude='/sponsors.md' \
   --exclude='maintenance/' \
   --exclude='reviews/' \
   "$DOCS_SRC/" "$DOCS_REPO/"

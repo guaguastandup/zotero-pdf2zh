@@ -26,7 +26,7 @@ Ce guide vous accompagnera dans l'installation et la configuration du plugin Zot
 
 ❓ Besoin d'aide ?
 
-- Allez aux FAQ : [Questions Fréquentes](#frequently-asked-questions-faq)
+- Allez aux FAQ : [Questions Fréquentes](#questions-fréquentes-faq)
 - Posez des questions de base (comme installer Python, conda, etc.) à l'IA
 - Posez des questions dans les GitHub Issues
 - [Groupes QQ actuels](../README.md#如何使用本插件)
@@ -134,9 +134,8 @@ python -m pip install -r requirements.txt
 python server.py --env_tool=conda
 ```
 
-::: danger Important
-La fonction de traduction dépend de ce script Python, **vous devez garder le script en cours d'exécution**. Tant que vous avez besoin d'utiliser la fonction de traduction, **ne fermez pas cette fenêtre de script Python**. Fermer le script désactivera la fonction de traduction.
-:::
+> [!CAUTION]
+> La fonction de traduction dépend de ce script Python, **vous devez garder le script en cours d'exécution**. Tant que vous avez besoin d'utiliser la fonction de traduction, **ne fermez pas cette fenêtre de script Python**. Fermer le script désactivera la fonction de traduction.
 
 ### Configuration Par Défaut
 
@@ -162,10 +161,9 @@ La fonction de traduction dépend de ce script Python, **vous devez garder le sc
 | `--mirror_source` | Source miroir personnalisée | `python server.py --mirror_source="URL"` |
 | `--enable_winexe` | Mode Windows exe | `python server.py --enable_winexe=True --winexe_path="PATH"` |
 
-::: tip Note
-- update_source options : `github` / `gitee` (par défaut)
-- mirror_source par défaut : miroir USTC
-:::
+> [!TIP]
+> - update_source options : `github` / `gitee` (par défaut)
+> - mirror_source par défaut : miroir USTC
 
 ### Remarques
 
@@ -201,9 +199,8 @@ Dans Zotero, ouvrez "Outils → Plugins", faites glisser le fichier xpi pour ins
 | **Services Supportés** | Relativement moins | Supporte plus de services (inclus siliconflowfree gratuit) |
 | **Projet Amont** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
 
-::: tip Recommandation
-Sauf si vous avez besoin de polices personnalisées ou exigez une vitesse maximale, nous recommandons d'utiliser le moteur **PDF2ZH Next**.
-:::
+> [!TIP]
+> Sauf si vous avez besoin de polices personnalisées ou exigez une vitesse maximale, nous recommandons d'utiliser le moteur **PDF2ZH Next**.
 
 - Configurez **qps** et **poolsize** selon votre fournisseur de services
 - Polices personnalisées pour le moteur pdf2zh
@@ -343,7 +340,7 @@ R :
 # Remerciements
 
 - @Byaidu [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)
-- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next)
+- @awwaawwa [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
 - @windingwind [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)
 - [Immersive Translate](https://immersivetranslate.com) pour sponsoriser les memberships Pro
 
@@ -358,7 +355,7 @@ Merci à tous les contributeurs !
 💐 Plugin gratuit et open-source, votre soutien me maintient en activité !
 
 - ☕️ [Buy me a coffee (WeChat/Alipay)](https://github.com/guaguastandup/guaguastandup)
-- 🐳 [AiDian](https://afdian.com/a/guaguastandup)
+- 🐳 [Afdian](https://afdian.com/a/guaguastandup)
 - 🤖 [Invitation SiliconFlow](https://cloud.siliconflow.cn/i/WLYnNanQ)
 
 # Star History

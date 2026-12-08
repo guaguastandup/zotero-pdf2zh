@@ -74,9 +74,9 @@ pref-dualMode        = Dual Mode
 pref-pdf1x-config-title = pdf2zh 1.x Configuration
 pref-pdf2x-config-title = pdf2zh 2.x Configuration
 pref-dualMode-lr =
-    .label = Side by Side
+    .label = Left-Right
 pref-dualMode-tb =
-    .label = Alternating Pages
+    .label = Top-Bottom (Alternating Pages)
 pref-saveGlossary    = Save automatically extracted glossary
 pref-disableGlossary = Disable auto extract glossary
 

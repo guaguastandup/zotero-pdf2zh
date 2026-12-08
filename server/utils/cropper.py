@@ -243,7 +243,7 @@ class Cropper():
             base, _ = os.path.splitext(path)
         return base + '.LR_dual.pdf', base + '.TB_dual.pdf'
 
-    def pdf_dual_mode(self, dual_path, from_mode, to_mode):
+    def pdf_dual_mode(self, dual_path, from_mode, to_mode, trans_first=True):
         """Convert a pdf2zh_next dual file between LR and alternating-page TB.
 
         The input may already use the canonical ``.LR_dual.pdf`` or
@@ -271,7 +271,7 @@ class Cropper():
                 if os.path.abspath(str(dual_path)) != os.path.abspath(TB_dual_path):
                     shutil.copyfile(dual_path, TB_dual_path)
                 source = TB_dual_path
-            self.merge_pdf(source, LR_dual_path)
+            self.merge_pdf(source, LR_dual_path, trans_first=trans_first)
             return LR_dual_path, TB_dual_path
 
         if from_mode == 'LR' and to_mode == 'TB':
