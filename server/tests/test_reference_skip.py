@@ -79,6 +79,47 @@ class ReferenceRegionTests(unittest.TestCase):
         self.assertEqual(len(ids), 3)
         self.assertNotIn(id(doc.page[2].pdf_paragraph[0]), ids)
 
+    def test_wrapped_entries_keep_bibliography_open(self):
+        # 每条被切成 5 个碎片, 只有条目开头碎片是引用形态:
+        # 页级密度会跌破 30%, 但两个引用形态的条目开头仍足以确认为文献页。
+        doc = document(
+            *[[paragraph("Body of the study with analysis text.")]
+              for _ in range(10)],
+            [paragraph("References", "title"),
+             paragraph("[1] Q. Liu and S. Smith and T. Brown"),
+             paragraph("Pollux co-adaptive cluster scheduling"),
+             paragraph("for goodput optimized deep learning"),
+             paragraph("workloads in large shared clusters"),
+             paragraph("of gpu nodes, proceedings paper."),
+             paragraph("[2] A. Peng and B. Shang and C. Doe"),
+             paragraph("codifying character logic in"),
+             paragraph("role playing language agents for"),
+             paragraph("interactive systems and long"),
+             paragraph("conversations, journal article.")],
+            [paragraph("[3] C. Doe and D. Roe and E. Moe"),
+             paragraph("cluster scheduling with elastic"),
+             paragraph("resource allocation policies and"),
+             paragraph("fairness constraints under"),
+             paragraph("heterogeneous hardware.")],
+        )
+        ids = reference_skip.find_reference_paragraph_ids(doc)
+        self.assertEqual(len(ids), 10)
+
+    def test_author_contribution_prose_is_not_entry_evidence(self):
+        # "Chen, L. designed ..." 与文献条目开头同形, 但不是引用形态:
+        # 不计入条目开头证据, 密度不足时照常退出文献区。
+        doc = document(
+            [paragraph("References", "title"),
+             paragraph("[1] Q. Liu, Pollux scheduling, doi 10.1145/1234"),
+             paragraph("[2] A. Peng, Role-playing agents, arXiv:2606.17016")],
+            [paragraph("Chen, L. designed the experiments and draft."),
+             paragraph("Wang, M. analyzed the data and figures."),
+             paragraph("The funders had no role in the study.")],
+        )
+        ids = reference_skip.find_reference_paragraph_ids(doc)
+        for para in doc.page[1].pdf_paragraph:
+            self.assertNotIn(id(para), ids)
+
     def test_unknown_version_fails_closed(self):
         with patch.object(reference_skip, "version", return_value="0.6.2"):
             self.assertFalse(reference_skip.policy_supported())
