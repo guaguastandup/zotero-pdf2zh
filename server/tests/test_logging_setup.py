@@ -25,8 +25,8 @@ from utils.logging_setup import (
 class LoggingSetupTests(unittest.TestCase):
     def test_redact_secrets_scrubs_keys_tokens_and_urls(self):
         raw = (
-            "api_key=sk-1234567890abcdef123456 "
-            "TENCENTCLOUD_SECRET_ID=AKIDsecret123456 "
+            "api_key=sk-1234567890abcdef123456 "  # gitleaks:allow
+            "TENCENTCLOUD_SECRET_ID=AKIDsecret123456 "  # gitleaks:allow
             "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload "
             "url=https://user:superpass@api.example.com/v1?api_key=mysecret&model=deepseek"
         )
@@ -42,7 +42,7 @@ class LoggingSetupTests(unittest.TestCase):
         cmd = [
             "pdf2zh_next",
             "--openai-api-key",
-            "sk-secret-value-999999999",
+            "sk-secret-value-999999999",  # gitleaks:allow
             "--deepseek-token=tok_abcdef123456",
             "--lang-out",
             "zh",
@@ -65,7 +65,7 @@ class LoggingSetupTests(unittest.TestCase):
             with redirect_stdout(buf):
                 with request_log_context("req123456789"):
                     with task_log_context("abcd1234-5678-9999"):
-                        logger.info("hello api_key=sk-1234567890abcdef123456")
+                        logger.info("hello api_key=sk-1234567890abcdef123456")  # gitleaks:allow
 
             console_out = buf.getvalue()
             self.assertIn("[task:abcd1234]", console_out)
