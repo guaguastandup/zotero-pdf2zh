@@ -2,39 +2,123 @@ import os
 import codecs
 import re
 import select
+import signal
 import subprocess
 import sys
 import threading
 from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
+from utils.log_tee import log_raw_text
 from utils.table_runtime import prepare_table_runtime_command
+
+
+class TaskCancelledError(Exception):
+    """Raised when a running translation subprocess is cancelled by the user."""
+
+
+def _terminate_process(process):
+    """Gracefully terminate a subprocess (and its POSIX process group), escalating to kill if needed."""
+    if process is None or process.poll() is not None:
+        return
+    try:
+        if sys.platform != "win32":
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except (ProcessLookupError, PermissionError, OSError):
+                process.terminate()
+        else:
+            process.terminate()
+    except Exception:
+        pass
+
+    def _escalate_kill():
+        try:
+            process.wait(timeout=3.0)
+        except subprocess.TimeoutExpired:
+            try:
+                if sys.platform != "win32":
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except (ProcessLookupError, PermissionError, OSError):
+                        process.kill()
+                else:
+                    process.kill()
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+    threading.Thread(target=_escalate_kill, daemon=True).start()
 
 import collections
 import threading as _threading
 
-# 引擎输出的尾部行缓冲: 错误分类和无产物诊断的数据源。
-# 引擎输出本身仍完整直写终端, 这里只保留最后若干行供程序化读取。
-# 按任务隔离: 不同引擎的任务可并发执行, 全局缓冲会把别的任务的
-# 进度行混进本任务的错误解读, 因此以 task_id 为键各存一份。
-_ENGINE_TAILS: dict = {}
+from utils.log_tee import sanitize_log_text
+
+# 引擎输出的尾部行缓冲: 错误分类、无产物诊断与网页单任务日志抽屉的数据源。
+# 采用有界 LRU OrderedDict 保留最近 60 个任务的尾部日志，既供运行中/结束后网页端随时查看，
+# 又防止长期运行后内存随历史任务数无限增长。
+_ENGINE_TAILS: "collections.OrderedDict[str, collections.deque]" = collections.OrderedDict()
 _ENGINE_TAIL_LOCK = _threading.Lock()
-_TAIL_MAX_LINES = 120
+_TAIL_MAX_LINES = 160
+_MAX_RETAINED_TASKS = 60
+
+# rich 的 ANSI 颜色/超链接/光标控制序列, 展示给用户前要清除。
+_ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+_ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+_OSC_LEFTOVER_RE = re.compile(r"\]?8;;[^ ]*")
+
+
+def _clean_engine_line(line: str) -> str:
+    line = _ANSI_OSC_RE.sub("", line)
+    line = _ANSI_CSI_RE.sub("", line)
+    line = _CONTROL_RE.sub("", line)
+    line = _OSC_LEFTOVER_RE.sub("", line)
+    return " ".join(line.split()).strip()
 
 
 def _record_engine_text(text, task_id=None):
     if not task_id:
         return
-    for line in str(text or '').splitlines():
-        line = line.strip()
-        if not line:
+    raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    for line in raw.splitlines():
+        cleaned = sanitize_log_text(_clean_engine_line(line))
+        if not cleaned:
             continue
         with _ENGINE_TAIL_LOCK:
             tail = _ENGINE_TAILS.get(task_id)
             if tail is None:
                 tail = collections.deque(maxlen=_TAIL_MAX_LINES)
                 _ENGINE_TAILS[task_id] = tail
-            tail.append(line)
+                while len(_ENGINE_TAILS) > _MAX_RETAINED_TASKS:
+                    _ENGINE_TAILS.popitem(last=False)
+            else:
+                _ENGINE_TAILS.move_to_end(task_id)
+            if tail and tail[-1] == cleaned:
+                continue
+            tail.append(cleaned)
+
+
+def append_task_log(task_id, text):
+    """向单任务日志缓冲追加一条状态或引擎日志行（自动时间戳与脱敏）。"""
+    if not task_id or not text:
+        return
+    ts = datetime.now().strftime("%H:%M:%S")
+    for ln in str(text).splitlines():
+        ln = ln.strip()
+        if ln:
+            _record_engine_text(f"[{ts}] {ln}", task_id=task_id)
+
+
+def get_task_log_lines(task_id, max_lines=160):
+    """返回指定任务的清洁日志行列表，供网页端单任务日志抽屉展示。"""
+    if not task_id:
+        return []
+    with _ENGINE_TAIL_LOCK:
+        items = list(_ENGINE_TAILS.get(task_id) or ())
+    return items[-max(1, int(max_lines)):]
 
 
 def recent_engine_output(n=40, task_id=None):
@@ -45,28 +129,12 @@ def recent_engine_output(n=40, task_id=None):
 
 
 def clear_engine_tail(task_id):
-    """任务结束后释放尾部缓冲, 防止字典随任务数无限增长。"""
+    """裁剪超限的历史任务日志缓冲，保留最近任务的日志供网页端随时查阅。"""
     if not task_id:
         return
     with _ENGINE_TAIL_LOCK:
-        _ENGINE_TAILS.pop(task_id, None)
-
-
-# rich 的 ANSI 颜色/超链接/光标控制序列, 展示给用户前要清除。
-_ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
-_ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
-_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
-
-
-_OSC_LEFTOVER_RE = re.compile(r"\]?8;;[^ ]*")
-
-
-def _clean_engine_line(line: str) -> str:
-    line = _ANSI_OSC_RE.sub("", line)
-    line = _ANSI_CSI_RE.sub("", line)
-    line = _CONTROL_RE.sub("", line)
-    line = _OSC_LEFTOVER_RE.sub("", line)
-    return " ".join(line.split()).strip()
+        while len(_ENGINE_TAILS) > _MAX_RETAINED_TASKS:
+            _ENGINE_TAILS.popitem(last=False)
 
 
 def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
@@ -88,8 +156,12 @@ def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
                 "exception" in lower or "warning" in lower):
             picked.append(cleaned[:240])
     return "\n".join(reversed(picked))
+
+
 from utils.environment_lifecycle import managed_python_env
 from utils.task_manager import task_manager
+
+task_manager.set_log_hook(append_task_log)
 
 # 参考文献跳过状态标记(短 ASCII, 不受 rich 折行影响): table_runner 子进程
 # 打印, 这里翻译成用户可读的任务消息——否则"开关没生效"只有终端日志可查,
@@ -147,6 +219,18 @@ ANSI_ESCAPE = re.compile(r"(?:\x1B[@-_]|[\x80-\x9F])[0-?]*[ -/]*[@-~]")
 # 🌟 新增：专门针对 pdf2zh (tqdm) 进度条的精准捕获！
 # 特征：匹配竖线 "|" 加上 " 3/17 [" 这样的格式
 PDF2ZH_TQDM_RE = re.compile(r"\|\s*(\d+)/(\d+)\s+\[")
+
+# 首次运行下载字体/排版模型资产及提取术语表阶段识别（当 progress 仍为 0 时提供清晰中文状态）
+_ASSET_DOWNLOAD_RE = re.compile(
+    r"(?:\bdownload(?:ing)?\b.*?(?:assets?|models?|fonts?|weights?|\.onnx|\.ttf|\.otf|huggingface|hf_hub))"
+    r"|(?:\bfetching\s+\d+\s+files\b)"
+    r"|(?:huggingface\.co|\.onnx\b|NotoSans|SourceHan|GoNoto)",
+    re.IGNORECASE,
+)
+_GLOSSARY_EXTRACT_RE = re.compile(
+    r"(?:auto[-\s_]?extract(?:ing)?\s+glossary|extract\s+glossary)",
+    re.IGNORECASE,
+)
 
 WINDOWS_MONITOR_INTERVAL = 0.05
 WINDOWS_CONSOLE_SCAN_ROWS = 220
@@ -273,6 +357,7 @@ def _write_pty_chunk(data, leftover, task_id):
         _record_engine_text(text, task_id)
         return leftover
     text, leftover = _decode_pty_utf8(data, leftover)
+    log_raw_text(text)
     _parse_progress(text, task_id)
     _record_engine_text(text, task_id)
     return leftover
@@ -280,47 +365,54 @@ def _write_pty_chunk(data, leftover, task_id):
 
 def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
     """Execute translation command and update task progress in real time."""
-    final_cmd = cmd
-    final_env = os.environ.copy()
-    final_env["PYTHONUNBUFFERED"] = "1"
-    final_env["FORCE_COLOR"] = "1"
-    final_env["FORCE_TERMINAL"] = "1"
-    final_env.pop("NO_COLOR", None)
-    final_env["TERM"] = "xterm-256color"
+    with task_manager.bind_current_task(task_id):
+        final_cmd = cmd
+        final_env = os.environ.copy()
+        final_env["PYTHONUNBUFFERED"] = "1"
+        final_env["FORCE_COLOR"] = "1"
+        final_env["FORCE_TERMINAL"] = "1"
+        final_env.pop("NO_COLOR", None)
+        final_env["TERM"] = "xterm-256color"
 
-    cols, rows = _detect_terminal_size()
-    child_cols, child_rows = _child_terminal_size(cols, rows)
-    _apply_terminal_size_env(final_env, child_cols, child_rows)
-
-    if args.enable_venv and env_manager:
-        venv_cmd, venv_env = env_manager.get_command_and_env(cmd)
-        final_cmd = venv_cmd
-        final_env.update(venv_env)
-        final_env = managed_python_env(final_env)
-        # venv env is copied from os.environ and would undo COLUMNS/LINES.
+        cols, rows = _detect_terminal_size()
+        child_cols, child_rows = _child_terminal_size(cols, rows)
         _apply_terminal_size_env(final_env, child_cols, child_rows)
 
-    if extra_env:
-        final_env.update(extra_env)
+        if args.enable_venv and env_manager:
+            venv_cmd, venv_env = env_manager.get_command_and_env(cmd)
+            final_cmd = venv_cmd
+            final_env.update(venv_env)
+            final_env = managed_python_env(final_env)
+            # venv env is copied from os.environ and would undo COLUMNS/LINES.
+            _apply_terminal_size_env(final_env, child_cols, child_rows)
 
-    # DeepSeek V4 is special: the plugin stores the user's choice in generic
-    # extraData, while pdf2zh_next 2.9+ exposes that choice as explicit CLI
-    # flags. Validate the exact runtime that will be executed, then add those
-    # flags before any translation/API request begins.
-    delegated = (
-        not args.enable_venv and cmd[0] == "pdf2zh_next"
-        and final_env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1"
-    )
-    if not delegated:
-        final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
-        final_cmd = prepare_table_runtime_command(final_cmd)
+        if extra_env:
+            final_env.update(extra_env)
 
-    print(f"[execute_with_progress] {' '.join(final_cmd)}\n")
+        # DeepSeek V4 is special: the plugin stores the user's choice in generic
+        # extraData, while pdf2zh_next 2.9+ exposes that choice as explicit CLI
+        # flags. Validate the exact runtime that will be executed, then add those
+        # flags before any translation/API request begins.
+        delegated = (
+            not args.enable_venv and cmd[0] == "pdf2zh_next"
+            and final_env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1"
+        )
+        if not delegated:
+            final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
+            final_cmd = prepare_table_runtime_command(final_cmd)
 
-    if sys.platform != "win32":
-        _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
-    else:
-        _execute_with_inherit(final_cmd, final_env, task_id, cols)
+        if task_id and task_manager.is_cancelled(task_id):
+            raise TaskCancelledError("用户已取消此任务。")
+
+        if task_id and (task_manager.get_task(task_id) or {}).get("progress", 0) == 0:
+            task_manager.report_stage("翻译引擎已启动，正在解析 PDF 版面...", task_id=task_id)
+
+        print(f"[execute_with_progress] {' '.join(final_cmd)}\n")
+
+        if sys.platform != "win32":
+            _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
+        else:
+            _execute_with_inherit(final_cmd, final_env, task_id, cols)
 
 def _parse_progress(text, task_id):
     """Parse progress info from text and update task_manager."""
@@ -400,6 +492,20 @@ def _parse_progress(text, task_id):
             })
             # 【新增调试日志】记录 Legacy 正则是不是抓错了
             # _debug_progress_log("MATCH_LEGACY", curr=curr, total=total, pct=pct)
+            return
+
+    current_task = task_manager.get_task(task_id) or {}
+    if current_task.get("progress", 0) == 0:
+        if _ASSET_DOWNLOAD_RE.search(clean):
+            task_manager.report_stage(
+                "首次运行：正在下载字体与排版模型资源，请稍候...",
+                task_id=task_id,
+            )
+        elif _GLOSSARY_EXTRACT_RE.search(clean):
+            task_manager.report_stage(
+                "正在自动提取全文术语表...",
+                task_id=task_id,
+            )
 
 # def _parse_progress(text, task_id):
 #     """Parse progress info from text and update task_manager."""
@@ -470,6 +576,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
             env=final_env,
             bufsize=0,
             close_fds=True,
+            start_new_session=True,
         )
     except BaseException:
         os.close(master_fd)
@@ -477,8 +584,12 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
     finally:
         os.close(slave_fd)
     leftover = b""
+    stopper = lambda: _terminate_process(process)
 
     try:
+        if task_id and not task_manager.set_stopper(task_id, stopper):
+            raise TaskCancelledError("用户已取消此任务。")
+
         while True:
             readable, _, _ = select.select([master_fd], [], [], 0.1)
             if master_fd in readable:
@@ -506,6 +617,8 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
                 break
 
         return_code = process.wait()
+        if task_id and task_manager.is_cancelled(task_id):
+            raise TaskCancelledError("用户已取消此任务。")
         if return_code != 0:
             raise subprocess.CalledProcessError(
                 return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
@@ -513,10 +626,17 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
 
     except Exception:
         if process.poll() is None:
-            process.kill()
-        process.wait()
+            _terminate_process(process)
+        try:
+            process.wait(timeout=3.0)
+        except Exception:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
         raise
     finally:
+        if task_id:
+            task_manager.clear_stopper(task_id, stopper)
         os.close(master_fd)
 
 
@@ -644,6 +764,13 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
                 if step_m and row >= latest_step_row:
                     latest_step = step_m.group(1).strip()
                     latest_step_row = row
+                elif locked_total is None and row >= latest_step_row:
+                    if _ASSET_DOWNLOAD_RE.search(line):
+                        latest_step = "首次运行：正在下载字体与排版模型资源，请稍候..."
+                        latest_step_row = row
+                    elif _GLOSSARY_EXTRACT_RE.search(line):
+                        latest_step = "正在自动提取全文术语表..."
+                        latest_step_row = row
 
                 m = MAIN_PROGRESS_RE.search(line)
                 if not m:
@@ -682,32 +809,16 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
                         last_curr = curr
                         # Keep 100% for final completion update only.
                         pct = 99 if curr >= total else int((curr / total) * 100)
+                        progress_msg = f"translate {curr}/{total}"
                         task_manager.update_task(task_id, {
                             "progress": pct,
                             "status": "running",
-                            "message": f"translate {curr}/{total}",
+                            "message": progress_msg,
                         })
-                        # _debug_progress_log(
-                        #     "PARSE_PROGRESS",
-                        #     task_id=task_id,
-                        #     row=row,
-                        #     curr=curr,
-                        #     total=total,
-                        #     pct=pct,
-                        #     locked_total=locked_total,
-                        # )
+                        append_task_log(task_id, f"{progress_msg} ({pct}%)")
+                        log_raw_text(f"[win-console {task_id[:8]}] {progress_msg} ({pct}%)\n")
             else:
                 idle_ticks += 1
-                if idle_ticks % 40 == 0:
-                    pass  # _debug_progress_log(
-                    #     "PARSE_IDLE",
-                    #     task_id=task_id,
-                    #     cursor=cursor_y,
-                    #     start=start_row,
-                    #     end=end_row,
-                    #     locked_total=locked_total,
-                    #     sample=translate_line_sample,
-                    # )
 
             if latest_step and latest_step != last_step:
                 last_step = latest_step
@@ -715,6 +826,8 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
                     "status": "running",
                     "message": latest_step,
                 })
+                append_task_log(task_id, latest_step)
+                log_raw_text(f"[win-console {task_id[:8]}] {latest_step}\n")
                 # _debug_progress_log("PARSE_STEP", task_id=task_id, step=latest_step)
         except Exception as e:
             err_text = str(e)
@@ -834,6 +947,7 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
         bufsize=0,
         text=False,
     )
+    stopper = lambda: _terminate_process(process)
 
     def _drain_stderr():
         try:
@@ -867,8 +981,12 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
 
     return_code = None
     try:
+        if task_id and not task_manager.set_stopper(task_id, stopper):
+            raise TaskCancelledError("用户已取消此任务。")
         return_code = process.wait()
     finally:
+        if task_id:
+            task_manager.clear_stopper(task_id, stopper)
         stop_event.set()
         monitor_thread.join(timeout=1.5)
         width_guard_thread.join(timeout=1.0)
@@ -876,6 +994,8 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
 
     # _debug_progress_log("EXECUTE_END", task_id=task_id, return_code=return_code)
 
+    if task_id and task_manager.is_cancelled(task_id):
+        raise TaskCancelledError("用户已取消此任务。")
     if return_code != 0:
         raise subprocess.CalledProcessError(
             return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)

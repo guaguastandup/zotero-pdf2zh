@@ -11,7 +11,7 @@
 
 Utilisez [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) et [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) dans Zotero pour la traduction de PDF
 
-Version v4.1.8 | [Ancienne version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+Version v4.1.9 | [Ancienne version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
 
 **📝 Langues disponibles:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -173,7 +173,7 @@ python server.py --env_tool=conda
 
 ## Étape 4 : Télécharger et Installer le Plugin
 
-Téléchargez v4.1.8 [ici](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
+Téléchargez v4.1.9 [ici](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
 
 Dans Zotero, ouvrez "Outils → Plugins", faites glisser le fichier xpi pour installer. Redémarrez Zotero si nécessaire.
 

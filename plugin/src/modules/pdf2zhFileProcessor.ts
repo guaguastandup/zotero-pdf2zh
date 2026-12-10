@@ -59,6 +59,7 @@ export class FileProcessor {
                 const outcome = await PDF2zhHelperFactory.processSingleFile(
                     task,
                     report,
+                    { suppressAlert: tasks.length > 1 },
                 );
                 if (outcome === "cancelled") cancelled++;
                 else succeeded++;

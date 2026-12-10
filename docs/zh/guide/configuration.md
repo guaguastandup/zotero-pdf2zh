@@ -2,7 +2,7 @@
 
 逐项查阅设置及默认值，请看[插件设置字段说明](./settings-reference.md)。
 
-本文说明 v4.1.8 与当前 main 源码中的设置。源码版新增功能请以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+本文说明 v4.1.9 源码中的设置。源码版新增功能请以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
 ## 附件标题模板
 

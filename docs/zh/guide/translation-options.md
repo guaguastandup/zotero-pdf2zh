@@ -1,6 +1,6 @@
 # 翻译选项
 
-本文档对应 Zotero PDF2zh **v4.1.8**。
+本文档对应 Zotero PDF2zh **v4.1.9**。
 
 在 Zotero 中选中论文条目或 PDF 附件，右键打开「PDF2zh」菜单。
 

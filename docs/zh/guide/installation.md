@@ -1,8 +1,8 @@
 # 安装指南
 
-GitHub Releases 当前提供 **v4.1.8**。发布包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`；当前 `main` 源码同样显示 4.1.8，但固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
+已发布的 **v4.1.8** 安装包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`。当前源码版本是 **4.1.9**，固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。
 
-本文档适用于 Zotero PDF2zh **v4.1.8**。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
+本文档适用于 Zotero PDF2zh **v4.1.9**。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
 
 已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
 
@@ -83,7 +83,7 @@ uv --version
 | macOS | `Start-Server.command`（Finder） |
 | Linux 桌面 | `Start-Server.desktop`（文件管理器，如有提示请选择“允许启动”） |
 
-启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时从 Astral 官网下载到当前目录的 `.launcher-tools`，再用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里填入 `http://127.0.0.1:8890` 并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
+启动器会打开终端，按自身所在目录启动服务。首次使用优先复用已有的 uv；找不到时先从 Astral 官网下载到当前目录的 `.launcher-tools`，失败后再从国内备用镜像 uv.agentsmirror.com 下载官方 uv 程序。随后用 uv 准备 Python 3.12 和 Server 依赖。首次准备需要联网，翻译引擎依赖仍在第一次翻译时安装。看到监听地址后，保持窗口打开，在 Zotero 设置里填入 `http://127.0.0.1:8890` 并点“检查连接”。再次启动会识别同端口正在运行的 PDF2zh。
 
 启动器会先按现有配置准备环境；失败时自动依次尝试清华、中科大和官方 PyPI 源，无需手动切换。自动换源仅用于启动前的 Python 依赖准备，不会因 Server 运行失败而重复启动，也不改变翻译服务 API。uv 工具、Python 解释器及 BabelDOC assets 下载失败需按对应错误排查。
 

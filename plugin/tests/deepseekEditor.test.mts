@@ -249,3 +249,87 @@ test("V4 saves on an older server while unknown DeepSeek spellings stay editable
     assert.equal(invalid.closed, false);
     assert.deepEqual(invalid.alerts, ["deepseekNonFlashSpellingAlert"]);
 });
+
+test("advisory probe disables DeepSeek V4 thinking and diagnoses common errors without blocking save", async () => {
+    const recordedBodies: string[] = [];
+    let mockResponse = {
+        status: 200,
+        responseText: '{"id":"1","choices":[]}',
+    };
+    const fields: Record<string, { value: string }> = {
+        service: { value: "deepseek" },
+        model: { value: "deepseek-v4-flash" },
+        apiKey: { value: "placeholder" },
+        apiUrl: { value: "" },
+    };
+    const win: Record<string, unknown> = {};
+    runInNewContext(
+        readFileSync(
+            new URL(
+                "../addon/content/llmApiEditorEnhancements.js",
+                import.meta.url,
+            ),
+            "utf8",
+        ),
+        {
+            window: win,
+            document: {
+                documentElement: { lang: "zh-CN" },
+                querySelector: () => null,
+                getElementById: (id: string) => fields[id] || null,
+                addEventListener: () => {},
+            },
+            fetch: async (_target: string, init?: { body?: string }) => {
+                recordedBodies.push(init?.body || "");
+                return {
+                    status: mockResponse.status,
+                    text: async () => mockResponse.responseText,
+                };
+            },
+        },
+    );
+
+    const runProbe = win.__pdf2zhRunAdvisoryConnectionProbe as (
+        opts?: Record<string, string>,
+    ) => Promise<{ kind: string; message: string }>;
+    assert.equal(typeof runProbe, "function");
+
+    // 1. DeepSeek V4 probe disables reasoning tokens and succeeds
+    const okRes = await runProbe();
+    assert.equal(okRes.kind, "ok");
+    assert.match(okRes.message, /连接正常/);
+    const sent = JSON.parse(recordedBodies[0] || "{}");
+    assert.equal(sent.max_tokens, 1);
+    assert.deepEqual(sent.thinking, { type: "disabled" });
+
+    // 2. Quota exceeded returns friendly quota guidance
+    mockResponse = {
+        status: 429,
+        responseText: '{"error":{"code":"insufficient_quota"}}',
+    };
+    fields.service.value = "openai";
+    fields.model.value = "gpt-4o-mini";
+    const quotaRes = await runProbe();
+    assert.equal(quotaRes.kind, "error");
+    assert.match(quotaRes.message, /余额或额度不足/);
+
+    // 3. HTML page returned on wrong Base URL
+    mockResponse = {
+        status: 200,
+        responseText: "<!DOCTYPE html><html><body>Console</body></html>",
+    };
+    const htmlRes = await runProbe();
+    assert.equal(htmlRes.kind, "error");
+    assert.match(htmlRes.message, /网页而非 API/);
+
+    // 4. Ollama local service checks whether model is pulled
+    mockResponse = {
+        status: 200,
+        responseText: '{"models":[{"name":"qwen2.5:7b"}]}',
+    };
+    fields.service.value = "ollama";
+    fields.model.value = "llama3.1:8b";
+    const ollamaMissing = await runProbe();
+    assert.equal(ollamaMissing.kind, "error");
+    assert.match(ollamaMissing.message, /ollama pull/);
+});

@@ -24,6 +24,7 @@ from utils.environment_lifecycle import maybe_prompt_existing_user_update
 from utils.environment_lifecycle import resolve_environment_python
 from utils.environment_lifecycle import transactional_install_or_update
 from utils.environment_lifecycle import validate_environment
+from utils.task_manager import task_manager
 
 DEFAULT_MIRROR_SOURCE = "https://mirrors.ustc.edu.cn/pypi/simple"
 PYPI_SOURCE = "https://pypi.org/simple"
@@ -317,6 +318,9 @@ class VirtualEnvManager:
         if repair_candidates:
             repair_tool, _ = repair_candidates[0]
             print(f"🔧 检测到 {repair_tool} 环境不完整，将直接安装缺失依赖。")
+            task_manager.report_stage(
+                f"检测到 {engine} 环境缺少依赖，正在自动修复（可能需要数分钟）..."
+            )
             if self.install_packages(engine, repair_tool, force_reinstall=True):
                 return True
 
@@ -343,6 +347,9 @@ class VirtualEnvManager:
             if not self.check_envtool(envtool):
                 continue
             print(f"🔧 首次创建 {engine} 环境，将使用 {envtool} 安装。")
+            task_manager.report_stage(
+                f"首次运行：正在使用 {envtool} 安装 {engine} 翻译引擎环境（约需 1-3 分钟）..."
+            )
             if self.install_packages(engine, envtool):
                 return True
             print(f"⚠️ {envtool} 首次安装失败；不会自动切换到其他环境工具。")

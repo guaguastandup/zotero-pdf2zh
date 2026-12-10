@@ -19,19 +19,35 @@
       /* ========== Header ========== */
       .header {
         background: white;
-        border-radius: 12px;
+        border-radius: 12px 12px 0 0;
         padding: 24px 30px;
         margin-bottom: 0;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        box-shadow: 0 4px 20px rgba(0,0,0,0.08);
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 16px;
+        flex-wrap: wrap;
       }
+      .header-left { display: flex; align-items: center; gap: 16px; }
+      .header-right { display: flex; align-items: center; gap: 10px; }
       .header-icon { width: 48px; height: 48px; border-radius: 10px; }
       .header-text h1 { color: #667eea; font-size: 26px; }
       .header-text p { color: #888; font-size: 13px; margin-top: 4px; }
       .header-text p a { color: #667eea; text-decoration: none; }
       .header-text p a:hover { text-decoration: underline; }
+      .lang-toggle {
+        border: 1px solid #dfe5ff;
+        background: #f0f2ff;
+        color: #5568d3;
+        border-radius: 18px;
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .lang-toggle:hover { background: #e0e4ff; border-color: #b0baff; }
 
       /* ========== Tab Navigation ========== */
       .tab-nav {
@@ -39,7 +55,7 @@
         background: white;
         border-radius: 0 0 12px 12px;
         padding: 0 20px;
-        box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        box-shadow: 0 4px 20px rgba(0,0,0,0.08);
         margin-bottom: 20px;
         overflow-x: auto;
       }
@@ -82,7 +98,7 @@
       .notice-banner strong { color: #d48806; }
       .notice-banner a { color: #667eea; font-weight: 600; }
 
-      /* ========== Help Section ========== */
+      /* ========== Help & Doctor Grids ========== */
       .help-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -95,6 +111,7 @@
         padding: 24px;
         box-shadow: 0 2px 12px rgba(0,0,0,0.06);
       }
+      .help-card.full-span { grid-column: 1 / -1; }
       .help-card h3 {
         font-size: 15px;
         font-weight: 600;
@@ -102,6 +119,7 @@
         margin-bottom: 14px;
         display: flex;
         align-items: center;
+        justify-content: space-between;
         gap: 8px;
       }
       .glossary-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -121,10 +139,10 @@
       .help-link-list a:hover { text-decoration: underline; }
       .help-link-list .link-desc { color: #999; font-size: 12px; margin-top: 2px; }
       .config-display { font-size: 13px; color: #555; }
-      .config-row { display: flex; justify-content: space-between; padding: 5px 0; border-bottom: 1px solid #f0f0f0; }
+      .config-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid #f0f0f0; }
       .config-row:last-child { border-bottom: none; }
-      .config-key { font-weight: 500; color: #333; }
-      .config-val { color: #667eea; font-family: 'SF Mono', Consolas, monospace; font-size: 12px; }
+      .config-key { font-weight: 500; color: #333; white-space: nowrap; }
+      .config-val { color: #667eea; font-family: 'SF Mono', Consolas, monospace; font-size: 12px; text-align: right; word-break: break-all; }
 
       /* ========== Status Card (Tasks Tab) ========== */
       .status-card {
@@ -146,6 +164,32 @@
       .status-subtitle { margin-top: 6px; font-size: 12px; color: #888; }
       .status-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
 
+      /* Concurrency control */
+      .concurrency-control {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: #f8f9ff;
+        border: 1px solid #dfe5ff;
+        border-radius: 20px;
+        padding: 4px 10px;
+        font-size: 12px;
+        color: #5568d3;
+        font-weight: 600;
+      }
+      .concurrency-control select {
+        border: 1px solid #cfd8ff;
+        background: white;
+        color: #333;
+        border-radius: 12px;
+        padding: 2px 8px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        outline: none;
+      }
+      .concurrency-control select:focus { border-color: #667eea; }
+
       /* Segmented buttons */
       .segmented { display: inline-flex; background: #f0f2ff; border: 1px solid #dfe5ff; border-radius: 10px; overflow: hidden; }
       .seg-btn {
@@ -158,6 +202,8 @@
 
       .status-badge { padding: 8px 16px; border-radius: 20px; font-size: 14px; font-weight: 600; }
       .status-badge.active { background: #e3fcef; color: #00a86b; }
+      .status-badge.warn { background: #fff7e6; color: #d48806; }
+      .status-badge.error { background: #ffebee; color: #c62828; }
       .status-badge.idle { background: #f0f0f0; color: #666; }
 
       /* Sound toggle */
@@ -173,7 +219,7 @@
       .action-btn {
         border: 1px solid #dfe5ff; background: #f0f2ff; color: #5568d3;
         border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600;
-        transition: all 0.2s; line-height: 1;
+        transition: all 0.2s; line-height: 1.2; padding: 5px 10px;
       }
       .action-btn:hover { background: #e0e4ff; border-color: #b0baff; }
 
@@ -184,12 +230,14 @@
         border-left: 4px solid #667eea; transition: all 0.3s;
       }
       .task-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+      .task-card.queued { border-left-color: #faad14; }
       .task-card.completed { border-left-color: #2e7d32; }
       .task-card.failed { border-left-color: #c62828; }
-      .task-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
-      .task-filename { font-size: 16px; font-weight: 600; color: #333; }
-      .task-badge { padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+      .task-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 15px; }
+      .task-filename { font-size: 16px; font-weight: 600; color: #333; word-break: break-all; flex: 1; }
+      .task-badge { padding: 4px 12px; border-radius: 12px; font-size: 12px; font-weight: 600; white-space: nowrap; }
       .task-badge.active { background: #e3fcef; color: #00a86b; }
+      .task-badge.queued { background: #fff7e6; color: #d48806; }
       .task-badge.completed { background: #e8f5e9; color: #2e7d32; }
       .task-badge.failed { background: #ffebee; color: #c62828; }
       .task-badge.cancelled { background: #eee; color: #555; }
@@ -204,12 +252,40 @@
       .task-info-item { display: flex; flex-direction: column; }
       .task-info-label { color: #666; font-size: 11px; margin-bottom: 2px; }
       .task-info-value { color: #333; font-weight: 500; }
-      .task-message { margin-top: 10px; padding: 8px 12px; background: #fff3cd; border-radius: 6px; font-size: 13px; display: none; }
+      .task-message { margin-top: 10px; padding: 10px 12px; background: #fff3cd; border-radius: 6px; font-size: 13px; display: none; }
       .task-message.error { background: #ffebee; color: #c62828; }
       .task-message.success { background: #e8f5e9; color: #2e7d32; }
-      /* Per-task config toggle */
+      .error-diagnosis-box {
+        background: #fff8f8;
+        border: 1px solid #ffcdd2;
+        border-radius: 6px;
+        padding: 8px 10px;
+        margin-bottom: 8px;
+        color: #b71c1c;
+        font-size: 12.5px;
+        line-height: 1.55;
+      }
+      .fp-tag {
+        display: inline-block;
+        font-family: 'SF Mono', Consolas, monospace;
+        font-size: 11px;
+        background: #fce4ec;
+        color: #ad1457;
+        padding: 1px 6px;
+        border-radius: 4px;
+        margin-left: 6px;
+      }
+
+      /* Per-task toggles & log drawer */
+      .task-drawer-links {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-top: 10px;
+        flex-wrap: wrap;
+      }
       .task-config-toggle {
-        margin-top: 8px; font-size: 12px; color: #667eea; cursor: pointer;
+        font-size: 12px; color: #667eea; cursor: pointer;
         user-select: none; font-weight: 500;
       }
       .task-config-toggle:hover { text-decoration: underline; }
@@ -218,6 +294,22 @@
         border-radius: 6px; font-size: 12px; color: #555;
       }
       .task-config-detail.show { display: block; }
+      .task-log-drawer {
+        display: none;
+        margin-top: 8px;
+        padding: 10px 12px;
+        background: #1e1e2e;
+        color: #cdd6f4;
+        border-radius: 8px;
+        font-family: 'SF Mono', Consolas, Menlo, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        max-height: 240px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .task-log-drawer.show { display: block; }
 
       /* ========== History Section ========== */
       .history-card {
@@ -226,7 +318,7 @@
       }
       .history-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 25px; }
       .history-title { font-size: 20px; font-weight: 600; color: #333; }
-      .btn { border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; transition: background 0.3s; }
+      .btn { border: none; padding: 8px 16px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 600; transition: background 0.2s; }
       .refresh-btn { background: #667eea; color: white; }
       .refresh-btn:hover { background: #5568d3; }
       .clear-btn { background: #e57373; color: white; margin-left: 10px; }
@@ -236,23 +328,23 @@
         background: #f8f9fa; border-radius: 8px; padding: 15px 20px;
         border-left: 4px solid #667eea; cursor: pointer; transition: all 0.2s;
       }
-      .history-item:hover { transform: translateX(5px); background: #f1f3f5; }
+      .history-item:hover { transform: translateX(4px); background: #f1f3f5; }
       .history-item.failed { border-left-color: #c62828; }
       .history-item.success { border-left-color: #2e7d32; }
-      .history-summary { display: flex; justify-content: space-between; align-items: center; }
-      .history-filename { font-size: 16px; font-weight: 600; color: #333; }
+      .history-summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+      .history-filename { font-size: 16px; font-weight: 600; color: #333; word-break: break-all; }
       .history-time { font-size: 12px; color: #888; margin-top: 4px; }
       .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
       .status-dot.success { background-color: #2e7d32; }
       .status-dot.failed { background-color: #c62828; }
-      .status-text { font-size: 13px; font-weight: 600; color: #555; }
+      .status-text { font-size: 13px; font-weight: 600; color: #555; white-space: nowrap; }
       .history-details {
         display: none; margin-top: 15px; padding-top: 15px;
         border-top: 1px solid #e0e0e0; cursor: default;
       }
-      .history-item.expanded .history-details { display: block; animation: slideDown 0.3s ease; }
+      .history-item.expanded .history-details { display: block; animation: slideDown 0.25s ease; }
       .history-item.expanded { background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-      @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes slideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
       .meta-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; color: #555; margin-bottom: 10px; }
       .history-files { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
       .file-action-group { display: inline-flex; border: 1px solid #e0e0e0; border-radius: 6px; overflow: hidden; }
@@ -272,9 +364,41 @@
       .file-btn:hover { background: #f0f4ff; }
       .file-btn.download { border-right: 1px solid #e0e0e0; }
       .file-btn svg { width: 14px; height: 14px; }
-      .error-message { background: #ffebee; color: #c62828; padding: 10px; border-radius: 6px; margin-top: 10px; font-size: 13px; }
+      .error-message { background: #ffebee; color: #c62828; padding: 10px 12px; border-radius: 6px; margin-top: 10px; font-size: 13px; }
       .empty-state { text-align: center; padding: 60px 20px; color: #666; }
       .empty-state svg { width: 80px; height: 80px; margin-bottom: 20px; opacity: 0.3; }
+
+      /* ========== Doctor Section ========== */
+      .doctor-pill {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 10px;
+        font-size: 11px;
+        font-weight: 600;
+      }
+      .doctor-pill.ok { background: #e8f5e9; color: #2e7d32; }
+      .doctor-pill.warn { background: #fff7e6; color: #d48806; }
+      .doctor-pill.error { background: #ffebee; color: #c62828; }
+      .doctor-pill.pending { background: #f0f2f5; color: #666; }
+      .doctor-env-item {
+        padding: 10px 0;
+        border-bottom: 1px solid #f0f0f0;
+        font-size: 13px;
+      }
+      .doctor-env-item:last-child { border-bottom: none; }
+      .doctor-log-box {
+        background: #1e1e2e;
+        color: #cdd6f4;
+        border-radius: 8px;
+        padding: 12px 14px;
+        font-family: 'SF Mono', Consolas, Menlo, monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        max-height: 280px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
 
       /* ========== Modal ========== */
       .modal-overlay {
@@ -327,86 +451,92 @@
     <div class="container">
       <!-- Header -->
       <div class="header">
-        <img src="/favicon.svg" alt="icon" class="header-icon" />
-        <div class="header-text">
-          <h1>Zotero-PDF2zh</h1>
-          <p>by <a href="https://github.com/guaguastandup" target="_blank">guaguastandup</a> &middot; Zotero PDF 全文翻译插件</p>
+        <div class="header-left">
+          <img src="/favicon.svg" alt="icon" class="header-icon" />
+          <div class="header-text">
+            <h1>Zotero-PDF2zh</h1>
+            <p id="headerSubtitle">by <a href="https://github.com/guaguastandup" target="_blank">guaguastandup</a> &middot; <span data-i18n="headerTagline">Zotero PDF 全文翻译插件</span></p>
+          </div>
+        </div>
+        <div class="header-right">
+          <button class="lang-toggle" id="langToggleBtn" onclick="toggleLanguage()" title="Switch Language / 切换语言">EN / 中文</button>
         </div>
       </div>
 
       <!-- Tab Navigation -->
       <div class="tab-nav" id="tabNav">
-        <button class="tab-btn active" data-tab="help">帮助与信息</button>
-        <button class="tab-btn" data-tab="tasks">翻译任务 <span class="tab-badge" id="tabTaskBadge" style="display:none">0</span></button>
-        <button class="tab-btn" data-tab="history">翻译历史</button>
+        <button class="tab-btn" data-tab="help" data-i18n="tabHelp">帮助与信息</button>
+        <button class="tab-btn active" data-tab="tasks"><span data-i18n="tabTasks">翻译任务</span> <span class="tab-badge" id="tabTaskBadge" style="display:none">0</span></button>
+        <button class="tab-btn" data-tab="history" data-i18n="tabHistory">翻译历史</button>
+        <button class="tab-btn" data-tab="doctor" data-i18n="tabDoctor">环境自检与排障</button>
       </div>
 
       <!-- ==================== Tab: 帮助与信息 ==================== -->
-      <div class="tab-content active" id="tab-help">
-        <div class="notice-banner">
+      <div class="tab-content" id="tab-help">
+        <div class="notice-banner" id="helpNoticeBanner">
           <strong>欢迎访问项目主页：</strong>
           <a href="https://github.com/guaguastandup/zotero-pdf2zh" target="_blank">GitHub 仓库</a>
           （国内用户可访问 <a href="https://gitee.com/guaguastandup/zotero-pdf2zh" target="_blank">Gitee 镜像</a>）<br>
-          <strong>&#9888;&#65039; 遇到问题？</strong> 请前往
+          <strong>&#9888;&#65039; 遇到问题？</strong> 可先切换到上方「环境自检与排障」页一键检查环境并复制脱敏排障报告，或前往
           <a href="https://zotero-pdf2zh.github.io" target="_blank">官方文档</a>
           查看使用教程和常见问题汇总。
           <strong>注意：</strong>第三方教程可能已过时，请以官方文档为准。
         </div>
         <div class="help-grid">
           <div class="help-card">
-            <h3>&#128214; 文件类型说明</h3>
+            <h3>&#128214; <span data-i18n="helpFileTypes">文件类型说明</span></h3>
             <table class="glossary-table">
-              <tr><td>mono</td><td>纯译文 - 仅包含翻译后的内容</td></tr>
-              <tr><td>dual</td><td>双语对照 - 原文与译文上下对照排列</td></tr>
-              <tr><td>mono-cut</td><td>译文裁剪 - 对 mono 文件在宽度 1/2 处裁剪后上下拼接，适合手机阅读</td></tr>
-              <tr><td>dual-cut</td><td>双语裁剪 - 对 dual 文件在宽度 1/2 处裁剪后上下拼接，适合手机阅读</td></tr>
-              <tr><td>compare</td><td>左右对照 - 左边为原文，右边为译文</td></tr>
-              <tr><td>crop-compare</td><td>裁剪对照 - 仅针对双栏 PDF，先竖向裁剪为单栏，再左右拼接</td></tr>
-              <tr><td>LR_dual</td><td>左右双语 - 原文译文左右分栏排列（Left & Right 模式）</td></tr>
-              <tr><td>TB_dual</td><td>上下双语 - 原文译文交替分页排列（Top & Bottom 模式）</td></tr>
+              <tr><td>mono</td><td data-i18n="ftMonoDesc">纯译文 - 仅包含翻译后的内容</td></tr>
+              <tr><td>dual</td><td data-i18n="ftDualDesc">双语对照 - 原文与译文上下对照排列</td></tr>
+              <tr><td>mono-cut</td><td data-i18n="ftMonoCutDesc">译文裁剪 - 对 mono 文件在宽度 1/2 处裁剪后上下拼接，适合手机阅读</td></tr>
+              <tr><td>dual-cut</td><td data-i18n="ftDualCutDesc">双语裁剪 - 对 dual 文件在宽度 1/2 处裁剪后上下拼接，适合手机阅读</td></tr>
+              <tr><td>compare</td><td data-i18n="ftCompareDesc">左右对照 - 左边为原文，右边为译文</td></tr>
+              <tr><td>crop-compare</td><td data-i18n="ftCropCompareDesc">裁剪对照 - 仅针对双栏 PDF，先竖向裁剪为单栏，再左右拼接</td></tr>
+              <tr><td>LR_dual</td><td data-i18n="ftLRDesc">左右双语 - 原文译文左右分栏排列（Left &amp; Right 模式）</td></tr>
+              <tr><td>TB_dual</td><td data-i18n="ftTBDesc">上下双语 - 原文译文交替分页排列（Top &amp; Bottom 模式）</td></tr>
             </table>
           </div>
           <div class="help-card">
-            <h3>&#128279; 相关链接</h3>
+            <h3>&#128279; <span data-i18n="helpLinks">相关链接</span></h3>
             <ul class="help-link-list">
               <li>
-                <a href="https://github.com/guaguastandup/zotero-pdf2zh" target="_blank">GitHub 仓库</a>
-                <div class="link-desc">项目主页 - 源代码、Issue 反馈、版本发布</div>
+                <a href="https://github.com/guaguastandup/zotero-pdf2zh" target="_blank">GitHub</a>
+                <div class="link-desc" data-i18n="linkGithubDesc">项目主页 - 源代码、Issue 反馈、版本发布</div>
               </li>
               <li>
-                <a href="https://gitee.com/guaguastandup/zotero-pdf2zh" target="_blank">Gitee 镜像</a>
-                <div class="link-desc">国内镜像仓库（无法访问 GitHub 时使用）</div>
+                <a href="https://gitee.com/guaguastandup/zotero-pdf2zh" target="_blank">Gitee</a>
+                <div class="link-desc" data-i18n="linkGiteeDesc">国内镜像仓库（无法访问 GitHub 时使用）</div>
               </li>
               <li>
-                <a href="https://zotero-pdf2zh.github.io" target="_blank">官方文档</a>
-                <div class="link-desc">使用教程、常见问题、配置说明</div>
+                <a href="https://zotero-pdf2zh.github.io" target="_blank" data-i18n="linkDocsTitle">官方文档</a>
+                <div class="link-desc" data-i18n="linkDocsDesc">使用教程、常见问题、配置说明</div>
               </li>
             </ul>
           </div>
           <div class="help-card">
-            <h3>&#9881;&#65039; 当前服务信息</h3>
+            <h3>&#9881;&#65039; <span data-i18n="helpServerInfo">当前服务信息</span></h3>
             <div class="config-display" id="serverConfigDisplay">
-              <div style="color:#999;padding:10px 0;">加载中...</div>
+              <div style="color:#999;padding:10px 0;" data-i18n="loading">加载中...</div>
             </div>
           </div>
           <div class="help-card">
-            <h3>&#128161; 使用提示</h3>
+            <h3>&#128161; <span data-i18n="helpTips">使用提示</span></h3>
             <ul class="help-link-list">
               <li>
-                <strong>翻译期间请勿关闭服务器终端窗口</strong>
-                <div class="link-desc">关闭终端会中断正在进行的翻译任务</div>
+                <strong data-i18n="tipQueueTitle">支持自定义并行任务数（默认排队执行）</strong>
+                <div class="link-desc" data-i18n="tipQueueDesc">可在「翻译任务」页随时切换最大并行数（1~4）。默认为 1 可避免触发大模型限流（429），超出自动排队并可随时取消</div>
               </li>
               <li>
-                <strong>翻译完成后会自动播放提示音</strong>
-                <div class="link-desc">可在「翻译任务」页自定义提示音或静音</div>
+                <strong data-i18n="tipKeepOpenTitle">翻译期间请勿关闭服务器终端窗口</strong>
+                <div class="link-desc" data-i18n="tipKeepOpenDesc">关闭终端会中断正在进行的翻译任务</div>
               </li>
               <li>
-                <strong>历史记录保存在浏览器本地</strong>
-                <div class="link-desc">清除浏览器缓存会丢失历史记录，但不影响已翻译的文件</div>
+                <strong data-i18n="tipDoctorTitle">报错排障只需复制脱敏报告</strong>
+                <div class="link-desc" data-i18n="tipDoctorDesc">在「环境自检与排障」标签页点击「复制脱敏排障报告」，即可汇总环境、包版本与最近错误指纹（自动隐藏 API Key）</div>
               </li>
               <li>
-                <strong>QQ 交流群: 1064435415</strong>
-                <div class="link-desc">入群口令请到 GitHub / Gitee 仓库主页查看 | 提问前请先阅读文档和常见问题</div>
+                <strong>QQ 交流群：11 群 1043819190 / 12 群 635857533 / 13 群 817752536</strong>
+                <div class="link-desc" data-i18n="tipCommunityDesc">入群口令：github（最新群号见 GitHub / Gitee 仓库主页）| 提问前请先查阅文档和常见问题</div>
               </li>
             </ul>
           </div>
@@ -414,39 +544,45 @@
       </div>
 
       <!-- ==================== Tab: 翻译任务 ==================== -->
-      <div class="tab-content" id="tab-tasks">
-        <div class="notice-banner" style="margin-bottom:15px">
-          <strong>&#128308; Windows 用户注意：</strong> 4.0.2 版本暂不支持多 PDF 的进度显示。
-        </div>
+      <div class="tab-content active" id="tab-tasks">
         <div class="status-card">
           <div class="status-header">
             <div>
-              <div class="status-title">当前翻译任务</div>
+              <div class="status-title" data-i18n="tasksTitle">当前翻译任务</div>
               <div class="status-subtitle" id="taskStats">进行中 0 &middot; 成功 0 &middot; 失败 0</div>
             </div>
             <div class="status-actions">
-              <div class="sound-controls" style="display:flex;gap:8px;align-items:center;margin-right:15px;">
+              <div class="concurrency-control" id="concurrencyBox" title="同时运行的最大翻译任务数；大于 1 时请确认 API 限流配额">
+                <span data-i18n="concurrencyLabel">并行任务</span>
+                <select id="concurrencySelect" onchange="updateConcurrency(this.value)">
+                  <option value="1">1</option>
+                  <option value="2">2</option>
+                  <option value="3">3</option>
+                  <option value="4">4</option>
+                </select>
+              </div>
+              <div class="sound-controls" style="display:flex;gap:8px;align-items:center;">
                 <label class="sound-toggle" id="soundBtn" title="开启/关闭提示音">
                   <input type="checkbox" id="soundCheckbox" checked />
                   <span id="soundIcon">&#128276;</span>
                   <span id="soundText">提示音</span>
                 </label>
                 <input type="file" id="soundUploadInput" accept="audio/*" style="display:none" onchange="handleSoundUpload(this)" />
-                <button class="action-btn" onclick="document.getElementById('soundUploadInput').click()" title="上传自定义提示音" style="padding:4px 8px">&#128194; 上传</button>
-                <button class="action-btn" onclick="resetDefaultSound()" title="恢复默认提示音" style="padding:4px 8px">&#8634;</button>
+                <button class="action-btn" id="soundUploadBtn" onclick="document.getElementById('soundUploadInput').click()" style="padding:4px 8px">&#128194; 上传</button>
+                <button class="action-btn" id="soundResetBtn" onclick="resetDefaultSound()" style="padding:4px 8px">&#8634;</button>
               </div>
               <div class="segmented" id="taskFilter">
-                <button class="seg-btn active" data-filter="active">进行中</button>
-                <button class="seg-btn" data-filter="all">全部</button>
-                <button class="seg-btn" data-filter="success">成功</button>
-                <button class="seg-btn" data-filter="failed">失败</button>
-                <button class="seg-btn" data-filter="cancelled">已取消</button>
+                <button class="seg-btn active" data-filter="active" data-i18n="filterActive">进行中</button>
+                <button class="seg-btn" data-filter="all" data-i18n="filterAll">全部</button>
+                <button class="seg-btn" data-filter="success" data-i18n="filterSuccess">成功</button>
+                <button class="seg-btn" data-filter="failed" data-i18n="filterFailed">失败</button>
+                <button class="seg-btn" data-filter="cancelled" data-i18n="filterCancelled">已取消</button>
               </div>
               <div class="status-badge idle" id="taskCount">0 个活动任务</div>
             </div>
           </div>
           <div class="tasks-container" id="tasksContainer">
-            <div style="text-align:center;padding:40px;color:#999"><p>暂无活动任务</p></div>
+            <div style="text-align:center;padding:40px;color:#999"><p data-i18n="noActiveTasks">暂无活动任务</p></div>
           </div>
         </div>
       </div>
@@ -455,18 +591,319 @@
       <div class="tab-content" id="tab-history">
         <div class="history-card">
           <div class="history-header">
-            <div class="history-title">翻译历史</div>
+            <div class="history-title" data-i18n="historyTitle">翻译历史</div>
             <div>
-              <button class="btn refresh-btn" onclick="syncHistory()">刷新</button>
-              <button class="btn clear-btn" onclick="clearLocalHistory()">清空记录</button>
+              <button class="btn refresh-btn" onclick="syncHistory()" data-i18n="btnRefresh">刷新</button>
+              <button class="btn clear-btn" onclick="clearLocalHistory()" data-i18n="btnClear">清空记录</button>
             </div>
           </div>
           <div class="history-list" id="historyList"></div>
         </div>
       </div>
+
+      <!-- ==================== Tab: 环境自检与排障 ==================== -->
+      <div class="tab-content" id="tab-doctor">
+        <div class="status-card">
+          <div class="status-header">
+            <div>
+              <div class="status-title" data-i18n="doctorTitle">环境自检与脱敏排障报告</div>
+              <div class="status-subtitle" data-i18n="doctorSubtitle">自动检查目录权限、磁盘空间、Python 虚拟环境包版本与最近错误指纹（已自动隐藏 API Key 与本地用户名）</div>
+            </div>
+            <div class="status-actions">
+              <span class="status-badge idle" id="doctorStatusBadge" data-i18n="doctorNotRun">尚未检查</span>
+              <button class="btn refresh-btn" id="runDoctorBtn" onclick="runDoctorCheck()" data-i18n="btnRunDoctor">立即自检</button>
+              <button class="action-btn" id="copyDoctorBtn" style="padding:9px 14px;font-size:13px" onclick="copyDoctorReport(this)" data-i18n="btnCopyDoctor">复制脱敏排障报告</button>
+            </div>
+          </div>
+          <div class="help-grid" id="doctorContentGrid">
+            <div class="help-card full-span" style="text-align:center;color:#888;padding:40px 20px;" data-i18n="doctorEmptyHint">
+              点击右上角「立即自检」开始检测当前 Server 环境。
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script>
+      // ================= 国际化 (zh / en) =================
+      const I18N = {
+        zh: {
+          pageTitle: "Zotero-PDF2zh | PDF 翻译进度监控",
+          headerTagline: "Zotero PDF 全文翻译插件",
+          langToggle: "EN",
+          connecting: "连接中...",
+          connected: "● 已连接",
+          disconnected: "● 未连接",
+          tabHelp: "帮助与信息",
+          tabTasks: "翻译任务",
+          tabHistory: "翻译历史",
+          tabDoctor: "环境自检与排障",
+          helpFileTypes: "文件类型说明",
+          helpLinks: "相关链接",
+          helpServerInfo: "当前服务信息",
+          helpTips: "使用提示",
+          loading: "加载中...",
+          ftMonoDesc: "纯译文 - 仅包含翻译后的内容",
+          ftDualDesc: "双语对照 - 原文与译文上下对照排列",
+          ftMonoCutDesc: "译文裁剪 - 对 mono 文件在宽度 1/2 处裁剪后上下拼接，适合手机阅读",
+          ftDualCutDesc: "双语裁剪 - 对 dual 文件在宽度 1/2 处裁剪后上下拼接，适合手机阅读",
+          ftCompareDesc: "左右对照 - 左边为原文，右边为译文",
+          ftCropCompareDesc: "裁剪对照 - 仅针对双栏 PDF，先竖向裁剪为单栏，再左右拼接",
+          ftLRDesc: "左右双语 - 原文译文左右分栏排列（Left & Right 模式）",
+          ftTBDesc: "上下双语 - 原文译文交替分页排列（Top & Bottom 模式）",
+          linkGithubDesc: "项目主页 - 源代码、Issue 反馈、版本发布",
+          linkGiteeDesc: "国内镜像仓库（无法访问 GitHub 时使用）",
+          linkDocsTitle: "官方文档",
+          linkDocsDesc: "使用教程、常见问题、配置说明",
+          tipQueueTitle: "支持自定义并行任务数（默认排队执行）",
+          tipQueueDesc: "可在「翻译任务」页随时切换最大并行数（1~4）。默认为 1 可避免触发大模型限流（429），超出自动排队并可随时取消",
+          tipKeepOpenTitle: "翻译期间请勿关闭服务器终端窗口",
+          tipKeepOpenDesc: "关闭终端会中断正在进行的翻译任务",
+          tipDoctorTitle: "报错排障只需复制脱敏报告",
+          tipDoctorDesc: "在「环境自检与排障」标签页点击「复制脱敏排障报告」，即可汇总环境、包版本与最近错误指纹（自动隐藏 API Key）",
+          tipCommunityDesc: "入群口令：github（最新群号见 GitHub / Gitee 仓库主页）| 提问前请先查阅文档和常见问题",
+          tasksTitle: "当前翻译任务",
+          concurrencyLabel: "并行任务",
+          concurrencyTitle: "同时运行的最大翻译任务数；大于 1 时请确认 API 限流配额",
+          soundOn: "提示音",
+          soundMuted: "已静音",
+          soundUpload: "📂 上传",
+          filterActive: "进行中",
+          filterAll: "全部",
+          filterSuccess: "成功",
+          filterFailed: "失败",
+          filterCancelled: "已取消",
+          noActiveTasks: "暂无活动任务",
+          noFilteredTasks: "暂无符合筛选条件的任务",
+          historyTitle: "翻译历史",
+          btnRefresh: "刷新",
+          btnClear: "清空记录",
+          noHistory: "暂无翻译记录",
+          doctorTitle: "环境自检与脱敏排障报告",
+          doctorSubtitle: "自动检查目录权限、磁盘空间、Python 虚拟环境包版本与最近错误指纹（已自动隐藏 API Key 与本地用户名）",
+          doctorNotRun: "尚未检查",
+          btnRunDoctor: "立即自检",
+          btnRerunDoctor: "重新自检",
+          btnRunningDoctor: "自检中...",
+          btnCopyDoctor: "复制脱敏排障报告",
+          doctorCopied: "已复制脱敏报告",
+          doctorEmptyHint: "点击右上角「立即自检」开始检测当前 Server 环境。",
+          badgeRunning: "翻译中",
+          badgeQueued: "排队中",
+          badgeSuccess: "成功",
+          badgeFailed: "失败",
+          badgeCancelled: "已取消",
+          badgeIdle: "等待中",
+          lblProgress: "进度",
+          lblStart: "开始",
+          lblEngine: "引擎",
+          lblService: "服务",
+          lblModel: "模型",
+          lblDuration: "耗时",
+          lblEnd: "结束",
+          btnCancel: "取消",
+          btnCopyError: "复制错误摘要",
+          btnCopied: "已复制",
+          btnDownload: "下载",
+          btnPreview: "预览",
+          showCfg: "查看翻译配置 ▼",
+          hideCfg: "收起翻译配置 ▲",
+          showLog: "查看运行日志 ▼",
+          hideLog: "收起运行日志 ▲",
+          loadingLog: "正在加载任务日志...",
+          emptyLog: "暂无引擎输出日志（任务正在排队或初始化中...）",
+          diagTitle: "智能诊断：",
+          diagHint: "解决建议：",
+          unknownFpTitle: "未知错误指纹：",
+          unknownFpNote: "（可在「环境自检与排障」页一键复制排障报告反馈）",
+          errLabel: "错误信息:",
+          cfgLabel: "翻译配置:",
+          defaultModel: "默认模型",
+          unknownFile: "未知文件",
+          doctorOk: "环境状态正常",
+          doctorWarn: "部分项目需留意",
+          doctorError: "发现环境异常",
+          doctorChecking: "正在检测...",
+          doctorFailed: "自检失败",
+          doctorSysCard: "系统与目录权限",
+          doctorEnvCard: "翻译引擎虚拟环境",
+          doctorUnknownCard: "未覆盖错误指纹统计（本地离线脱敏样本）",
+          doctorLogCard: "最近运行日志尾部（已脱敏）",
+          pillOk: "正常",
+          pillWarn: "需注意",
+          pillError: "异常",
+          pillPending: "待初始化",
+          activeTasksCount: (active, queued) => queued > 0 ? `${active} 个活动任务（${queued} 排队中）` : `${active} 个活动任务`,
+          statsText: (running, queued, success, failed, cancelled) =>
+            `进行中 ${running}` + (queued > 0 ? ` · 排队中 ${queued}` : "") + ` · 成功 ${success} · 失败 ${failed}` + (cancelled ? ` · 已取消 ${cancelled}` : ""),
+          durationFmt: (m, s) => `${m}分${String(s).padStart(2, "0")}秒`,
+          confirmCancel: (name) => `取消「${name}」的任务？其他排队或运行中的任务不受影响。`,
+          confirmClearHistory: "确定要清空所有本地历史记录吗？",
+          confirmResetSound: "确定要恢复默认提示音吗？",
+        },
+        en: {
+          pageTitle: "Zotero-PDF2zh | Translation Monitor",
+          headerTagline: "Zotero PDF Full-Text Translation Plugin",
+          langToggle: "中文",
+          connecting: "Connecting...",
+          connected: "● Connected",
+          disconnected: "● Disconnected",
+          tabHelp: "Help & Info",
+          tabTasks: "Tasks",
+          tabHistory: "History",
+          tabDoctor: "Doctor & Logs",
+          helpFileTypes: "Output File Types",
+          helpLinks: "Links",
+          helpServerInfo: "Server Info",
+          helpTips: "Tips",
+          loading: "Loading...",
+          ftMonoDesc: "Monolingual - translated text only",
+          ftDualDesc: "Bilingual - original and translated pages",
+          ftMonoCutDesc: "Cropped mono - split in half for mobile reading",
+          ftDualCutDesc: "Cropped dual - split in half for mobile reading",
+          ftCompareDesc: "Side-by-side - original on left, translation on right",
+          ftCropCompareDesc: "Cropped side-by-side - for two-column PDFs",
+          ftLRDesc: "Left & Right bilingual layout",
+          ftTBDesc: "Top & Bottom alternating bilingual pages",
+          linkGithubDesc: "Source code, issues, and releases",
+          linkGiteeDesc: "China mirror repository",
+          linkDocsTitle: "Documentation",
+          linkDocsDesc: "Setup guide, FAQ, and configuration",
+          tipQueueTitle: "Configurable Parallel Jobs (Queued by Default)",
+          tipQueueDesc: "Adjust max parallel jobs (1–4) anytime in the Tasks tab. Default 1 helps avoid API 429 rate limits; extra jobs queue automatically.",
+          tipKeepOpenTitle: "Keep the Server Terminal Open",
+          tipKeepOpenDesc: "Closing the terminal interrupts active translation jobs",
+          tipDoctorTitle: "One-Click Redacted Diagnostic Report",
+          tipDoctorDesc: "Open the Doctor & Logs tab and copy the redacted diagnostic report (API keys and usernames are masked automatically)",
+          tipCommunityDesc: "QQ Groups (China): 1043819190 / 635857533 / 817752536 (passcode: github)",
+          tasksTitle: "Translation Tasks",
+          concurrencyLabel: "Parallel Jobs",
+          concurrencyTitle: "Maximum concurrent translation jobs; values > 1 may trigger API 429 rate limits",
+          soundOn: "Sound",
+          soundMuted: "Muted",
+          soundUpload: "📂 Upload",
+          filterActive: "Active",
+          filterAll: "All",
+          filterSuccess: "Success",
+          filterFailed: "Failed",
+          filterCancelled: "Cancelled",
+          noActiveTasks: "No active tasks",
+          noFilteredTasks: "No tasks match the current filter",
+          historyTitle: "Translation History",
+          btnRefresh: "Refresh",
+          btnClear: "Clear Local",
+          noHistory: "No translation history yet",
+          doctorTitle: "Environment Doctor & Diagnostic Report",
+          doctorSubtitle: "Checks directory permissions, disk space, engine virtualenvs, and recent error fingerprints (API keys & usernames redacted)",
+          doctorNotRun: "Not checked",
+          btnRunDoctor: "Run Check",
+          btnRerunDoctor: "Re-run Check",
+          btnRunningDoctor: "Checking...",
+          btnCopyDoctor: "Copy Redacted Report",
+          doctorCopied: "Report Copied",
+          doctorEmptyHint: "Click 'Run Check' in the top-right corner to inspect the Server environment.",
+          badgeRunning: "Translating",
+          badgeQueued: "Queued",
+          badgeSuccess: "Success",
+          badgeFailed: "Failed",
+          badgeCancelled: "Cancelled",
+          badgeIdle: "Waiting",
+          lblProgress: "Progress",
+          lblStart: "Started",
+          lblEngine: "Engine",
+          lblService: "Service",
+          lblModel: "Model",
+          lblDuration: "Duration",
+          lblEnd: "Ended",
+          btnCancel: "Cancel",
+          btnCopyError: "Copy Error",
+          btnCopied: "Copied",
+          btnDownload: "Download",
+          btnPreview: "Preview",
+          showCfg: "Show Config ▼",
+          hideCfg: "Hide Config ▲",
+          showLog: "Show Logs ▼",
+          hideLog: "Hide Logs ▲",
+          loadingLog: "Loading task logs...",
+          emptyLog: "No engine output yet (task is queued or initializing...)",
+          diagTitle: "Diagnosis: ",
+          diagHint: "Suggestion: ",
+          unknownFpTitle: "Error Fingerprint: ",
+          unknownFpNote: " (Copy redacted report in Doctor & Logs to report)",
+          errLabel: "Error:",
+          cfgLabel: "Config:",
+          defaultModel: "Default model",
+          unknownFile: "Unknown file",
+          doctorOk: "Healthy",
+          doctorWarn: "Warnings Found",
+          doctorError: "Issues Found",
+          doctorChecking: "Checking...",
+          doctorFailed: "Check Failed",
+          doctorSysCard: "System & Directories",
+          doctorEnvCard: "Engine Virtual Environments",
+          doctorUnknownCard: "Uncovered Error Fingerprints (Local Redacted Samples)",
+          doctorLogCard: "Recent Server Log Tail (Redacted)",
+          pillOk: "OK",
+          pillWarn: "Warn",
+          pillError: "Error",
+          pillPending: "Pending",
+          activeTasksCount: (active, queued) => queued > 0 ? `${active} active (${queued} queued)` : `${active} active`,
+          statsText: (running, queued, success, failed, cancelled) =>
+            `Running ${running}` + (queued > 0 ? ` · Queued ${queued}` : "") + ` · Success ${success} · Failed ${failed}` + (cancelled ? ` · Cancelled ${cancelled}` : ""),
+          durationFmt: (m, s) => `${m}m ${String(s).padStart(2, "0")}s`,
+          confirmCancel: (name) => `Cancel task "${name}"? Other queued or running tasks will not be affected.`,
+          confirmClearHistory: "Clear all local browser history?",
+          confirmResetSound: "Reset to default notification sound?",
+        },
+      };
+
+      function detectInitialLang() {
+        const saved = localStorage.getItem("pdf2zh_lang");
+        if (saved === "zh" || saved === "en") return saved;
+        const nav = String(navigator.language || "zh").toLowerCase();
+        return nav.startsWith("zh") ? "zh" : "en";
+      }
+      let currentLang = detectInitialLang();
+      function t(key, ...args) {
+        const dict = I18N[currentLang] || I18N.zh;
+        const val = dict[key] !== undefined ? dict[key] : I18N.zh[key];
+        return typeof val === "function" ? val(...args) : (val ?? key);
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = currentLang === "en" ? "en" : "zh-CN";
+        document.title = t("pageTitle");
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const key = el.getAttribute("data-i18n");
+          if (key) el.textContent = t(key);
+        });
+        const langBtn = document.getElementById("langToggleBtn");
+        if (langBtn) langBtn.textContent = t("langToggle");
+        const cBox = document.getElementById("concurrencyBox");
+        if (cBox) cBox.title = t("concurrencyTitle");
+        const uploadBtn = document.getElementById("soundUploadBtn");
+        if (uploadBtn) uploadBtn.textContent = t("soundUpload");
+        const soundText = document.getElementById("soundText");
+        if (soundText) soundText.textContent = isSoundMuted ? t("soundMuted") : t("soundOn");
+        const connEl = document.getElementById("connectionStatus");
+        if (connEl) {
+          if (connEl.classList.contains("connected")) connEl.textContent = t("connected");
+          else if (connEl.classList.contains("disconnected")) connEl.textContent = t("disconnected");
+          else connEl.textContent = t("connecting");
+        }
+        renderedTaskSnapshot = null;
+        updateTasks(lastTasksList);
+        displayHistory(getLocalHistory());
+        loadServerConfig();
+        if (doctorLoadedOnce) runDoctorCheck();
+      }
+
+      function toggleLanguage() {
+        currentLang = currentLang === "zh" ? "en" : "zh";
+        localStorage.setItem("pdf2zh_lang", currentLang);
+        applyLanguage();
+      }
+
       // ================= 全局变量 =================
       let eventSource = null;
       let reconnectAttempts = 0;
@@ -475,12 +912,15 @@
       let renderedTaskSnapshot = null;
       let currentTaskFilter = "active";
       let lastTasksList = [];
+      let doctorLoadedOnce = false;
+      let lastDoctorReportText = "";
       const notifiedTaskIds = new Set();
-      const expandedConfigTasks = new Set();  // 记录展开的配置任务ID
+      const expandedConfigTasks = new Set();
+      const expandedLogTasks = new Set();
+      const taskLogCache = {};
 
       // 默认提示音 (引用本地文件)
       const DEFAULT_DING_SOUND = "/bo.mp3";
-      // 自动修复：如果 localStorage 中存储的是旧的 base64 格式，则清除并使用新的默认提示音
       let storedSound = localStorage.getItem("pdf2zh_custom_sound");
       if (storedSound && storedSound.startsWith("data:audio/mp3;base64,")) {
         localStorage.removeItem("pdf2zh_custom_sound");
@@ -490,16 +930,50 @@
       let audioObj = new Audio(currentSoundSrc);
       let isSoundMuted = localStorage.getItem("pdf2zh_sound_muted") === "true";
 
+      // ================= 并行任务数切换 =================
+      async function updateConcurrency(value) {
+        const select = document.getElementById("concurrencySelect");
+        const parsed = parseInt(value, 10);
+        if (!Number.isFinite(parsed) || parsed < 1) return;
+        if (select) select.disabled = true;
+        try {
+          const resp = await fetch("/api/config/concurrency", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ max_concurrent_jobs: parsed }),
+          });
+          const data = await resp.json();
+          if (resp.ok && data.status === "success") {
+            if (select) select.value = String(data.max_concurrent_jobs);
+            loadServerConfig();
+          } else {
+            alert(data.message || "Update failed");
+          }
+        } catch (e) {
+          alert(String(e));
+        } finally {
+          if (select) select.disabled = false;
+        }
+      }
+
       // ================= Tab 切换 =================
       function switchTab(tabId) {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
         const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
         const content = document.getElementById('tab-' + tabId);
-        if (btn) btn.classList.add('active');
-        if (content) content.classList.add('active');
-        // 保存当前标签页到 localStorage
-        localStorage.setItem('pdf2zh_current_tab', tabId);
+        if (!btn || !content) {
+          tabId = 'tasks';
+          document.querySelector('.tab-btn[data-tab="tasks"]')?.classList.add('active');
+          document.getElementById('tab-tasks')?.classList.add('active');
+        } else {
+          btn.classList.add('active');
+          content.classList.add('active');
+        }
+        localStorage.setItem('pdf2zh_current_tab_v2', tabId);
+        if (tabId === 'doctor' && !doctorLoadedOnce) {
+          runDoctorCheck();
+        }
       }
 
       // ================= 声音控制 =================
@@ -517,28 +991,27 @@
           if (!isSoundMuted) playDing(true);
         });
         function updateSoundUI() {
-          if (isSoundMuted) { btn.classList.add("muted"); icon.textContent = "\u{1F515}"; text.textContent = "已静音"; }
-          else { btn.classList.remove("muted"); icon.textContent = "\u{1F514}"; text.textContent = "提示音"; }
+          if (isSoundMuted) { btn.classList.add("muted"); icon.textContent = "\u{1F515}"; text.textContent = t("soundMuted"); }
+          else { btn.classList.remove("muted"); icon.textContent = "\u{1F514}"; text.textContent = t("soundOn"); }
         }
       }
       function handleSoundUpload(input) {
         const file = input.files[0];
         if (!file) return;
-        if (file.size > 500 * 1024) { alert("音频文件过大！请上传小于 500KB 的文件。"); return; }
+        if (file.size > 500 * 1024) { alert(currentLang === "en" ? "Audio file must be smaller than 500KB." : "音频文件过大！请上传小于 500KB 的文件。"); return; }
         const reader = new FileReader();
         reader.onload = function (e) {
           try {
             localStorage.setItem("pdf2zh_custom_sound", e.target.result);
             currentSoundSrc = e.target.result;
             audioObj = new Audio(currentSoundSrc);
-            alert("自定义提示音设置成功！");
             if (!isSoundMuted) playDing(true);
-          } catch (err) { alert("保存失败：浏览器存储空间不足。"); }
+          } catch (err) { alert(currentLang === "en" ? "Save failed: storage quota exceeded." : "保存失败：浏览器存储空间不足。"); }
         };
         reader.readAsDataURL(file);
       }
       function resetDefaultSound() {
-        if (confirm("确定要恢复默认提示音吗？")) {
+        if (confirm(t("confirmResetSound"))) {
           localStorage.removeItem("pdf2zh_custom_sound");
           currentSoundSrc = DEFAULT_DING_SOUND;
           audioObj = new Audio(currentSoundSrc);
@@ -550,21 +1023,85 @@
       }
 
       // ================= 工具函数 =================
+      function escapeHtml(text) {
+        return String(text == null ? "" : text)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
+      }
+      async function writeClipboardText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.style.position = "fixed";
+          ta.style.opacity = "0";
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand("copy");
+          document.body.removeChild(ta);
+        }
+      }
+      async function copyErrorSummary(btn, encodedText) {
+        if (window.event) window.event.stopPropagation();
+        const text = decodeURIComponent(encodedText || "");
+        try {
+          await writeClipboardText(text);
+          const original = btn.textContent;
+          btn.textContent = t("btnCopied");
+          setTimeout(() => { btn.textContent = original; }, 1500);
+        } catch (e) {
+          alert(String(e));
+        }
+      }
+      function buildErrorSummary(item) {
+        const res = item.result || {};
+        const lines = [
+          `File: ${item.fileName || "-"}`,
+          `Engine: ${item.engine || "-"}`,
+          `Service: ${item.service || "-"}`,
+          `Model: ${item.modelName || t("defaultModel")}`,
+        ];
+        if (res.errorCode) lines.push(`ErrorCode: ${res.errorCode}`);
+        if (res.errorFingerprint) lines.push(`Fingerprint: #${res.errorFingerprint}`);
+        if (res.userMessage) lines.push(`Diagnosis: ${res.userMessage}`);
+        if (res.hint) lines.push(`Hint: ${res.hint}`);
+        lines.push(`RawError: ${item.error || item.message || "Unknown error"}`);
+        return lines.join("\n");
+      }
+      function renderErrorDiagnosisHtml(item) {
+        const res = item.result || {};
+        if (!res.userMessage && !res.hint && !res.errorFingerprint) return "";
+        const fpBadge = res.errorFingerprint
+          ? `<span class="fp-tag">#${escapeHtml(res.errorFingerprint)}</span>`
+          : "";
+        const title = res.userMessage
+          ? `<div><strong>${escapeHtml(t("diagTitle"))}</strong>${escapeHtml(res.userMessage)}${fpBadge}</div>`
+          : `<div><strong>${escapeHtml(t("unknownFpTitle"))}</strong>${fpBadge} <span style="color:#888">${escapeHtml(t("unknownFpNote"))}</span></div>`;
+        const hint = res.hint ? `<div style="margin-top:3px;color:#555"><strong>${escapeHtml(t("diagHint"))}</strong>${escapeHtml(res.hint)}</div>` : "";
+        return `<div class="error-diagnosis-box">${title}${hint}</div>`;
+      }
       function getFileTypeLabel(filename) {
         const lower = filename.toLowerCase();
-        if (lower.includes('crop-compare') || lower.includes('crop.compare')) return { code: 'crop-compare', desc: '裁剪对照(双栏专用)' };
-        if (lower.includes('mono-cut') || lower.includes('mono.cut')) return { code: 'mono-cut', desc: '译文裁剪' };
-        if (lower.includes('dual-cut') || lower.includes('dual.cut')) return { code: 'dual-cut', desc: '双语裁剪' };
-        if (lower.includes('lr_dual')) return { code: 'LR_dual', desc: '左右双语' };
-        if (lower.includes('tb_dual')) return { code: 'TB_dual', desc: '上下双语' };
-        if (lower.includes('compare')) return { code: 'compare', desc: '左右对照' };
-        if (lower.includes('mono')) return { code: 'mono', desc: '纯译文' };
-        if (lower.includes('dual')) return { code: 'dual', desc: '双语对照' };
-        return { code: '', desc: '文件' };
+        const zh = currentLang === "zh";
+        if (lower.includes('crop-compare') || lower.includes('crop.compare')) return { code: 'crop-compare', desc: zh ? '裁剪对照' : 'Crop Compare' };
+        if (lower.includes('mono-cut') || lower.includes('mono.cut')) return { code: 'mono-cut', desc: zh ? '译文裁剪' : 'Mono Cut' };
+        if (lower.includes('dual-cut') || lower.includes('dual.cut')) return { code: 'dual-cut', desc: zh ? '双语裁剪' : 'Dual Cut' };
+        if (lower.includes('lr_dual')) return { code: 'LR_dual', desc: zh ? '左右双语' : 'LR Dual' };
+        if (lower.includes('tb_dual')) return { code: 'TB_dual', desc: zh ? '上下双语' : 'TB Dual' };
+        if (lower.includes('compare')) return { code: 'compare', desc: zh ? '左右对照' : 'Compare' };
+        if (lower.includes('mono')) return { code: 'mono', desc: zh ? '纯译文' : 'Mono' };
+        if (lower.includes('dual')) return { code: 'dual', desc: zh ? '双语对照' : 'Dual' };
+        return { code: '', desc: zh ? '文件' : 'File' };
       }
       function formatTime(isoString) {
         if (!isoString) return "-";
-        return new Date(isoString).toLocaleString("zh-CN", { year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit" });
+        return new Date(isoString).toLocaleString(currentLang === "en" ? "en-US" : "zh-CN", {
+          year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", second:"2-digit"
+        });
       }
       function calculateDuration(startTime, endTime) {
         if (!startTime || !endTime) return "-";
@@ -573,12 +1110,16 @@
       }
       function formatDuration(seconds) {
         const m = Math.floor(seconds / 60), s = seconds % 60;
-        return `${m}分${s.toString().padStart(2,"0")}秒`;
+        return t("durationFmt", m, s);
       }
-      // 渲染配置摘要 HTML
       function renderConfigHtml(cfg) {
         if (!cfg) return '';
-        const labels = {
+        const labels = currentLang === "en" ? {
+          sourceLang:'Source Lang', targetLang:'Target Lang', outputTypes:'Outputs',
+          threadNum:'Threads', babeldoc:'BabelDoc', qps:'QPS',
+          dualMode:'Dual Mode', noWatermark:'No Watermark', ocr:'OCR', poolSize:'Pool Size',
+          skipLastPages:'Skip Last Pages'
+        } : {
           sourceLang:'源语言', targetLang:'目标语言', outputTypes:'输出类型',
           threadNum:'线程数', babeldoc:'BabelDoc', qps:'QPS',
           dualMode:'双语模式', noWatermark:'旧版水印兼容', ocr:'OCR', poolSize:'并发池',
@@ -588,15 +1129,62 @@
           const label = labels[k] || k;
           let val = v;
           if (Array.isArray(v)) val = v.join(', ') || '-';
-          if (typeof v === 'boolean') val = v ? '是' : '否';
-          return `<div class="config-row"><span class="config-key">${label}</span><span class="config-val">${val}</span></div>`;
+          if (typeof v === 'boolean') val = v ? (currentLang === "en" ? 'Yes' : '是') : (currentLang === "en" ? 'No' : '否');
+          return `<div class="config-row"><span class="config-key">${escapeHtml(label)}</span><span class="config-val">${escapeHtml(val)}</span></div>`;
         }).join('');
       }
+
+      // ================= 单任务实时日志抽屉 =================
+      async function fetchTaskLog(taskId, drawerId) {
+        if (!taskId) return;
+        try {
+          const resp = await fetch(`/api/task/${encodeURIComponent(taskId)}/log`);
+          const data = await resp.json();
+          if (data.status === "success") {
+            const text = (Array.isArray(data.lines) && data.lines.length > 0)
+              ? data.lines.join("\n")
+              : t("emptyLog");
+            taskLogCache[taskId] = text;
+            const el = document.getElementById(drawerId || `log-drawer-${taskId}`);
+            if (el) {
+              const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+              el.textContent = text;
+              if (nearBottom) el.scrollTop = el.scrollHeight;
+            }
+          }
+        } catch (e) {
+          const el = document.getElementById(drawerId || `log-drawer-${taskId}`);
+          if (el && !taskLogCache[taskId]) {
+            el.textContent = currentLang === "en" ? "Failed to load task logs." : "无法加载该任务的运行日志。";
+          }
+        }
+      }
+      function toggleTaskLog(btn, taskId, isHistory = false) {
+        if (window.event) window.event.stopPropagation();
+        const drawerId = isHistory ? `hist-log-drawer-${taskId}` : `log-drawer-${taskId}`;
+        const drawer = document.getElementById(drawerId);
+        if (!drawer) return;
+        const showing = drawer.classList.toggle("show");
+        btn.textContent = showing ? t("hideLog") : t("showLog");
+        if (showing) {
+          if (!isHistory) expandedLogTasks.add(taskId);
+          fetchTaskLog(taskId, drawerId);
+        } else if (!isHistory) {
+          expandedLogTasks.delete(taskId);
+        }
+      }
+      setInterval(() => {
+        expandedLogTasks.forEach(taskId => {
+          if (activeTasks[taskId] && activeTasks[taskId].active) {
+            fetchTaskLog(taskId, `log-drawer-${taskId}`);
+          }
+        });
+      }, 1500);
 
       // ================= PDF 预览 =================
       function openPdfPreview(url, filename) {
         if (window.event) window.event.stopPropagation();
-        document.getElementById("pdfModalTitle").textContent = "预览: " + filename;
+        document.getElementById("pdfModalTitle").textContent = (currentLang === "en" ? "Preview: " : "预览: ") + filename;
         document.getElementById("pdfFrame").src = url;
         document.getElementById("pdfModal").style.display = "flex";
       }
@@ -610,7 +1198,7 @@
       const STORAGE_KEY = "pdf2zh_history_v2";
       function getLocalHistory() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"); } catch(e) { return []; } }
       function saveLocalHistory(h) { localStorage.setItem(STORAGE_KEY, JSON.stringify(h)); }
-      function clearLocalHistory() { if (confirm("确定要清空所有本地历史记录吗？")) { localStorage.removeItem(STORAGE_KEY); displayHistory([]); } }
+      function clearLocalHistory() { if (confirm(t("confirmClearHistory"))) { localStorage.removeItem(STORAGE_KEY); displayHistory([]); } }
       function mergeHistory(serverHistory) {
         let local = getLocalHistory();
         const map = new Map();
@@ -621,8 +1209,8 @@
         return merged;
       }
       async function cancelTask(taskId) {
-        const fileName = activeTasks[taskId]?.fileName || "这份 PDF";
-        if (!confirm(`取消「${fileName}」的文译任务？其他任务将继续运行。`)) return;
+        const fileName = activeTasks[taskId]?.fileName || "PDF";
+        if (!confirm(t("confirmCancel", fileName))) return;
         try {
           const res = await fetch("/api/task/cancel", {
             method: "POST",
@@ -630,38 +1218,46 @@
             body: JSON.stringify({taskId}),
           });
           const data = await res.json();
-          if (!res.ok) alert(data.message || "取消失败");
-        } catch (e) { alert("取消请求失败: " + e); }
+          if (!res.ok) alert(data.message || "Cancel failed");
+        } catch (e) { alert(String(e)); }
       }
       function toggleHistoryItem(el) { el.classList.toggle("expanded"); }
-      function toggleTaskConfig(btn) {
-        const detail = btn.nextElementSibling;
+      function toggleTaskConfig(btn, taskId) {
+        const detail = document.getElementById(`cfg-drawer-${taskId}`);
         if (detail) {
-          detail.classList.toggle('show');
-          btn.textContent = detail.classList.contains('show') ? '收起配置 ▲' : '查看翻译配置 ▼';
-          // 记录展开状态
-          const taskId = btn.closest('.task-card')?.id?.replace('task-', '');
-          if (taskId) {
-            if (detail.classList.contains('show')) expandedConfigTasks.add(taskId);
-            else expandedConfigTasks.delete(taskId);
-          }
+          const showing = detail.classList.toggle('show');
+          btn.textContent = showing ? t("hideCfg") : t("showCfg");
+          if (showing) expandedConfigTasks.add(taskId);
+          else expandedConfigTasks.delete(taskId);
         }
       }
 
       // ================= 界面状态规范化 =================
       function normalizeTaskState(task) {
         const raw = (task.status || "").toString(), isActive = !!task.active;
-        if (isActive) return { state:"active", badgeText:"翻译中", badgeClass:"active" };
+        if (isActive) {
+          const qPos = Number(task.queuePosition || 0);
+          if (raw === "排队中" || qPos > 0) {
+            return {
+              state: "queued",
+              badgeText: qPos > 0 ? `${t("badgeQueued")} (#${qPos})` : t("badgeQueued"),
+              badgeClass: "queued",
+            };
+          }
+          return { state:"active", badgeText: t("badgeRunning"), badgeClass:"active" };
+        }
         const low = raw.toLowerCase();
-        if (raw==="完成"||raw==="翻译成功"||low==="success") return { state:"success", badgeText:"成功", badgeClass:"completed" };
-        if (raw==="失败"||raw==="翻译失败"||raw==="报错"||low==="failed"||low==="error") return { state:"failed", badgeText:"失败", badgeClass:"failed" };
-        if (low==="cancelled"||raw==="已取消") return { state:"cancelled", badgeText:"已取消", badgeClass:"cancelled" };
-        return { state:"idle", badgeText: raw||"等待中", badgeClass:"" };
+        if (raw==="完成"||raw==="翻译成功"||low==="success") return { state:"success", badgeText: t("badgeSuccess"), badgeClass:"completed" };
+        if (raw==="失败"||raw==="翻译失败"||raw==="报错"||low==="failed"||low==="error") return { state:"failed", badgeText: t("badgeFailed"), badgeClass:"failed" };
+        if (low==="cancelled"||raw==="已取消") return { state:"cancelled", badgeText: t("badgeCancelled"), badgeClass:"cancelled" };
+        return { state:"idle", badgeText: raw || t("badgeIdle"), badgeClass:"" };
       }
       function sortTasks(tasks) {
         return tasks.slice().sort((a,b) => {
           const aa = a.active?0:1, bb = b.active?0:1;
           if (aa !== bb) return aa - bb;
+          const qa = Number(a.queuePosition || 0), qb = Number(b.queuePosition || 0);
+          if (a.active && b.active && qa !== qb) return qa - qb;
           return (b.startTime?new Date(b.startTime).getTime():0) - (a.startTime?new Date(a.startTime).getTime():0);
         });
       }
@@ -676,8 +1272,7 @@
         if (!Array.isArray(tasksList)) return;
         lastTasksList = tasksList;
         const tasksContainer = document.getElementById("tasksContainer");
-        // Server 每秒推送快照。状态相同时仅刷新耗时，保留按钮焦点和展开的配置。
-        const snapshot = JSON.stringify([currentTaskFilter, tasksList]);
+        const snapshot = JSON.stringify([currentLang, currentTaskFilter, tasksList]);
         if (snapshot === renderedTaskSnapshot) {
           for (const el of tasksContainer.querySelectorAll(".task-elapsed")) {
             el.textContent = calculateDuration(el.dataset.startTime, Date.now());
@@ -690,23 +1285,23 @@
         const badge = document.getElementById("tabTaskBadge");
 
         const activeCount = tasksList.filter(t => !!t.active).length;
+        const queuedCount = tasksList.filter(t => normalizeTaskState(t).state==="queued").length;
         const successCount = tasksList.filter(t => normalizeTaskState(t).state==="success").length;
         const failedCount = tasksList.filter(t => normalizeTaskState(t).state==="failed").length;
         const cancelledCount = tasksList.filter(t => normalizeTaskState(t).state==="cancelled").length;
-        taskCount.textContent = `${activeCount} 个活动任务`;
+        taskCount.textContent = t("activeTasksCount", activeCount, queuedCount);
         taskCount.className = `status-badge ${activeCount > 0 ? "active" : "idle"}`;
-        taskStats.textContent = `进行中 ${activeCount} \u00b7 成功 ${successCount} \u00b7 失败 ${failedCount}`;
-        if (cancelledCount) taskStats.textContent += ` · 已取消 ${cancelledCount}`;
-        // 更新 tab badge
+        taskStats.textContent = t("statsText", activeCount - queuedCount, queuedCount, successCount, failedCount, cancelledCount);
         if (activeCount > 0) { badge.textContent = activeCount; badge.style.display = 'inline'; }
         else { badge.style.display = 'none'; }
 
         const sorted = sortTasks(tasksList), shown = filterTasks(sorted);
         if (shown.length === 0) {
-          tasksContainer.innerHTML = '<div style="text-align:center;padding:40px;color:#999"><p>暂无符合筛选条件的任务</p></div>';
+          tasksContainer.innerHTML = `<div style="text-align:center;padding:40px;color:#999"><p>${escapeHtml(t("noFilteredTasks"))}</p></div>`;
         } else {
           tasksContainer.innerHTML = shown.map(task => {
             const taskId = task.taskId || "unknown", isActive = !!task.active;
+            const safeTaskId = escapeHtml(taskId);
             const n = normalizeTaskState(task);
             let progress = Number.isFinite(task.progress) ? task.progress : parseInt(task.progress||"0",10);
             if (!Number.isFinite(progress)) progress = 0;
@@ -714,35 +1309,51 @@
             const cardClass = `task-card ${n.badgeClass}`, badgeClass = `task-badge ${n.badgeClass}`, badgeText = n.badgeText;
             const duration = calculateDuration(task.startTime, isActive ? Date.now() : task.endTime);
             const elapsed = isActive && task.startTime
-              ? `<span class="task-elapsed" data-start-time="${task.startTime}">${duration}</span>`
+              ? `<span class="task-elapsed" data-start-time="${escapeHtml(task.startTime)}">${duration}</span>`
               : duration;
             let msgHtml = "";
-            if (task.message) { let mc = "task-message"; if(n.state==="failed") mc+=" error"; else if(n.state==="success") mc+=" success"; msgHtml = `<div class="${mc}" style="display:block">${task.message}</div>`; }
-            // 配置摘要
-            let cfgHtml = '';
-            if (task.config) {
-              const isExpanded = expandedConfigTasks.has(taskId);
-              cfgHtml = `<div class="task-config-toggle ${isExpanded?'expanded':''}" onclick="toggleTaskConfig(this)">${isExpanded ? '收起配置 ▲' : '查看翻译配置 ▼'}</div><div class="task-config-detail ${isExpanded?'show':''} config-display">${renderConfigHtml(task.config)}</div>`;
+            if (task.message || n.state === "failed") {
+              let mc = "task-message";
+              if (n.state === "failed") mc += " error";
+              else if (n.state === "success") mc += " success";
+              const copyBtn = n.state === "failed"
+                ? `<button class="action-btn" style="margin-left:10px;padding:3px 8px;font-size:11px;float:right" onclick="copyErrorSummary(this,'${encodeURIComponent(buildErrorSummary(task))}')">${escapeHtml(t("btnCopyError"))}</button>`
+                : "";
+              const diagHtml = n.state === "failed" ? renderErrorDiagnosisHtml(task) : "";
+              msgHtml = `<div class="${mc}" style="display:block;white-space:pre-wrap;word-break:break-word">${copyBtn}${diagHtml}${escapeHtml(task.message || task.error || "")}</div>`;
             }
-            const cancelBtn = (isActive && task.engine === "wenyi")
-              ? `<button class="action-btn" style="margin-left:8px;padding:2px 10px;font-size:12px" title="取消此文译任务" onclick="cancelTask('${taskId}')">取消</button>`
+            const isCfgExpanded = expandedConfigTasks.has(taskId);
+            const isLogExpanded = expandedLogTasks.has(taskId);
+            const cachedLog = taskLogCache[taskId] || t("loadingLog");
+            const cancelBtn = isActive
+              ? `<button class="action-btn" style="padding:3px 10px;font-size:12px" onclick="cancelTask('${safeTaskId}')">${escapeHtml(t("btnCancel"))}</button>`
               : "";
-            return `<div class="${cardClass}" id="task-${taskId}">
-              <div class="task-header"><div class="task-filename">${task.fileName||"未知文件"}</div>${cancelBtn}<div class="${badgeClass}">${badgeText}</div></div>
+            return `<div class="${cardClass}" id="task-${safeTaskId}">
+              <div class="task-header"><div class="task-filename">${escapeHtml(task.fileName||t("unknownFile"))}</div>${cancelBtn}<div class="${badgeClass}">${escapeHtml(badgeText)}</div></div>
               <div class="task-progress-bar"><div class="task-progress-fill" style="width:${progress}%"></div></div>
               <div class="task-info">
-                <div class="task-info-item"><div class="task-info-label">进度</div><div class="task-info-value">${progress}%</div></div>
-                <div class="task-info-item"><div class="task-info-label">开始</div><div class="task-info-value">${formatTime(task.startTime)}</div></div>
-                <div class="task-info-item"><div class="task-info-label">引擎</div><div class="task-info-value">${task.engine||"-"}</div></div>
-                <div class="task-info-item"><div class="task-info-label">服务</div><div class="task-info-value">${task.service||"-"}</div></div>
-                <div class="task-info-item"><div class="task-info-label">模型</div><div class="task-info-value" title="${task.modelName||'-'}">${task.modelName||'默认模型'}</div></div>
-                <div class="task-info-item"><div class="task-info-label">耗时</div><div class="task-info-value">${elapsed}</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblProgress"))}</div><div class="task-info-value">${progress}%</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblStart"))}</div><div class="task-info-value">${formatTime(task.startTime)}</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblEngine"))}</div><div class="task-info-value">${escapeHtml(task.engine||"-")}</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblService"))}</div><div class="task-info-value">${escapeHtml(task.service||"-")}</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblModel"))}</div><div class="task-info-value" title="${escapeHtml(task.modelName||'-')}">${escapeHtml(task.modelName||t("defaultModel"))}</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblDuration"))}</div><div class="task-info-value">${elapsed}</div></div>
               </div>
-              ${msgHtml}${cfgHtml}
+              ${msgHtml}
+              <div class="task-drawer-links">
+                ${task.config ? `<span class="task-config-toggle" onclick="toggleTaskConfig(this,'${safeTaskId}')">${escapeHtml(isCfgExpanded ? t("hideCfg") : t("showCfg"))}</span>` : ''}
+                <span class="task-config-toggle" onclick="toggleTaskLog(this,'${safeTaskId}',false)">${escapeHtml(isLogExpanded ? t("hideLog") : t("showLog"))}</span>
+              </div>
+              ${task.config ? `<div id="cfg-drawer-${safeTaskId}" class="task-config-detail ${isCfgExpanded?'show':''} config-display">${renderConfigHtml(task.config)}</div>` : ''}
+              <div id="log-drawer-${safeTaskId}" class="task-log-drawer ${isLogExpanded?'show':''}">${escapeHtml(cachedLog)}</div>
             </div>`;
           }).join("");
+          expandedLogTasks.forEach(taskId => {
+            if (shown.some(t => t.taskId === taskId)) {
+              fetchTaskLog(taskId, `log-drawer-${taskId}`);
+            }
+          });
         }
-        // 提示音 & 历史刷新
         tasksList.forEach(task => {
           const st = normalizeTaskState(task).state;
           if (!task.active && ["success","failed","cancelled"].includes(st) && !notifiedTaskIds.has(task.taskId)) {
@@ -760,7 +1371,7 @@
         eventSource = new EventSource("/events");
         eventSource.onopen = function () {
           document.getElementById("connectionStatus").className = "connection-status connected";
-          document.getElementById("connectionStatus").textContent = "\u25cf 已连接";
+          document.getElementById("connectionStatus").textContent = t("connected");
           reconnectAttempts = 0;
         };
         eventSource.onmessage = function (event) {
@@ -768,7 +1379,7 @@
         };
         eventSource.onerror = function () {
           document.getElementById("connectionStatus").className = "connection-status disconnected";
-          document.getElementById("connectionStatus").textContent = "\u25cf 未连接";
+          document.getElementById("connectionStatus").textContent = t("disconnected");
           eventSource.close();
           reconnectAttempts++;
           if (reconnectAttempts < maxReconnectAttempts) setTimeout(connectSSE, 3000);
@@ -785,36 +1396,155 @@
       function displayHistory(history) {
         const el = document.getElementById("historyList");
         if (!history || history.length===0) {
-          el.innerHTML = '<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg><p>暂无翻译记录</p></div>';
+          el.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg><p>${escapeHtml(t("noHistory"))}</p></div>`;
           return;
         }
         el.innerHTML = history.map(item => {
           const { state: sc, badgeText: st } = normalizeTaskState(item);
           const isSuccess = sc === "success";
           const duration = calculateDuration(item.startTime, item.endTime), timeStr = formatTime(item.startTime);
-          // 文件按钮
           let filesHtml = "";
           if (isSuccess && item.fileList && item.fileList.length > 0) {
             filesHtml = `<div class="history-files" onclick="event.stopPropagation()">${item.fileList.map(file => {
               const url = `/translatedFile/${encodeURIComponent(file)}`, ft = getFileTypeLabel(file);
-              const tag = ft.code ? `<span class="file-type-tag"><span class="ft-code">${ft.code}</span><span class="ft-desc">${ft.desc}</span></span>` : `<span class="file-type-tag"><span class="ft-desc">${ft.desc}</span></span>`;
-              return `<div class="file-action-group">${tag}<a href="${url}" class="file-btn download" download title="下载 ${ft.code||file}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>下载</a><button onclick="openPdfPreview('${url}?preview=true','${file}')" class="file-btn preview" title="预览 ${ft.code||file}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>预览</button></div>`;
+              const tag = ft.code ? `<span class="file-type-tag"><span class="ft-code">${escapeHtml(ft.code)}</span><span class="ft-desc">${escapeHtml(ft.desc)}</span></span>` : `<span class="file-type-tag"><span class="ft-desc">${escapeHtml(ft.desc)}</span></span>`;
+              return `<div class="file-action-group">${tag}<a href="${url}" class="file-btn download" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>${escapeHtml(t("btnDownload"))}</a><button data-preview-url="${escapeHtml(url + '?preview=true')}" data-preview-name="${escapeHtml(file)}" onclick="openPdfPreview(this.dataset.previewUrl,this.dataset.previewName)" class="file-btn preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>${escapeHtml(t("btnPreview"))}</button></div>`;
             }).join("")}</div>`;
           }
-          let errorHtml = !isSuccess && item.error ? `<div class="error-message"><strong>错误信息:</strong> ${item.error}</div>` : "";
-          // 配置摘要
+          const diagHtml = !isSuccess ? renderErrorDiagnosisHtml(item) : "";
+          let errorHtml = !isSuccess && item.error
+            ? `<div class="error-message" style="white-space:pre-wrap;word-break:break-word" onclick="event.stopPropagation()"><button class="action-btn" style="float:right;padding:3px 8px;font-size:11px" onclick="copyErrorSummary(this,'${encodeURIComponent(buildErrorSummary(item))}')">${escapeHtml(t("btnCopyError"))}</button>${diagHtml}<strong>${escapeHtml(t("errLabel"))}</strong> ${escapeHtml(item.error)}</div>`
+            : "";
           let cfgSection = "";
           if (item.config) {
-            cfgSection = `<div style="margin-top:10px"><strong style="font-size:13px;color:#333">翻译配置:</strong><div class="config-display" style="margin-top:6px">${renderConfigHtml(item.config)}</div></div>`;
+            cfgSection = `<div style="margin-top:10px"><strong style="font-size:13px;color:#333">${escapeHtml(t("cfgLabel"))}</strong><div class="config-display" style="margin-top:6px">${renderConfigHtml(item.config)}</div></div>`;
           }
+          const logSection = item.taskId
+            ? `<div style="margin-top:10px" onclick="event.stopPropagation()"><span class="task-config-toggle" onclick="toggleTaskLog(this,'${escapeHtml(item.taskId)}',true)">${escapeHtml(t("showLog"))}</span><div id="hist-log-drawer-${escapeHtml(item.taskId)}" class="task-log-drawer">${escapeHtml(t("loadingLog"))}</div></div>`
+            : "";
           return `<div class="history-item ${sc}" onclick="toggleHistoryItem(this)">
-            <div class="history-summary"><div><div class="history-filename">${item.fileName||"未知文件"}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${st}</span></div></div>
+            <div class="history-summary"><div><div class="history-filename">${escapeHtml(item.fileName||t("unknownFile"))}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${escapeHtml(st)}</span></div></div>
             <div class="history-details">
-              <div class="meta-grid"><div><strong>引擎:</strong> ${item.engine||"-"}</div><div><strong>服务:</strong> ${item.service||"-"}</div><div><strong>模型:</strong> ${item.modelName||'默认模型'}</div><div><strong>耗时:</strong> ${duration}</div><div><strong>结束:</strong> ${formatTime(item.endTime)}</div></div>
-              ${cfgSection}${filesHtml}${errorHtml}
+              <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(item.service||"-")}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(item.modelName||t("defaultModel"))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
+              ${cfgSection}${filesHtml}${errorHtml}${logSection}
             </div>
           </div>`;
         }).join("");
+      }
+
+      // ================= 环境自检与脱敏排障报告 =================
+      function doctorPill(status) {
+        const map = { ok: t("pillOk"), warn: t("pillWarn"), error: t("pillError"), pending: t("pillPending") };
+        const cls = ["ok", "warn", "error", "pending"].includes(status) ? status : "pending";
+        return `<span class="doctor-pill ${cls}">${escapeHtml(map[cls] || status)}</span>`;
+      }
+      async function runDoctorCheck() {
+        const badge = document.getElementById("doctorStatusBadge");
+        const grid = document.getElementById("doctorContentGrid");
+        const runBtn = document.getElementById("runDoctorBtn");
+        if (runBtn) { runBtn.disabled = true; runBtn.textContent = t("btnRunningDoctor"); }
+        badge.className = "status-badge idle";
+        badge.textContent = t("doctorChecking");
+        try {
+          const resp = await fetch("/api/doctor");
+          const data = await resp.json();
+          doctorLoadedOnce = true;
+          lastDoctorReportText = data.reportText || "";
+
+          if (data.overall === "ok") {
+            badge.className = "status-badge active";
+            badge.textContent = t("doctorOk");
+          } else if (data.overall === "warn") {
+            badge.className = "status-badge warn";
+            badge.textContent = t("doctorWarn");
+          } else {
+            badge.className = "status-badge error";
+            badge.textContent = t("doctorError");
+          }
+
+          const zh = currentLang === "zh";
+          const sys = data.system || {};
+          const dirsHtml = (data.directories || []).map(d =>
+            `<div class="config-row"><span class="config-key">${escapeHtml(d.name)} ${doctorPill(d.status)}</span><span class="config-val">${escapeHtml(d.detail)} (${escapeHtml(d.path)})</span></div>`
+          ).join("");
+
+          const sysCard = `<div class="help-card">
+            <h3><span>${escapeHtml(t("doctorSysCard"))}</span>${doctorPill(sys.diskStatus)}</h3>
+            <div class="config-display">
+              <div class="config-row"><span class="config-key">Server Version</span><span class="config-val">${escapeHtml(sys.serverVersion || "-")}</span></div>
+              <div class="config-row"><span class="config-key">OS</span><span class="config-val">${escapeHtml(sys.os || "-")}</span></div>
+              <div class="config-row"><span class="config-key">Python</span><span class="config-val">${escapeHtml(sys.python || "-")}</span></div>
+              <div class="config-row"><span class="config-key">${zh ? "磁盘可用空间" : "Free Disk"}</span><span class="config-val">${sys.freeDiskGb >= 0 ? escapeHtml(sys.freeDiskGb + " GB") : "-"}</span></div>
+              <div class="config-row"><span class="config-key">${zh ? "并行任务槽位" : "Parallel Slots"}</span><span class="config-val">${escapeHtml(sys.maxConcurrentJobs || 1)}</span></div>
+              <div class="config-row"><span class="config-key">${zh ? "日志文件" : "Log File"}</span><span class="config-val">${escapeHtml(sys.logFile || "-")}</span></div>
+              ${dirsHtml}
+            </div>
+          </div>`;
+
+          const enginesList = Array.isArray(data.engines) ? data.engines : [];
+          const enginesInner = !sys.enableVenv
+            ? `<div style="color:#888;font-size:13px;padding:8px 0;">enable_venv=False</div>`
+            : enginesList.map(env => {
+                const vers = Object.entries(env.versions || {}).map(([k, v]) => `${k}=${v || (zh ? "未安装" : "missing")}`).join(" · ");
+                return `<div class="doctor-env-item">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                    <strong>${escapeHtml(env.engine)}</strong>
+                    ${doctorPill(env.status)}
+                  </div>
+                  <div style="color:#555;font-size:12.5px;"><code>${escapeHtml(env.tool)}</code> &middot; ${escapeHtml(env.detail)}</div>
+                  ${vers ? `<div style="color:#667eea;font-family:'SF Mono',Consolas,monospace;font-size:11.5px;margin-top:3px;">${escapeHtml(vers)}</div>` : ""}
+                </div>`;
+              }).join("");
+          const enginesCard = `<div class="help-card">
+            <h3><span>${escapeHtml(t("doctorEnvCard"))}</span><span style="font-size:12px;color:#888;font-weight:400">${escapeHtml(sys.envTool || "auto")}</span></h3>
+            <div>${enginesInner}</div>
+          </div>`;
+
+          const unknowns = Array.isArray(data.unknownErrors) ? data.unknownErrors : [];
+          const unknownInner = unknowns.length === 0
+            ? `<div style="color:#888;font-size:13px;padding:8px 0;">${zh ? "暂无未识别的报错样本。" : "No uncovered error samples recorded."}</div>`
+            : unknowns.map(u => `<div class="doctor-env-item">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                  <span><span class="fp-tag" style="margin-left:0">#${escapeHtml(u.fingerprint)}</span> <strong style="margin-left:6px">${escapeHtml(u.engine || "-")}/${escapeHtml(u.service || "-")}</strong></span>
+                  <span style="font-size:12px;color:#888">x${escapeHtml(u.count || 1)} &middot; ${formatTime(u.lastSeen)}</span>
+                </div>
+                <div style="font-family:'SF Mono',Consolas,monospace;font-size:11.5px;color:#555;white-space:pre-wrap;word-break:break-word;background:#f8f9fa;padding:6px 8px;border-radius:4px;">${escapeHtml(u.sample || "")}</div>
+              </div>`).join("");
+          const unknownCard = `<div class="help-card full-span">
+            <h3><span>${escapeHtml(t("doctorUnknownCard"))}</span><span style="font-size:12px;color:#888;font-weight:400">logs/unknown_errors.json</span></h3>
+            <div>${unknownInner}</div>
+          </div>`;
+
+          const logTail = Array.isArray(data.logTail) && data.logTail.length > 0
+            ? data.logTail.join("\n")
+            : (zh ? "暂无运行日志记录。" : "No log entries yet.");
+          const logCard = `<div class="help-card full-span">
+            <h3><span>${escapeHtml(t("doctorLogCard"))}</span><span style="font-size:12px;color:#888;font-weight:400">${formatTime(data.generatedAt)}</span></h3>
+            <div class="doctor-log-box">${escapeHtml(logTail)}</div>
+          </div>`;
+
+          grid.innerHTML = sysCard + enginesCard + unknownCard + logCard;
+        } catch (e) {
+          badge.className = "status-badge error";
+          badge.textContent = t("doctorFailed");
+          grid.innerHTML = `<div class="help-card full-span" style="color:#c62828">/api/doctor error: ${escapeHtml(String(e))}</div>`;
+        } finally {
+          if (runBtn) { runBtn.disabled = false; runBtn.textContent = t("btnRerunDoctor"); }
+        }
+      }
+      async function copyDoctorReport(btn) {
+        if (!lastDoctorReportText) {
+          await runDoctorCheck();
+        }
+        if (!lastDoctorReportText) return;
+        try {
+          await writeClipboardText(lastDoctorReportText);
+          const original = btn.textContent;
+          btn.textContent = t("doctorCopied");
+          setTimeout(() => { btn.textContent = original; }, 1800);
+        } catch (e) {
+          alert(String(e));
+        }
       }
 
       // ================= 加载服务器配置 =================
@@ -824,23 +1554,44 @@
           const resp = await fetch("/api/config"), result = await resp.json();
           if (result.status === "success") {
             const c = result.config;
-            const labels = { version:"服务器版本", port:"端口号", enable_venv:"虚拟环境", env_tool:"环境工具", enable_mirror:"镜像加速", mirror_source:"镜像源", skip_install:"跳过安装", enable_winexe:"Win EXE 模式" };
-            el.innerHTML = Object.entries(c).map(([k,v]) => `<div class="config-row"><span class="config-key">${labels[k]||k}</span><span class="config-val">${v}</span></div>`).join("");
-          } else { el.innerHTML = '<div style="color:#999;padding:10px 0">无法获取配置</div>'; }
-        } catch(e) { el.innerHTML = '<div style="color:#ddd;padding:10px 0">暂不可用</div>'; }
+            const select = document.getElementById("concurrencySelect");
+            if (select && c.max_concurrent_jobs) {
+              const val = String(c.max_concurrent_jobs);
+              if (!Array.from(select.options).some(o => o.value === val)) {
+                const opt = document.createElement("option");
+                opt.value = val;
+                opt.textContent = val;
+                select.appendChild(opt);
+              }
+              select.value = val;
+            }
+            const labels = currentLang === "en" ? {
+              version:"Server Version", port:"Port", enable_venv:"Virtual Env",
+              env_tool:"Env Tool", enable_mirror:"PyPI Mirror", mirror_source:"Mirror Source",
+              skip_install:"Skip Install", enable_winexe:"Win EXE Mode",
+              max_concurrent_jobs:"Parallel Jobs", log_file:"Log File"
+            } : {
+              version:"服务器版本", port:"端口号", enable_venv:"虚拟环境",
+              env_tool:"环境工具", enable_mirror:"镜像加速", mirror_source:"镜像源",
+              skip_install:"跳过安装", enable_winexe:"Win EXE 模式",
+              max_concurrent_jobs:"并行任务槽位", log_file:"运行日志"
+            };
+            el.innerHTML = Object.entries(c).map(([k,v]) =>
+              `<div class="config-row"><span class="config-key">${escapeHtml(labels[k]||k)}</span><span class="config-val">${escapeHtml(v)}</span></div>`
+            ).join("");
+          } else { el.innerHTML = '<div style="color:#999;padding:10px 0">-</div>'; }
+        } catch(e) { el.innerHTML = '<div style="color:#ddd;padding:10px 0">-</div>'; }
       }
 
       // ================= 初始化 =================
       window.addEventListener("load", function () {
-        // 恢复上次标签页
-        const savedTab = localStorage.getItem('pdf2zh_current_tab');
+        const hashTab = (window.location.hash || "").replace(/^#/, "").trim();
+        const savedTab = hashTab || localStorage.getItem('pdf2zh_current_tab_v2');
         if (savedTab) switchTab(savedTab);
-        // Tab 切换
         document.getElementById("tabNav").addEventListener("click", e => {
           const btn = e.target.closest(".tab-btn[data-tab]");
           if (btn) switchTab(btn.dataset.tab);
         });
-        // 任务筛选
         const filterEl = document.getElementById("taskFilter");
         if (filterEl) {
           filterEl.addEventListener("click", e => {
@@ -852,11 +1603,14 @@
             updateTasks(lastTasksList);
           });
         }
-        displayHistory(getLocalHistory());
+        initSoundControl();
+        applyLanguage();
         connectSSE();
         syncHistory();
-        initSoundControl();
-        loadServerConfig();
+      });
+      window.addEventListener("hashchange", function () {
+        const hashTab = (window.location.hash || "").replace(/^#/, "").trim();
+        if (hashTab) switchTab(hashTab);
       });
       window.addEventListener("beforeunload", function () {
         if (eventSource) eventSource.close();

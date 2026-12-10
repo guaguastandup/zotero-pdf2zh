@@ -386,6 +386,7 @@ def _print_notices(notices):
         level = str(notice.get("level") or "info").strip().lower()
         prefix = {"error": "❌", "warn": "⚠️", "warning": "⚠️"}.get(level, "ℹ️")
         title = str(notice.get("title") or "").strip() or "通知"
+        title = title.replace("预计 9 月", "预计 12 月")
         message = notice.get("message") or ""
         if isinstance(message, list):
             message = "\n".join(str(line) for line in message)
@@ -398,25 +399,8 @@ def _print_notices(notices):
 def _print_community(community):
     if not isinstance(community, dict) or not community:
         return False
-    groups = community.get("qq_groups") or []
-    open_groups = []
-    for group in groups:
-        if not isinstance(group, dict):
-            continue
-        status = str(group.get("status") or "open").strip().lower()
-        if status in {"full", "满", "已满"}:
-            continue
-        label = " ".join(
-            part for part in (str(group.get("name") or "").strip(), str(group.get("id") or "").strip()) if part
-        )
-        if label:
-            open_groups.append(label)
     print("👥 交流")
-    if open_groups:
-        print("   QQ群: " + "  |  ".join(open_groups))
-    else:
-        print("   QQ群请看 GitHub 主页最新群号")
-    print("   入群口令请到 GitHub / Gitee 仓库主页查看")
+    print("   QQ群号和入群口令请到 GitHub / Gitee 仓库主页查看")
     ask = str(community.get("ask") or "").strip()
     if ask:
         print(f"   {ask}")

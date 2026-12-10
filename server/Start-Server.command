@@ -16,8 +16,19 @@ start_server() {
         if ! curl -fLsS --proto '=https' https://astral.sh/uv/install.sh -o "$installer" ||
            ! UV_UNMANAGED_INSTALL="$PWD/.launcher-tools" sh "$installer"; then
             rm -f -- "$installer"
-            printf '%s\n' 'uv 安装失败。请检查网络、curl 和目录写权限，或先按 README 安装 uv 再重试。' >&2
-            return 1
+            printf '%s\n' '从 astral.sh 安装 uv 失败，改用国内备用镜像 uv.agentsmirror.com。'
+            installer=$(mktemp) || return 1
+            # 只借用镜像下载官方安装器和 uv 程序，不执行会改写 shell 配置的 install-cn.sh。
+            if ! curl -fLsS --proto '=https' \
+                https://uv.agentsmirror.com/github/astral-sh/uv/releases/download/latest/uv-installer.sh \
+                -o "$installer" ||
+               ! UV_UNMANAGED_INSTALL="$PWD/.launcher-tools" \
+                 UV_INSTALLER_GHE_BASE_URL="https://uv.agentsmirror.com/github" \
+                 sh "$installer"; then
+                rm -f -- "$installer"
+                printf '%s\n' 'uv 安装失败。请检查网络、curl 和目录写权限，或先按 README 安装 uv 再重试。' >&2
+                return 1
+            fi
         fi
         rm -f -- "$installer"
     fi

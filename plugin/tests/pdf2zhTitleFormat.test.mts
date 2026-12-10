@@ -6,6 +6,7 @@ import vm from "node:vm";
 
 import {
     buildAttachmentTitle,
+    extractServiceFromAttachmentTitle,
     extractYear,
     normalizeRenameStyle,
     titlePrefixOf,
@@ -254,4 +255,37 @@ test("custom prefix without a count preserves the saved count and defaults to tw
             title.split(" ").slice(0, count).join(" ") + "…",
         );
     }
+});
+
+test("extractServiceFromAttachmentTitle preserves original service for derived attachments", () => {
+    assert.equal(
+        extractServiceFromAttachmentTitle("LLM Survey-deepseek-dual"),
+        "deepseek",
+    );
+    assert.equal(
+        extractServiceFromAttachmentTitle(
+            "A Survey of Large Language Models-2023-openailiked-dual-cut",
+        ),
+        "openailiked",
+    );
+    assert.equal(
+        extractServiceFromAttachmentTitle("Zero-Shot Paper-azure-openai-mono"),
+        "azure-openai",
+    );
+    assert.equal(
+        extractServiceFromAttachmentTitle("Paper-qwen-mt-crop-compare"),
+        "qwen-mt",
+    );
+    assert.equal(
+        extractServiceFromAttachmentTitle("deepseek-dual"),
+        "deepseek",
+    );
+    // 未重命名的 .pdf 附件 / 无类型后缀 / 年份占位 / 命中父标题时回退为空
+    assert.equal(extractServiceFromAttachmentTitle("paper-dual.pdf"), "");
+    assert.equal(extractServiceFromAttachmentTitle("Plain Title"), "");
+    assert.equal(extractServiceFromAttachmentTitle("LLM Survey-2024-dual"), "");
+    assert.equal(
+        extractServiceFromAttachmentTitle("LLM Survey-dual", ["LLM Survey"]),
+        "",
+    );
 });

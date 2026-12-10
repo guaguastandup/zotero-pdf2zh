@@ -1,5 +1,5 @@
 {
-  "_comment": "启动时优先拉远程 main，失败则读本地。community 每次都会显示（QQ 群号改这里即可）。notices 按版本过滤；enabled=false 不下发。",
+  "_comment": "启动时优先拉远程 main，失败则读本地。群号不在终端打印，请到 GitHub / Gitee 主页查看。notices 按版本过滤；enabled=false 不下发。",
   "community": {
     "github": "https://github.com/guaguastandup/zotero-pdf2zh",
     "gitee": "https://gitee.com/guaguastandup/zotero-pdf2zh",
@@ -17,6 +17,14 @@
     "ask": "提问前请先读 FAQ；提问时请附完整终端日志 txt 和插件设置截图。"
   },
   "notices": [
+    {
+      "id": "2026-08-refactor",
+      "enabled": true,
+      "level": "info",
+      "affects": ["*"],
+      "title": "插件正在全面重构，预计 12 月发布新版本",
+      "message": "近期群内可能无法及时解答当前版本问题，请先阅读文档或向 AI 提问。也请暂时不要向本仓库提交难以与新版本合并的贡献。"
+    },
     {
       "id": "example-410-manual-update",
       "enabled": false,

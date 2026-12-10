@@ -151,3 +151,72 @@ export function buildAttachmentTitle(input: TitleFormatInput): string {
                 : fallback;
     }
 }
+
+const KNOWN_ATTACHMENT_TYPE_SUFFIXES = [
+    "crop-compare",
+    "dual-cut",
+    "mono-cut",
+    "origin-cut",
+    "compare",
+    "dual",
+    "mono",
+] as const;
+
+const KNOWN_HYPHENATED_SERVICES = ["azure-openai", "qwen-mt"] as const;
+
+/**
+ * 从已翻译附件的 Zotero 标题中提取原翻译服务名 (如 "Paper-deepseek-dual" -> "deepseek")。
+ * 用于对已有译文执行裁剪 / 对照时保留原翻译服务名, 避免被当前偏好服务覆盖。
+ * 未重命名(.pdf 结尾)、无标准类型后缀或无法可靠识别时返回空字符串。
+ */
+export function extractServiceFromAttachmentTitle(
+    title: string,
+    excludeNames: string[] = [],
+): string {
+    const clean = collapseWhitespace(title);
+    if (!clean || /\.pdf$/i.test(clean)) {
+        return "";
+    }
+    const lower = clean.toLowerCase();
+    let prefix = "";
+    for (const suffix of KNOWN_ATTACHMENT_TYPE_SUFFIXES) {
+        const needle = `-${suffix}`;
+        if (lower.endsWith(needle)) {
+            prefix = clean.slice(0, clean.length - needle.length).trim();
+            break;
+        }
+    }
+    if (!prefix) {
+        return "";
+    }
+    const excluded = new Set(
+        excludeNames
+            .map((name) => collapseWhitespace(name).toLowerCase())
+            .filter(Boolean),
+    );
+    if (excluded.has(prefix.toLowerCase())) {
+        return "";
+    }
+    const prefixLower = prefix.toLowerCase();
+    for (const service of KNOWN_HYPHENATED_SERVICES) {
+        if (prefixLower === service) {
+            return prefix;
+        }
+        if (prefixLower.endsWith(`-${service}`)) {
+            return prefix.slice(prefix.length - service.length);
+        }
+    }
+    const lastDash = prefix.lastIndexOf("-");
+    const candidate = (
+        lastDash >= 0 ? prefix.slice(lastDash + 1) : prefix
+    ).trim();
+    if (
+        !candidate ||
+        candidate.length > 48 ||
+        /^(?:19|20)\d{2}$/.test(candidate) ||
+        excluded.has(candidate.toLowerCase())
+    ) {
+        return "";
+    }
+    return candidate;
+}

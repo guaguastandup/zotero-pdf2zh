@@ -692,3 +692,407 @@ test("a JSON proxy response still explains an upload-size rejection", async () =
     assert.match(alerts[0], /server-error-phase-rejected/);
     assert.doesNotMatch(alerts[0], /server-error-phase-submit/);
 });
+
+test("multi-file batch suppresses modal alerts on single-file errors and keeps progress popup open", async () => {
+    const alerts: string[] = [];
+    let closedCount = 0;
+    const lineUpdates: Array<Record<string, any>> = [];
+    let delayCallbacks: Array<() => void> = [];
+
+    const helperExports: Record<string, any> = {};
+    const processorExports: Record<string, any> = {};
+
+    const sharedDeps: Record<string, unknown> = {
+        "../utils/prefs": {
+            getPref: (k: string) => (k === "showProgress" ? true : ""),
+        },
+        "../utils/locale": {
+            getString: (k: string, opts?: any) =>
+                `${k}${opts?.args ? ":" + JSON.stringify(opts.args) : ""}`,
+        },
+        "../../package.json": { version: "test" },
+        "./pdf2zhFileProcessor": processorExports,
+        "./pdf2zhHelper": helperExports,
+        "./pdf2zhAttachmentUtils": attachmentUtils,
+        "./pdf2zhTableMode": tableMode,
+        "./pdf2zhReferenceSkip": referenceSkip,
+        "./pdf2zhDeepSeekFlash": flash,
+        "./pdf2zhTitleFormat": titleFormat,
+        "./wenyiConfig": wenyi,
+        "./errorCatalog": { presentableError: (m: string) => m },
+        "./pdf2zhGlossary": { readGlossaryFile: async () => "" },
+        "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
+        "./pdf2zhTypes": {
+            PDFType: {
+                MONO: "mono",
+                DUAL: "dual",
+                MONO_CUT: "mono-cut",
+                DUAL_CUT: "dual-cut",
+                CROP_COMPARE: "crop-compare",
+                COMPARE: "compare",
+                ORIGIN_CUT: "origin-cut",
+                ORIGIN: "origin",
+                UNKNOWN: "unknown",
+            },
+        },
+        "./preferenceScript": { loadLLMApisFromPrefs: () => {} },
+        "./pdf2zhServerErrors": serverErrors,
+        axios: {
+            default: {
+                get: async () => ({
+                    status: 200,
+                    data: { status: "ok", version: "4.1.8" },
+                }),
+            },
+        },
+    };
+
+    class MockProgressWindow {
+        createLine(line: any) {
+            lineUpdates.push({ op: "create", ...line });
+            return this;
+        }
+        changeLine(line: any) {
+            lineUpdates.push({ op: "change", ...line });
+            return this;
+        }
+        show() {
+            return this;
+        }
+        close() {
+            closedCount++;
+        }
+    }
+
+    const selectedItems = [
+        { id: 1, path: "/tmp/bad.pdf" },
+        { id: 2, path: "/tmp/good.pdf" },
+    ];
+    const makeContext = (exportsObj: Record<string, any>) => ({
+        exports: exportsObj,
+        require: (name: string) => {
+            assert.ok(name in sharedDeps, `Unmocked dependency: ${name}`);
+            return sharedDeps[name];
+        },
+        addon: { data: { llmApis: { map: new Map() } } },
+        Error,
+        TypeError,
+        setTimeout,
+        fetch: async (_url: string, options: RequestInit) => {
+            const body = JSON.parse(String(options.body));
+            if (body.fileName === "bad.pdf") {
+                return {
+                    ok: false,
+                    status: 500,
+                    text: async () =>
+                        JSON.stringify({
+                            status: "error",
+                            message: "Quota exceeded",
+                        }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                text: async () =>
+                    JSON.stringify({
+                        status: "success",
+                        fileList: ["good.mono.pdf"],
+                    }),
+            };
+        },
+        PathUtils: { filename: (p: string) => p.split("/").pop()! },
+        Zotero: {
+            Promise: {
+                delay: () => ({
+                    then: (cb: () => void) => {
+                        delayCallbacks.push(cb);
+                    },
+                }),
+            },
+        },
+        ztoolkit: {
+            log: () => {},
+            ProgressWindow: MockProgressWindow,
+            getGlobal: (k: string) =>
+                k === "alert"
+                    ? (msg: string) => alerts.push(msg)
+                    : { getSelectedItems: () => selectedItems },
+        },
+    });
+
+    runInNewContext(
+        moduleSource("pdf2zhFileProcessor.ts"),
+        makeContext(processorExports),
+    );
+    runInNewContext(source, makeContext(helperExports));
+
+    const helper = helperExports.PDF2zhHelperFactory;
+    helper.getServerConfig = () => ({
+        serverUrl: "http://localhost:8890",
+        engine: "pdf2zh_next",
+        mono: "true",
+    });
+    helper.validatePDFAttachment = async (item: any) => ({
+        attachment: item,
+        filepath: item.path,
+    });
+    helper.prepareFileData = async (item: any) => ({
+        fileName: item.path.split("/").pop()!,
+        base64: "pdf-bytes",
+    });
+    helper.handleResponse = async () => {};
+
+    // Multi-file batch: 1 failure + 1 success -> no blocking modal alert, popup stays open
+    await helper.processWorker("translate");
+    assert.equal(alerts.length, 0);
+    assert.ok(
+        lineUpdates.some(
+            (u) => u.type === "error" && String(u.text).includes("bad.pdf"),
+        ),
+    );
+    for (const cb of delayCallbacks) cb();
+    assert.equal(closedCount, 0);
+
+    // Single-file batch: 1 failure -> shows 1 alert
+    delayCallbacks = [];
+    selectedItems.splice(0, selectedItems.length, {
+        id: 3,
+        path: "/tmp/bad.pdf",
+    });
+    await helper.processWorker("translate");
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /Quota exceeded/);
+
+    // All-success batch -> auto-closes when 8s timer fires
+    alerts.length = 0;
+    delayCallbacks = [];
+    selectedItems.splice(0, selectedItems.length, {
+        id: 4,
+        path: "/tmp/good.pdf",
+    });
+    await helper.processWorker("translate");
+    assert.equal(alerts.length, 0);
+    assert.equal(delayCallbacks.length, 1);
+    delayCallbacks[0]();
+    assert.equal(closedCount, 1);
+});
+
+test("preference UI masks credentials, syncs active service, and opens Web Monitor", () => {
+    const prefs: Record<string, any> = {
+        engine: "pdf2zh_next",
+        service: "bing",
+        next_service: "siliconflowfree",
+        new_serverip: "http://localhost:8890/",
+    };
+    const alerts: string[] = [];
+    const opened: string[] = [];
+    const elements = new Map<string, any>();
+
+    const makeMenuList = (values: string[]) => {
+        const items = values.map((v) => ({
+            value: v,
+            attrs: new Map<string, string>(),
+            setAttribute(k: string, val: string) {
+                this.attrs.set(k, val);
+            },
+        }));
+        return {
+            value: values[0] || "",
+            get itemCount() {
+                return items.length;
+            },
+            getItemAtIndex(i: number) {
+                return items[i];
+            },
+            appendItem(_label: string, value: string) {
+                const item = {
+                    value,
+                    attrs: new Map<string, string>(),
+                    setAttribute(k: string, val: string) {
+                        this.attrs.set(k, val);
+                    },
+                };
+                items.push(item);
+                return item;
+            },
+            querySelectorAll(selector: string) {
+                if (selector === "[data-custom-service]") {
+                    return items
+                        .filter((it) => it.attrs.get("data-custom-service"))
+                        .map((it) => ({
+                            remove() {
+                                const idx = items.indexOf(it);
+                                if (idx >= 0) items.splice(idx, 1);
+                            },
+                        }));
+                }
+                return [];
+            },
+        };
+    };
+
+    elements.set(
+        "zotero-prefpane-pdf2zh-serviceSelect",
+        makeMenuList(["bing", "google", "deepseek", "openai", "zhipu"]),
+    );
+    elements.set(
+        "zotero-prefpane-pdf2zh-next_serviceSelect",
+        makeMenuList([
+            "siliconflowfree",
+            "bing",
+            "AliyunDashScope",
+            "deepseek",
+            "openai",
+            "zhipu",
+        ]),
+    );
+    elements.set("zotero-prefpane-pdf2zh-service", { value: prefs.service });
+    elements.set("zotero-prefpane-pdf2zh-next_service", {
+        value: prefs.next_service,
+    });
+    elements.set("zotero-prefpane-pdf2zh-serviceConfigHint", {
+        style: { display: "block" },
+    });
+    elements.set("zotero-prefpane-pdf2zh-new_serverip", {
+        value: prefs.new_serverip,
+    });
+
+    const activeApis = new Map<string, any>();
+    const prefExports: Record<string, any> = {};
+    const prefDeps: Record<string, unknown> = {
+        "./pdf2zhTitleFormat": titleFormat,
+        "../../package.json": { config: { addonRef: "pdf2zh" } },
+        "../utils/prefs": {
+            getPref: (k: string) => prefs[k],
+            setPref: (k: string, v: any) => {
+                prefs[k] = v;
+            },
+        },
+        "./llmApiManager": {
+            emptyLLMApi: {
+                key: "",
+                service: "",
+                model: "",
+                apiUrl: "",
+                apiKey: "",
+                activate: false,
+                extraData: {},
+            },
+            formatExtraDataForDisplay: () => "",
+            llmApiManager: {
+                getActiveLLMApiByService: (svc: string) =>
+                    Array.from(activeApis.values()).find(
+                        (a) => a.activate && a.service === svc,
+                    ),
+                clear: () => activeApis.clear(),
+                updateLLMApi: (api: any) => activeApis.set(api.key, api),
+            },
+        },
+        axios: { default: { get: async () => ({}), post: async () => ({}) } },
+        "./wenyiConfig": wenyi,
+        "../utils/locale": { getString: (k: string) => k },
+        "./pdf2zhGlossary": { readGlossaryFile: async () => "" },
+        "./pdf2zhServerErrors": serverErrors,
+    };
+
+    runInNewContext(moduleSource("preferenceScript.ts"), {
+        exports: prefExports,
+        require: (name: string) => {
+            assert.ok(name in prefDeps, `Unmocked dependency: ${name}`);
+            return prefDeps[name];
+        },
+        addon: {
+            data: {
+                prefs: {
+                    window: {
+                        closed: false,
+                        document: {
+                            getElementById: (id: string) =>
+                                elements.get(id) ?? null,
+                        },
+                    },
+                },
+                llmApis: { map: activeApis, cachedKeys: [] },
+            },
+        },
+        Zotero: {
+            locale: "zh-CN",
+            isMac: true,
+            launchURL: (url: string) => opened.push(url),
+        },
+        ztoolkit: {
+            log: () => {},
+            getGlobal: (k: string) =>
+                k === "alert" ? (msg: string) => alerts.push(msg) : undefined,
+        },
+        setTimeout,
+    });
+
+    assert.equal(prefExports.maskApiKeyForDisplay(""), "");
+    assert.equal(prefExports.maskApiKeyForDisplay("abcd"), "****");
+    assert.equal(prefExports.maskApiKeyForDisplay("12345678"), "1****78");
+    const prefixed = ["s" + "k", "demo", "cdef"].join("-");
+    assert.equal(
+        prefExports.maskApiKeyForDisplay(prefixed),
+        ["s" + "k-", "****", "cdef"].join(""),
+    );
+    assert.equal(
+        prefExports.maskApiKeyForDisplay("custom_sample_0xyz"),
+        "cus****0xyz",
+    );
+
+    activeApis.set("k1", {
+        key: "k1",
+        service: "deepseek",
+        apiKey: "test-only",
+        activate: true,
+    });
+    assert.equal(prefExports.syncSelectedServiceOnActivate("deepseek"), true);
+    assert.equal(prefs.next_service, "deepseek");
+    assert.equal(
+        elements.get("zotero-prefpane-pdf2zh-next_service").value,
+        "deepseek",
+    );
+    assert.equal(
+        elements.get("zotero-prefpane-pdf2zh-next_serviceSelect").value,
+        "deepseek",
+    );
+    assert.equal(
+        elements.get("zotero-prefpane-pdf2zh-serviceConfigHint").style.display,
+        "none",
+    );
+
+    activeApis.set("k2", {
+        key: "k2",
+        service: "LabGateway",
+        apiType: "openai-compatible",
+        apiKey: "test-only",
+        activate: true,
+    });
+    assert.equal(
+        prefExports.syncSelectedServiceOnActivate(
+            "LabGateway",
+            "openai-compatible",
+        ),
+        true,
+    );
+    assert.equal(prefs.next_service, "LabGateway");
+
+    prefs.engine = "pdf2zh";
+    prefs.service = "bing";
+    assert.equal(
+        prefExports.syncSelectedServiceOnActivate("AliyunDashScope"),
+        false,
+    );
+    assert.equal(prefs.service, "bing");
+    assert.equal(prefExports.syncSelectedServiceOnActivate("zhipu"), true);
+    assert.equal(prefs.service, "zhipu");
+
+    prefExports.openServerWebDashboard();
+    assert.deepEqual(opened, ["http://localhost:8890/"]);
+    elements.get("zotero-prefpane-pdf2zh-new_serverip").value = "invalid-addr";
+    prefExports.openServerWebDashboard();
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0], /server-error-invalid-address-title/);
+});

@@ -12,7 +12,12 @@ if not errorlevel 1 goto :start
 echo 首次启动：正在从 astral.sh 下载 uv 到本目录的 .launcher-tools。
 set "UV_UNMANAGED_INSTALL=%CD%\.launcher-tools"
 powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; Invoke-Expression (Invoke-RestMethod 'https://astral.sh/uv/install.ps1')"
+if not errorlevel 1 goto :uv_ready
+echo 从 astral.sh 安装 uv 失败，改用国内备用镜像 uv.agentsmirror.com。
+set "UV_INSTALLER_GHE_BASE_URL=https://uv.agentsmirror.com/github"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; Invoke-Expression (Invoke-RestMethod 'https://uv.agentsmirror.com/github/astral-sh/uv/releases/download/latest/uv-installer.ps1')"
 if errorlevel 1 goto :install_error
+:uv_ready
 where uv.exe >nul 2>nul || goto :install_error
 
 :start

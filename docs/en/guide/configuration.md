@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers v4.1.8 and the current main source. The release and source builds have different capabilities; see [Installation](./installation.md).
+This page covers the v4.1.9 source. The release and source builds have different capabilities; see [Installation](./installation.md).
 
 ## Attachment title templates
 

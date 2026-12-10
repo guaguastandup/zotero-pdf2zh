@@ -16,9 +16,12 @@ import {
 import { getString } from "../utils/locale";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import {
+    discoverLocalServerHealth,
     errorMessage,
     formatServerRequestError,
-    probeServerHealth,
+    normalizeServerAddress,
+    readLocalPortDiscoveryFile,
+    showActionableErrorDialog,
 } from "./pdf2zhServerErrors";
 
 const PREF_UI_TEXT = {
@@ -33,8 +36,10 @@ const PREF_UI_TEXT = {
         connectionTitle: "Server 连接检查",
         checking: "正在检查 Server 连接...",
         successLine: (version: string) => `✓ 连接成功！Server 版本: ${version}`,
-        successAlert: (url: string, version: string) =>
-            `✓ 连接成功！\n\nServer 地址: ${url}\nServer 版本: ${version}\n状态: 正常运行`,
+        successAlert: (url: string, version: string, syncedFrom?: string) =>
+            `✓ 连接成功！\n\nServer 地址: ${url}` +
+            (syncedFrom ? `（已自动从 ${syncedFrom} 同步新端口）` : "") +
+            `\nServer 版本: ${version}\n状态: 正常运行`,
     },
     en: {
         invalidFont:
@@ -49,8 +54,10 @@ const PREF_UI_TEXT = {
         checking: "Checking Server connection...",
         successLine: (version: string) =>
             `✓ Connected. Server version: ${version}`,
-        successAlert: (url: string, version: string) =>
-            `✓ Connected successfully.\n\nServer: ${url}\nVersion: ${version}\nStatus: Running`,
+        successAlert: (url: string, version: string, syncedFrom?: string) =>
+            `✓ Connected successfully.\n\nServer: ${url}` +
+            (syncedFrom ? ` (auto-synced from ${syncedFrom})` : "") +
+            `\nVersion: ${version}\nStatus: Running`,
     },
 } as const;
 
@@ -62,6 +69,19 @@ function preferenceUiLanguage(): "zh" | "en" {
 function prefText(key: keyof (typeof PREF_UI_TEXT)["en"], ...args: any[]) {
     const value: any = (PREF_UI_TEXT as any)[preferenceUiLanguage()][key];
     return typeof value === "function" ? value(...args) : value;
+}
+
+export function maskApiKeyForDisplay(apiKey?: string): string {
+    const trimmed = String(apiKey ?? "").trim();
+    if (!trimmed) return "";
+    if (trimmed.length <= 4) return "****";
+    if (trimmed.length <= 8) {
+        return `${trimmed[0]}****${trimmed.slice(-2)}`;
+    }
+    if (trimmed.startsWith("sk-") && trimmed.length >= 10) {
+        return `sk-****${trimmed.slice(-4)}`;
+    }
+    return `${trimmed.slice(0, 3)}****${trimmed.slice(-4)}`;
 }
 
 export async function registerPrefsScripts(_window: Window) {
@@ -259,13 +279,18 @@ function bindPrefEvents() {
     ].join("\n");
     const glossaryId = `zotero-prefpane-${config.addonRef}-glossaryFile`;
     const glossaryName = doc.getElementById(`${glossaryId}-name`);
+    const glossaryClear = doc.getElementById(
+        `${glossaryId}-clear`,
+    ) as XUL.Button | null;
     const refreshGlossaryName = () => {
         const path = getPref("glossaryFile")?.toString() || "";
         if (glossaryName) {
             glossaryName.textContent = path
                 ? PathUtils.filename(path)
                 : getString("glossary-no-file");
+            glossaryName.setAttribute("data-selected", path ? "true" : "false");
         }
+        if (glossaryClear) glossaryClear.disabled = !path;
     };
     refreshGlossaryName();
     doc.getElementById(glossaryId)?.addEventListener("click", async () => {
@@ -334,17 +359,27 @@ function bindPrefEvents() {
         ?.addEventListener("click", async () => {
             await checkServerConnection();
         });
+    doc
+        .querySelector(`#zotero-prefpane-${config.addonRef}-openWebDashboard`)
+        ?.addEventListener("click", () => {
+            openServerWebDashboard();
+        });
 
     // ********************* LLM API 表格 *********************
     // LLM API 表格
-    doc
-        .querySelector(
-            `#zotero-prefpane-${config.addonRef}-llmapi-table-container`,
-        )
-        ?.addEventListener("showing", () => {
-            ztoolkit.log("LLM API 表格容器显示事件触发");
-            updateLLMApiTableUI();
-        });
+    const tableContainer = doc.querySelector(
+        `#zotero-prefpane-${config.addonRef}-llmapi-table-container`,
+    );
+    tableContainer?.addEventListener("showing", () => {
+        ztoolkit.log("LLM API 表格容器显示事件触发");
+        updateLLMApiTableUI();
+    });
+    tableContainer?.addEventListener("dblclick", async () => {
+        const selectedKeys = getLLMApiSelection();
+        if (selectedKeys.length === 1) {
+            await openLLMApiEditDialog(selectedKeys[0]);
+        }
+    });
 
     // 绑定 LLM API 相关按钮事件
     const addButton = doc.getElementById(
@@ -398,12 +433,19 @@ function bindPrefEvents() {
                 } else {
                     llmApiManager.activateLLMApi(key);
                 }
+                const updated = llmApiManager.getLLMApi(key)!;
                 // 更新addon.data中的数据
-                addon.data.llmApis?.map.set(key, llmApiManager.getLLMApi(key)!);
+                addon.data.llmApis?.map.set(key, updated);
                 // 保存到偏好设置
                 saveLLMApisToPrefs();
                 // 更新表格显示
                 updateLLMApiTableUI();
+                if (updated?.activate) {
+                    syncSelectedServiceOnActivate(
+                        updated.service,
+                        updated.apiType,
+                    );
+                }
             }
         }
     });
@@ -425,6 +467,7 @@ function bindPrefEvents() {
                     llmApiManager.clear();
                     llmApis.forEach((llmApi) => {
                         addon.data.llmApis?.map.set(llmApi.key, llmApi);
+                        llmApiManager.updateLLMApi(llmApi);
                     });
                     updateCachedLLMApiKeys();
                     saveLLMApisToPrefs();
@@ -661,6 +704,9 @@ async function openLLMApiEditDialog(key?: string) {
         saveLLMApisToPrefs();
         // 更新表格
         updateLLMApiTableUI();
+        if (newLLMApi.activate) {
+            syncSelectedServiceOnActivate(newLLMApi.service, newLLMApi.apiType);
+        }
         return true;
     } catch (error) {
         return false;
@@ -839,6 +885,103 @@ function refreshServiceOptions() {
     }
 }
 
+const BUILTIN_SERVICES_PDF1X = new Set([
+    "bing",
+    "google",
+    "openailiked",
+    "deepseek",
+    "openai",
+    "gemini",
+    "silicon",
+    "zhipu",
+    "modelscope",
+    "qwen-mt",
+    "deepl",
+    "tencent",
+    "grok",
+    "dify",
+    "argos",
+    "ollama",
+    "xinference",
+    "anythingllm",
+    "azure-openai",
+    "azure",
+    "groq",
+]);
+
+const BUILTIN_SERVICES_PDF2X = new Set([
+    "siliconflowfree",
+    "bing",
+    "google",
+    "openailiked",
+    "AliyunDashScope",
+    "deepseek",
+    "openai",
+    "gemini",
+    "silicon",
+    "zhipu",
+    "modelscope",
+    "qwen-mt",
+    "deepl",
+    "tencent",
+    "grok",
+    "dify",
+    "ollama",
+    "xinference",
+    "anythingllm",
+    "azure-openai",
+    "azure",
+    "groq",
+    "claudecode",
+]);
+
+export function syncSelectedServiceOnActivate(
+    service?: string,
+    apiType?: string,
+): boolean {
+    const normalized = String(service ?? "").trim();
+    if (!normalized) return false;
+    refreshServiceOptions();
+    const engine = String(getPref("engine") || "pdf2zh_next");
+    if (engine !== "pdf2zh" && engine !== "pdf2zh_next") {
+        updateServiceConfigHint();
+        return false;
+    }
+    const pref = engine === "pdf2zh" ? "service" : "next_service";
+    const doc = addon.data.prefs?.window?.document;
+    const select = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-${pref}Select`,
+    ) as XUL.MenuList | null;
+    let supported = apiType === "openai-compatible";
+    if (!supported && select && typeof select.itemCount === "number") {
+        for (let i = 0; i < select.itemCount; i++) {
+            if (select.getItemAtIndex(i)?.value === normalized) {
+                supported = true;
+                break;
+            }
+        }
+    }
+    if (!supported) {
+        const builtins =
+            engine === "pdf2zh"
+                ? BUILTIN_SERVICES_PDF1X
+                : BUILTIN_SERVICES_PDF2X;
+        supported = builtins.has(normalized);
+    }
+    if (!supported) {
+        updateServiceConfigHint();
+        return false;
+    }
+    setPref(pref, normalized);
+    const input = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-${pref}`,
+    ) as HTMLInputElement | null;
+    if (input) input.value = normalized;
+    if (select) select.value = normalized;
+    updateServiceConfigHint();
+    return true;
+}
+
 function setButtonDisabled(button: XUL.Button, disabled: boolean) {
     if (button) {
         button.disabled = disabled;
@@ -857,7 +1000,7 @@ function getRowData(index: number) {
         service: llmApi.service || "",
         model: llmApi.model || "",
         apiUrl: llmApi.apiUrl || "",
-        apiKey: llmApi.apiKey || "",
+        apiKey: maskApiKeyForDisplay(llmApi.apiKey),
         extraData: formatExtraDataForDisplay(llmApi.extraData),
         activate: llmApi.activate ? "✅" : "",
     };
@@ -912,7 +1055,7 @@ function handleRenameStyleChange(style: string) {
         `#zotero-prefpane-${config.addonRef}-renamePrefixLength`,
     );
     const prefix = titlePrefixOf(
-        "A Survey of Large Language Models",
+        "Attention Is All You Need",
         Number(words?.value) || 20,
     );
     example?.setAttribute(
@@ -1184,9 +1327,48 @@ async function clearSavedServerCredential(service?: string) {
     }
 }
 
+function syncPrefServerUrlInput(newUrl: string) {
+    setPref("new_serverip", newUrl);
+    const doc = addon.data.prefs?.window?.document;
+    const input = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-new_serverip`,
+    ) as HTMLInputElement | null;
+    if (input) {
+        input.value = newUrl;
+    }
+}
+
+export function openServerWebDashboard() {
+    const doc = addon.data.prefs?.window?.document;
+    const input = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-new_serverip`,
+    ) as HTMLInputElement | null;
+    const raw = (
+        input?.value ??
+        getPref("new_serverip")?.toString() ??
+        ""
+    ).trim();
+    try {
+        const serverUrl = normalizeServerAddress(raw);
+        Zotero.launchURL(`${serverUrl}/`);
+    } catch (error) {
+        const message =
+            formatServerRequestError(
+                error,
+                (key, args) => getString(key, { args }),
+                "connection-test",
+            ) ?? errorMessage(error);
+        showActionableErrorDialog({
+            message,
+            fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
+            openUrl: (url) => Zotero.launchURL(url),
+        });
+    }
+}
+
 // 新增：测试Server连接功能的实现
 // 使用axios请求/health端点来验证服务器是否正常运行
-// 包含详细的错误处理和故障排除提示
+// 本机地址连接失败时自动探测并同步空闲端口（8890-8899）
 async function checkServerConnection() {
     const serverUrl = getPref("new_serverip")?.toString() || "";
 
@@ -1201,13 +1383,27 @@ async function checkServerConnection() {
     progressWindow.show();
 
     try {
-        const result = await probeServerHealth(serverUrl, (url) =>
-            axios.get(url, {
-                timeout: 10000,
-                headers: { "Content-Type": "application/json" },
-                validateStatus: () => true,
-            }),
+        const result = await discoverLocalServerHealth(
+            serverUrl,
+            (url) =>
+                axios.get(url, {
+                    timeout: 10000,
+                    headers: { "Content-Type": "application/json" },
+                    validateStatus: () => true,
+                }),
+            {
+                probeGet: (url) =>
+                    axios.get(url, {
+                        timeout: 1500,
+                        headers: { "Content-Type": "application/json" },
+                        validateStatus: () => true,
+                    }),
+                readDiscoveryPort: readLocalPortDiscoveryFile,
+            },
         );
+        if (result.autoSynced) {
+            syncPrefServerUrlInput(result.serverUrl);
+        }
         const version = result.version;
         ztoolkit.log("Server connection succeeded:", result);
         progressWindow.changeLine({
@@ -1218,7 +1414,12 @@ async function checkServerConnection() {
         setTimeout(() => {
             progressWindow.close();
             ztoolkit.getGlobal("alert")(
-                prefText("successAlert", result.serverUrl, version),
+                prefText(
+                    "successAlert",
+                    result.serverUrl,
+                    version,
+                    result.autoSynced ? result.previousServerUrl : undefined,
+                ),
             );
         }, 1000);
     } catch (error) {
@@ -1237,7 +1438,12 @@ async function checkServerConnection() {
         });
         setTimeout(() => {
             progressWindow.close();
-            ztoolkit.getGlobal("alert")(message);
+            showActionableErrorDialog({
+                message,
+                serverUrl,
+                fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
+                openUrl: (url) => Zotero.launchURL(url),
+            });
         }, 1500);
     }
 }

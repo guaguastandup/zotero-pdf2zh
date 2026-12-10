@@ -82,6 +82,24 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             background-position: center center;
             background-size: 14px;
         }
+        .input-group-toggle {
+            flex: 0 0 34px;
+            width: 34px;
+            border: none;
+            border-left: 1px solid #eee;
+            background-color: #fff;
+            cursor: pointer;
+            color: #666;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0;
+        }
+        .input-group-toggle:hover {
+            background-color: #f5f7fa;
+            color: #333;
+        }
         .input-group-delete {
             flex: 0 0 32px;
             width: 32px;
@@ -253,11 +271,20 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 <div class="input-group">
                     <input
                         id="apiKey"
-                        type="text"
+                        type="password"
                         class="input-group-left"
                         placeholder="sk-..."
                         autocomplete="off"
                     />
+                    <button
+                        type="button"
+                        id="btn-toggle-apiKey"
+                        class="input-group-toggle"
+                        title="显示 API Key"
+                        aria-label="显示 API Key"
+                    >
+                        👁
+                    </button>
                     <select
                         id="apiKeySelect"
                         class="input-group-select"
@@ -804,6 +831,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     modelPlaceholder: "选择或输入模型 (如: deepseek-flash)",
                     deleteCustomModel: "删除自定义模型",
                     apiKey: "LLM API KEY",
+                    showApiKey: "显示 API Key",
+                    hideApiKey: "隐藏 API Key",
                     deleteApiKey: "删除 API Key 记录",
                     baseUrl: "LLM BASE URL",
                     deleteCustomUrl: "删除自定义 URL",
@@ -860,6 +889,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         "Select or enter a model (e.g. deepseek-flash)",
                     deleteCustomModel: "Delete custom model",
                     apiKey: "LLM API KEY",
+                    showApiKey: "Show API Key",
+                    hideApiKey: "Hide API Key",
                     deleteApiKey: "Delete API Key history",
                     baseUrl: "LLM BASE URL",
                     deleteCustomUrl: "Delete custom URL",
@@ -934,6 +965,30 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 return UI_TEXT[uiLanguage][key] || UI_TEXT.en[key] || key;
             }
 
+            function maskApiKeyOptionText(raw) {
+                const trimmed = String(raw || "").trim();
+                if (!trimmed) return "";
+                if (trimmed.length <= 4) return "****";
+                if (trimmed.length <= 8) {
+                    return trimmed[0] + "****" + trimmed.slice(-2);
+                }
+                if (trimmed.startsWith("sk-") && trimmed.length >= 10) {
+                    return "sk-****" + trimmed.slice(-4);
+                }
+                return trimmed.slice(0, 3) + "****" + trimmed.slice(-4);
+            }
+
+            function syncApiKeyToggleUi() {
+                const input = document.getElementById("apiKey");
+                const btn = document.getElementById("btn-toggle-apiKey");
+                if (!input || !btn) return;
+                const hidden = input.type === "password";
+                const label = t(hidden ? "showApiKey" : "hideApiKey");
+                btn.title = label;
+                btn.setAttribute("aria-label", label);
+                btn.textContent = hidden ? "👁" : "🙈";
+            }
+
             function applyLocalization() {
                 uiLanguage = getUiLanguage();
                 document.documentElement.lang =
@@ -956,6 +1011,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     t("apiKey");
                 document.getElementById("btn-del-apiKey").title =
                     t("deleteApiKey");
+                syncApiKeyToggleUi();
                 document.getElementById("label-base-url").textContent =
                     t("baseUrl");
                 document.getElementById("btn-del-url").title =
@@ -1561,6 +1617,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 optionsList,
                 currentValue,
                 isUrlLike = false,
+                formatOptionText = null,
             ) {
                 const select = document.getElementById(selectId);
                 while (select.firstChild) select.removeChild(select.firstChild);
@@ -1578,7 +1635,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 uniqueList.forEach((item) => {
                     const option = document.createElement("option");
                     option.value = item;
-                    option.text = item;
+                    option.text =
+                        typeof formatOptionText === "function"
+                            ? formatOptionText(item)
+                            : item;
                     if (currentValue && item === currentValue) {
                         option.selected = true;
                         matched = true;
@@ -1644,8 +1704,14 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     mergedServices[service].apiKeys
                         ? mergedServices[service].apiKeys
                         : [];
-                // API Key 也用 "▼" 风格，比较省空间
-                updateSelectOptions("apiKeySelect", list, currentVal, true);
+                // API Key 也用 "▼" 风格，下拉列表显示脱敏文本但保留真实 value
+                updateSelectOptions(
+                    "apiKeySelect",
+                    list,
+                    currentVal,
+                    true,
+                    maskApiKeyOptionText,
+                );
             }
 
             function updateCustomServiceHint(value, force = false) {
@@ -1882,6 +1948,19 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 bindPair("model", "modelselect", "model");
                 bindPair("apiUrl", "apiUrlSelect", "url");
                 bindPair("apiKey", "apiKeySelect", "apiKey");
+
+                const toggleApiKeyBtn =
+                    document.getElementById("btn-toggle-apiKey");
+                if (toggleApiKeyBtn) {
+                    toggleApiKeyBtn.addEventListener("click", () => {
+                        const apiKeyInput = document.getElementById("apiKey");
+                        apiKeyInput.type =
+                            apiKeyInput.type === "password"
+                                ? "text"
+                                : "password";
+                        syncApiKeyToggleUi();
+                    });
+                }
 
                 // Delete Buttons
                 document

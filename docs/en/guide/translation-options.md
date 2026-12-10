@@ -1,6 +1,6 @@
 # Translation Options
 
-This page describes PDF operations in Zotero PDF2zh 4.1.8.
+This page describes PDF operations in Zotero PDF2zh 4.1.9.
 
 Select a paper item or PDF attachment in Zotero, then open the **PDF2zh** context menu.
 

@@ -164,7 +164,11 @@ class WenyiAdapter:
             raise ValueError("Wenyi task already has execution files; do not start it twice")
         if self.runtime is not None:
             on_progress(
-                {"status": "running", "progress": 0, "message": "Preparing Wenyi environment"}
+                {
+                    "status": "running",
+                    "progress": 0,
+                    "message": "正在准备文译（Wenyi）运行环境（首次运行可能需要数分钟）...",
+                }
             )
             command, environment, bridge_url = self.runtime.prepare()
         else:

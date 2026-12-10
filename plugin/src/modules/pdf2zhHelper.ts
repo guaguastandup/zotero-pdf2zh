@@ -1,4 +1,4 @@
-import { getPref } from "../utils/prefs";
+import { getPref, setPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
 import { version as pluginVersion } from "../../package.json";
 import { FileProcessor } from "./pdf2zhFileProcessor";
@@ -8,7 +8,10 @@ import {
     needsDeepSeekFlashPatch,
     supportsDeepSeekFlashPatch,
 } from "./pdf2zhDeepSeekFlash";
-import { buildAttachmentTitle } from "./pdf2zhTitleFormat";
+import {
+    buildAttachmentTitle,
+    extractServiceFromAttachmentTitle,
+} from "./pdf2zhTitleFormat";
 import { presentableError } from "./errorCatalog";
 import {
     classifyPDFFileName,
@@ -28,11 +31,14 @@ import axios from "axios";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import { supportsWenyi } from "./pdf2zhWenyiSupport";
 import {
+    LOCAL_PORT_POOL,
     ServerRequestError,
+    discoverLocalServerHealth,
     errorMessage,
     formatServerRequestError,
     normalizeServerAddress,
-    probeServerHealth,
+    readLocalPortDiscoveryFile,
+    showActionableErrorDialog,
     withServerTransport,
 } from "./pdf2zhServerErrors";
 
@@ -133,7 +139,7 @@ export class PDF2zhHelperFactory {
         try {
             const checked = new Map<
                 string,
-                Awaited<ReturnType<typeof probeServerHealth>>
+                Awaited<ReturnType<typeof discoverLocalServerHealth>>
             >();
             // 主来源: 选择文件时已存入设置的术语内容(翻译时零磁盘读取)。
             // 路径 pref 只作旧版本升级兼容的兜底(老用户还没重新选择过)。
@@ -147,21 +153,42 @@ export class PDF2zhHelperFactory {
             const glossaryPath = prefText("glossaryFile");
             let glossaryCsv: string | undefined;
             for (const task of tasks) {
-                task.config.serverUrl = normalizeServerAddress(
+                const originalUrl = normalizeServerAddress(
                     task.config.serverUrl,
                 );
-                let health = checked.get(task.config.serverUrl);
+                let health = checked.get(originalUrl);
                 if (!health) {
-                    health = await probeServerHealth(
-                        task.config.serverUrl,
+                    health = await discoverLocalServerHealth(
+                        originalUrl,
                         (url) =>
                             axios.get(url, {
                                 timeout: 10_000,
                                 validateStatus: () => true,
                             }),
+                        {
+                            probeGet: (url) =>
+                                axios.get(url, {
+                                    timeout: 1_500,
+                                    validateStatus: () => true,
+                                }),
+                            readDiscoveryPort: readLocalPortDiscoveryFile,
+                            portPool:
+                                typeof (globalThis as any).Services !==
+                                "undefined"
+                                    ? LOCAL_PORT_POOL
+                                    : [],
+                        },
                     );
-                    checked.set(task.config.serverUrl, health);
+                    checked.set(originalUrl, health);
+                    checked.set(health.serverUrl, health);
+                    if (health.autoSynced) {
+                        ztoolkit.log(
+                            `Auto-synced local Server URL: ${originalUrl} -> ${health.serverUrl}`,
+                        );
+                        setPref("new_serverip", health.serverUrl);
+                    }
                 }
+                task.config.serverUrl = health.serverUrl;
                 // Wenyi 引擎需要 server 明确声明支持(/health engines 字段):
                 // 旧 server 收到 wenyi 任务只会给出晦涩报错, 这里前置拦截。
                 if (task.config.engine === "wenyi" && !supportsWenyi(health)) {
@@ -188,7 +215,12 @@ export class PDF2zhHelperFactory {
             }
         } catch (error) {
             ztoolkit.log("Server preflight failed:", error);
-            ztoolkit.getGlobal("alert")(this.userFacingError(error));
+            showActionableErrorDialog({
+                message: this.userFacingError(error),
+                serverUrl: config.serverUrl,
+                fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
+                openUrl: (url) => Zotero.launchURL(url),
+            });
             return;
         }
 
@@ -374,6 +406,7 @@ export class PDF2zhHelperFactory {
         onProgress?: (
             update: Omit<JobProgressUpdate, "current" | "total">,
         ) => void,
+        options?: { suppressAlert?: boolean },
     ): Promise<"cancelled" | void> {
         const { fileName, item, config, endpoint } = params; // config
         ztoolkit.log(
@@ -398,7 +431,28 @@ export class PDF2zhHelperFactory {
                 return "cancelled";
             }
             onProgress?.({ phase: "importing", fileName, endpoint });
-            await this.handleResponse(response, item, config);
+            let preservedService = "";
+            if (
+                endpoint !== "translate" &&
+                this.getFileType(fileName) !== PDFType.ORIGIN
+            ) {
+                const parentItemID = this.getParentItemID(item);
+                const parentItem =
+                    item.isAttachment() && parentItemID
+                        ? Zotero.Items.get(parentItemID)
+                        : null;
+                const excludeNames = parentItem
+                    ? [
+                          String(parentItem.getField("title") || ""),
+                          String(parentItem.getField("shortTitle") || ""),
+                      ]
+                    : [];
+                preservedService = extractServiceFromAttachmentTitle(
+                    String(item.getField("title") || ""),
+                    excludeNames,
+                );
+            }
+            await this.handleResponse(response, item, config, preservedService);
             onProgress?.({ phase: "file-done", fileName, endpoint });
         } catch (error) {
             ztoolkit.log(`处理单个文件失败: ${fileName}, 错误: ${error}`);
@@ -409,16 +463,22 @@ export class PDF2zhHelperFactory {
                 endpoint,
                 error: message,
             });
-            // alert 是模态框: 超长引擎输出会把对话框撑满屏幕且难以关闭。
-            const alertMessage =
-                message.length > 500
-                    ? `${message.slice(0, 500).trimEnd()}…\n\n${getString("operation-error-detail-truncated")}`
-                    : message;
-            ztoolkit.getGlobal("alert")(
-                getString("operation-error-single-file", {
-                    args: { fileName, message: alertMessage },
-                }),
-            );
+            if (!options?.suppressAlert) {
+                // alert 是模态框: 多篇批量时由进度窗行内标红汇总, 单篇时弹出带操作按钮的清晰提示。
+                const alertMessage =
+                    message.length > 500
+                        ? `${message.slice(0, 500).trimEnd()}…\n\n${getString("operation-error-detail-truncated")}`
+                        : message;
+                showActionableErrorDialog({
+                    message: getString("operation-error-single-file", {
+                        args: { fileName, message: alertMessage },
+                    }),
+                    serverUrl: config.serverUrl,
+                    copyText: `${fileName}\n\n${message}`,
+                    fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
+                    openUrl: (url) => Zotero.launchURL(url),
+                });
+            }
             // FileProcessor owns batch success/failure accounting. Propagate the
             // error after showing the per-file message so a failed task is not
             // counted as success.
@@ -1008,6 +1068,7 @@ export class PDF2zhHelperFactory {
         response: any,
         item: Zotero.Item,
         config: ServerConfig,
+        preservedService?: string,
     ) {
         ztoolkit.log("response", response);
         if (response.status === "accepted") {
@@ -1048,6 +1109,7 @@ export class PDF2zhHelperFactory {
                         typeof filePaths[i] === "string" ? filePaths[i] : "",
                     outputDir,
                     attachKeys,
+                    preservedService,
                 });
                 attached++;
             } catch (error) {
@@ -1255,6 +1317,7 @@ export class PDF2zhHelperFactory {
         options: PDFOperationOptions;
         type: string;
         attachKeys: Set<string>;
+        preservedService?: string;
     }): Promise<boolean> {
         const { localPath, fileName, item, config, options, type, attachKeys } =
             params;
@@ -1265,8 +1328,9 @@ export class PDF2zhHelperFactory {
         if (!exists) {
             return false;
         }
-        const service =
+        const configuredService =
             config.engine == "pdf2zh" ? config.service : config.next_service;
+        const service = params.preservedService || configuredService;
         const bytes = await IOUtils.read(localPath);
         validatePDFBytes(bytes, fileName);
         const tempPath = await this.writeTempPdf(bytes);
@@ -1303,10 +1367,12 @@ export class PDF2zhHelperFactory {
         outputDir?: string;
         retries?: number;
         attachKeys: Set<string>;
+        preservedService?: string;
     }) {
         const { fileName, config, item, options, type } = params;
-        const service =
+        const configuredService =
             config.engine == "pdf2zh" ? config.service : config.next_service;
+        const service = params.preservedService || configuredService;
         let httpError: unknown;
         try {
             await this.retryOperation(
@@ -1381,6 +1447,7 @@ export class PDF2zhHelperFactory {
                     options,
                     type,
                     attachKeys: params.attachKeys,
+                    preservedService: params.preservedService,
                 });
                 if (attached) {
                     return;
@@ -1644,6 +1711,7 @@ class JobProgressPopup {
         lineCount: number;
         batches: number;
         closeToken: number;
+        hasFailures: boolean;
     } | null = null;
 
     private window: any;
@@ -1725,6 +1793,7 @@ class JobProgressPopup {
                 lineCount: 0,
                 batches: 0,
                 closeToken: 0,
+                hasFailures: false,
             };
         }
         return JobProgressPopup.shared;
@@ -1847,11 +1916,19 @@ class JobProgressPopup {
         if (!shared) {
             return;
         }
+        if (failed > 0) {
+            shared.hasFailures = true;
+        }
         shared.batches = Math.max(0, shared.batches - 1);
         if (shared.batches > 0) {
             return;
         }
         const token = ++shared.closeToken;
+        // 存在失败文件时保留右下角进度弹窗(用户点击即可关闭), 避免批量静默失败后提示消失。
+        if (shared.hasFailures) {
+            JobProgressPopup.shared = null;
+            return;
+        }
         Zotero.Promise.delay(8000).then(() => {
             if (
                 !JobProgressPopup.shared ||

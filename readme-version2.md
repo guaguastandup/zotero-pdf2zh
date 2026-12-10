@@ -92,7 +92,7 @@ uv run --python 3.12 --with-requirements requirements.txt server.py
 
 #### 3. 双击启动器说明
 
-- 首次运行会自动复用已有 `uv` 或下载到 `.launcher-tools`，并自动在清华 / 中科大 / 官方 PyPI 源间回退准备依赖（翻译引擎依赖在首次翻译时安装）。
+- 首次运行会自动复用已有 `uv`。找不到时先从 astral.sh 下载到 `.launcher-tools`；失败后再用国内备用镜像 `uv.agentsmirror.com` 下载官方 uv 程序（不改 shell 配置，也不改默认包源）。依赖准备失败时，再自动在清华 / 中科大 / 官方 PyPI 源间回退（翻译引擎依赖在首次翻译时安装）。
 - 想放到桌面时请创建**快捷方式 / 替身 / 符号链接**，不要把启动文件单独移出 `server` 目录。
 - 自定义端口：在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（如 `8891`）。
 - **uv 用户**安装后请勿移动/重命名 `server` 目录；**conda 用户**可自由移动目录。

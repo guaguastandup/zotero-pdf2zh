@@ -1,4 +1,4 @@
-import fitz
+import pymupdf
 import os
 import traceback
 import shutil
@@ -14,20 +14,20 @@ def _apply_redactions_outside_clip(page, clip_rect):
 
     # 找出上下左右四个需要删除的矩形区域
     if clip_rect.x0 > page_rect.x0:  # 左侧多余
-        redact_rects.append(fitz.Rect(page_rect.x0, page_rect.y0, clip_rect.x0, page_rect.y1))
+        redact_rects.append(pymupdf.Rect(page_rect.x0, page_rect.y0, clip_rect.x0, page_rect.y1))
     if clip_rect.y0 > page_rect.y0:  # 上方多余
-        redact_rects.append(fitz.Rect(page_rect.x0, page_rect.y0, page_rect.x1, clip_rect.y0))
+        redact_rects.append(pymupdf.Rect(page_rect.x0, page_rect.y0, page_rect.x1, clip_rect.y0))
     if clip_rect.x1 < page_rect.x1:  # 右侧多余
-        redact_rects.append(fitz.Rect(clip_rect.x1, page_rect.y0, page_rect.x1, page_rect.y1))
+        redact_rects.append(pymupdf.Rect(clip_rect.x1, page_rect.y0, page_rect.x1, page_rect.y1))
     if clip_rect.y1 < page_rect.y1:  # 下方多余
-        redact_rects.append(fitz.Rect(page_rect.x0, clip_rect.y1, page_rect.x1, page_rect.y1))
+        redact_rects.append(pymupdf.Rect(page_rect.x0, clip_rect.y1, page_rect.x1, page_rect.y1))
 
     for r_rect in redact_rects:
         page.add_redact_annot(r_rect, fill=None)
 
     page.apply_redactions(
-        graphics=fitz.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
-        text=fitz.PDF_REDACT_TEXT_REMOVE
+        graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_TOUCHED,
+        text=pymupdf.PDF_REDACT_TEXT_REMOVE
     )
 
 def _paste_clipped_page(target_doc, src_doc, page_num, clip_rect, target_rect=None):
@@ -37,7 +37,7 @@ def _paste_clipped_page(target_doc, src_doc, page_num, clip_rect, target_rect=No
     如果 target_rect 有值，则绘制到目标文档最后一页的指定位置。
     """
     # Keep the source intact and release the temporary document on failure too.
-    with fitz.open() as temp_doc:
+    with pymupdf.open() as temp_doc:
         temp_doc.insert_pdf(src_doc, from_page=page_num, to_page=page_num)
         temp_page = temp_doc[0]
         if temp_page.rotation:
@@ -74,8 +74,8 @@ class Cropper():
             raise ValueError("裁剪边距必须为非负有限值，裁剪比例必须大于 0。")
 
         # 定义裁剪区域 (左栏 L, 右栏 R)
-        left_clip = fitz.Rect(w_offset, h_offset, half_w + w_offset / r, h - h_offset)
-        right_clip = fitz.Rect(half_w - w_offset / r, h_offset, w - w_offset, h - h_offset)
+        left_clip = pymupdf.Rect(w_offset, h_offset, half_w + w_offset / r, h - h_offset)
+        right_clip = pymupdf.Rect(half_w - w_offset / r, h_offset, w - w_offset, h - h_offset)
 
         left_clip &= page.rect
         right_clip &= page.rect
@@ -86,7 +86,7 @@ class Cropper():
     def crop_pdf(self, config, input_pdf, infile_type, output_pdf, outfile_type):
         print(f"🐲 [Cropper] 开始裁剪PDF: {input_pdf} -> {output_pdf} (模式: {outfile_type})")
         try:
-            with fitz.open(input_pdf) as src_doc, fitz.open() as new_doc:
+            with pymupdf.open(input_pdf) as src_doc, pymupdf.open() as new_doc:
                 if len(src_doc) == 0:
                     raise ValueError("输入 PDF 没有页面")
 
@@ -115,8 +115,8 @@ class Cropper():
     def _process_LR_to_TB(self, src_doc, new_doc):
         for page_num, page in enumerate(src_doc):
             w, h = page.rect.width, page.rect.height
-            _paste_clipped_page(new_doc, src_doc, page_num, fitz.Rect(0, 0, w / 2, h))
-            _paste_clipped_page(new_doc, src_doc, page_num, fitz.Rect(w / 2, 0, w, h))
+            _paste_clipped_page(new_doc, src_doc, page_num, pymupdf.Rect(0, 0, w / 2, h))
+            _paste_clipped_page(new_doc, src_doc, page_num, pymupdf.Rect(w / 2, 0, w, h))
 
     def _process_mono_cut(self, src_doc, new_doc, config):
         for page_num, page in enumerate(src_doc):
@@ -150,7 +150,7 @@ class Cropper():
                 new_doc.new_page(width=sum(widths), height=final_h)
                 x = 0
                 for p, width in zip(pair, widths):
-                    dest = fitz.Rect(x, 0, x + width, clips[p][column].height)
+                    dest = pymupdf.Rect(x, 0, x + width, clips[p][column].height)
                     _paste_clipped_page(new_doc, src_doc, p, clips[p][column], dest)
                     x += width
                 new_doc[-1].clean_contents()
@@ -167,8 +167,8 @@ class Cropper():
         print(f"🐲 开始合并(Compare): {input_path} -> {output_path}")
         dual_pdf = output_pdf = None
         try:
-            dual_pdf = fitz.open(input_path)
-            output_pdf = fitz.open()
+            dual_pdf = pymupdf.open(input_path)
+            output_pdf = pymupdf.open()
 
             total_pages = len(dual_pdf)
 
@@ -194,8 +194,8 @@ class Cropper():
                     p_right_idx = p_orig_idx if trans_first else p_trans_idx
                     left_size = dual_pdf[p_left_idx].rect
                     right_size = dual_pdf[p_right_idx].rect
-                    rect_left = fitz.Rect(0, 0, left_size.width, left_size.height)
-                    rect_right = fitz.Rect(left_size.width, 0, new_w, right_size.height)
+                    rect_left = pymupdf.Rect(0, 0, left_size.width, left_size.height)
+                    rect_right = pymupdf.Rect(left_size.width, 0, new_w, right_size.height)
                     if dual_pdf[p_left_idx].get_contents():
                         new_page.show_pdf_page(rect_left, dual_pdf, p_left_idx)
                     if dual_pdf[p_right_idx].get_contents():
@@ -210,7 +210,7 @@ class Cropper():
 
                     new_page = output_pdf.new_page(width=new_w, height=new_h)
 
-                    rect_left = fitz.Rect(0, 0, rect_trans.width, rect_trans.height)
+                    rect_left = pymupdf.Rect(0, 0, rect_trans.width, rect_trans.height)
 
                     if page_trans.get_contents():
                         new_page.show_pdf_page(rect_left, dual_pdf, p_trans_idx)
@@ -284,7 +284,7 @@ class Cropper():
                 source = LR_dual_path
 
             print(f"🐲 开始拆分(LR->TB): {source} -> {TB_dual_path}")
-            with fitz.open(source) as src_doc, fitz.open() as new_doc:
+            with pymupdf.open(source) as src_doc, pymupdf.open() as new_doc:
                 self._process_LR_to_TB(src_doc, new_doc)
                 if len(new_doc) == 0:
                     raise ValueError("LR -> TB 没有生成页面")
