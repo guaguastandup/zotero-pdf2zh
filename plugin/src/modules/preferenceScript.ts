@@ -111,6 +111,17 @@ function bindPrefEvents() {
     if (!window) return;
     const doc = window.document;
     if (!doc) return;
+    for (const link of doc.querySelectorAll(".pdf2zh-notice-link")) {
+        link.addEventListener("click", (event) => {
+            event.preventDefault();
+            const url = (event.currentTarget as Element | null)?.getAttribute(
+                "href",
+            );
+            if (url && typeof Zotero.launchURL === "function") {
+                Zotero.launchURL(url);
+            }
+        });
+    }
     for (const pref of ["service", "next_service"]) {
         for (const suffix of ["", "Select"]) {
             const element = doc.getElementById(

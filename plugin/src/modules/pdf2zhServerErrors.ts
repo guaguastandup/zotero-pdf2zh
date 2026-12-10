@@ -375,10 +375,9 @@ function defaultCopyToClipboard(text: string): void {
         const cc = (globalThis as any).Components?.classes;
         const ci = (globalThis as any).Components?.interfaces;
         if (cc && ci) {
-            const helper =
-                cc["@mozilla.org/widget/clipboardhelper;1"].getService(
-                    ci.nsIClipboardHelper,
-                );
+            const helper = cc[
+                "@mozilla.org/widget/clipboardhelper;1"
+            ].getService(ci.nsIClipboardHelper);
             helper.copyString(text);
             return;
         }
@@ -489,8 +488,7 @@ export function showActionableErrorDialog(
         const flags =
             (promptService.BUTTON_POS_0 *
                 promptService.BUTTON_TITLE_IS_STRING) |
-            (promptService.BUTTON_POS_1 *
-                promptService.BUTTON_TITLE_IS_STRING);
+            (promptService.BUTTON_POS_1 * promptService.BUTTON_TITLE_IS_STRING);
         const clicked = promptService.confirmEx(
             parent,
             title,

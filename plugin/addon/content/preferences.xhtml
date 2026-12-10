@@ -9,9 +9,10 @@
     10px; -moz-context-properties: fill, fill-opacity; fill: currentColor; } /*
     选项下方的灰色说明。单独占一行，避免叠到下一个控件上。 */ .pref-note {
     display: block; margin: 2px 0 10px 22px; color: var(--fill-secondary,
-    #8a8a8a); font-size: 12px; line-height: 1.45; } /* 术语表: 左侧是当前文件, 右侧是一组动作 */ .glossary-file-row { margin:
-    2px 0 4px; } .glossary-file-name { flex: 1 1 auto; min-width: 8em; margin:
-    0; padding: 2px 8px; border: 1px solid color-mix(in srgb, currentColor 16%,
+    #8a8a8a); font-size: 12px; line-height: 1.45; } /* 术语表: 左侧是当前文件,
+    右侧是一组动作 */ .glossary-file-row { margin: 2px 0 4px; }
+    .glossary-file-name { flex: 1 1 auto; min-width: 8em; margin: 0; padding:
+    2px 8px; border: 1px solid color-mix(in srgb, currentColor 16%,
     transparent); border-radius: 4px; line-height: 22px; color:
     var(--fill-secondary, GrayText); overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; } .glossary-file-name[data-selected="true"] { color:
@@ -21,7 +22,9 @@
     .pdf2zh-advanced-details > summary { cursor: pointer; font-weight: 600;
     color: var(--fill-secondary, #555); user-select: none; padding: 4px 0; }
     .pdf2zh-advanced-details[open] > summary { margin-bottom: 4px; }
-    .pref-notice { margin: 0; text-align: start; line-height: 1.5; }
+    .pref-notice { display: block; margin: 0 0 2px; text-align: start;
+    line-height: 1.6; } .pdf2zh-notice-link { color: LinkText; cursor: pointer;
+    text-decoration: underline; white-space: nowrap; }
 </html:style>
 
 <groupbox
@@ -342,8 +345,14 @@
                         style="width: 260px; margin-inline-start: 8px"
                     >
                         <menupopup>
-                            <menuitem value="LR" data-l10n-id="pref-dualMode-lr" />
-                            <menuitem value="TB" data-l10n-id="pref-dualMode-tb" />
+                            <menuitem
+                                value="LR"
+                                data-l10n-id="pref-dualMode-lr"
+                            />
+                            <menuitem
+                                value="TB"
+                                data-l10n-id="pref-dualMode-tb"
+                            />
                         </menupopup>
                     </menulist>
                 </hbox>
@@ -1099,11 +1108,32 @@
 
     <vbox>
         <html:h2 data-l10n-id="pref-notice-title" />
+        <html:p class="pref-notice" data-l10n-id="pref-notice-server" />
         <html:p class="pref-notice">
-            <html:span data-l10n-id="pref-notice-server" />
-            <html:span data-l10n-id="pref-notice-links" />
-            <html:span data-l10n-id="pref-notice-free" />
+            <html:span data-l10n-id="pref-notice-github-label" />
+            <html:a
+                class="pdf2zh-notice-link"
+                href="https://github.com/guaguastandup/zotero-pdf2zh"
+                >https://github.com/guaguastandup/zotero-pdf2zh</html:a
+            >
         </html:p>
+        <html:p class="pref-notice">
+            <html:span data-l10n-id="pref-notice-gitee-label" />
+            <html:a
+                class="pdf2zh-notice-link"
+                href="https://gitee.com/guaguastandup/zotero-pdf2zh"
+                >https://gitee.com/guaguastandup/zotero-pdf2zh</html:a
+            >
+        </html:p>
+        <html:p class="pref-notice">
+            <html:span data-l10n-id="pref-notice-docs-label" />
+            <html:a
+                class="pdf2zh-notice-link"
+                href="https://zotero-pdf2zh.github.io/"
+                >https://zotero-pdf2zh.github.io</html:a
+            >
+        </html:p>
+        <html:p class="pref-notice" data-l10n-id="pref-notice-free" />
     </vbox>
 </groupbox>
 

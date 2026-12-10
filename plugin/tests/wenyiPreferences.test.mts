@@ -468,8 +468,9 @@ test("language menus select the saved code once and keep an unknown code unchang
     assert.equal(menus.get("sourceLangSelect")?.value, "en");
     assert.equal(menus.get("targetLangSelect")?.value, "zh-CN");
     assert.equal(
-        menus.get("targetLangSelect")?.items.filter((item) => item.value === "zh-CN")
-            .length,
+        menus
+            .get("targetLangSelect")
+            ?.items.filter((item) => item.value === "zh-CN").length,
         1,
     );
     assert.deepEqual(prefs, { sourceLang: "en", targetLang: "zh-CN" });
@@ -503,7 +504,9 @@ test("language menus select the saved code once and keep an unknown code unchang
                 "../utils/prefs": {
                     getPref: (key: string) => prefs[key],
                     setPref() {
-                        throw new Error("language menu must not rewrite a custom code");
+                        throw new Error(
+                            "language menu must not rewrite a custom code",
+                        );
                     },
                 },
                 "./pdf2zhTitleFormat": { titlePrefixOf: () => "" },
