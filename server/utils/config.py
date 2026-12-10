@@ -23,6 +23,9 @@ from utils.deepseek_thinking import (
     validate_winexe_runtime_if_selected,
 )
 from utils.wenyi_settings import WENYI_MODEL, normalize_wenyi_options, wenyi_api_key
+from utils.logging_setup import get_logger
+
+logger = get_logger("config")
 
 pdf2zh = 'pdf2zh'
 pdf2zh_next = 'pdf2zh_next'
@@ -147,7 +150,7 @@ def clear_saved_credential(config_file, engine, service):
     finally:
         if temporary and os.path.exists(temporary):
             os.unlink(temporary)
-    print(f"🧹 已清除 {engine} 配置中 {service} 保存的密钥 ({mapped_key})")
+    logger.info("🧹 已清除 %s 配置中 %s 保存的密钥 (%s)", engine, service, mapped_key)
     return True
 
 
@@ -330,7 +333,7 @@ class Config:
         known = pdf2zh_config_map if self.engine == pdf2zh else pdf2zh_next_config_map
         if self.engine != wenyi and self.engine_service not in {*known, 'bing', 'google', 'argos'}:
             raise ValueError("未知的翻译服务，请在插件中将自定义服务保存为 OpenAI-compatible 接口。")
-        print("\n🔍 Config without llm_api: ", self.__dict__)
+        logger.info("🔍 Config without llm_api: %s", self.__dict__)
 
         if self.engine == wenyi:
             # Keep the key in request memory only; ignore all provider overrides.
@@ -408,7 +411,7 @@ class Config:
             f'如需停用，请在插件「LLM API 配置管理」中配置该服务，或修改 {config_file}。'
         )
         self.warnings.append(warning)
-        print(f'⚠️ {warning}')
+        logger.warning("⚠️ %s", warning)
         return warning
 
     @contextmanager
@@ -447,7 +450,7 @@ class Config:
             # 更新字体
             if os.path.exists(self.font_file):
                 new_config['NOTO_FONT_PATH'] = self.font_file
-                print(f"✏️ 更新字体路径: {self.font_file}")
+                logger.info("✏️ 更新字体路径: %s", self.font_file)
 
             if not config_map:
                 # Font configuration is independent of translator credentials.
@@ -463,7 +466,7 @@ class Config:
                     break
             
             if translator is None:
-                print(f"✏️ 服务 '{service}' 在先前配置中不存在, 创建新配置")
+                logger.info("✏️ 服务 '%s' 在先前配置中不存在, 创建新配置", service)
                 translator = {'name': service, 'envs': {}}
                 new_config['translators'].append(translator)
             else:
@@ -484,10 +487,10 @@ class Config:
                     if self.replace_api_config or value not in (None, "", [], {}):
                         translator['envs'][mapped_key] = value
                         translator_keys.append(mapped_key)
-                        print(f"✏️ 更新 {key}: {mapped_key} = {_safe_log_value(mapped_key, value)}")
+                        logger.info("✏️ 更新 %s: %s = %s", key, mapped_key, _safe_log_value(mapped_key, value))
                     else:
                         translator_keys.append(mapped_key)
-                        print(f"✏️ 跳过 {key}: {mapped_key} = {value} (empty or null)")
+                        logger.info("✏️ 跳过 %s: %s = %s (empty or null)", key, mapped_key, value)
 
             # 将用户设置的extraData也进行映射, 如果存在映射关系, 则更新
             if 'extraData' in self.llm_api and isinstance(self.llm_api['extraData'], dict):
@@ -497,25 +500,25 @@ class Config:
                     if value not in (None, "", [], {}):
                         translator['envs'][key] = value
                         translator_keys.append(key)
-                        print(f"✏️ 更新 extraData: {key} = {_safe_log_value(key, value)}")
+                        logger.info("✏️ 更新 extraData: %s = %s", key, _safe_log_value(key, value))
                     else:
-                        print(f"✏️ 跳过 extraData: {key} = {value} (empty or null)")
+                        logger.info("✏️ 跳过 extraData: %s = %s (empty or null)", key, value)
 
             # 将所有不在translator_keys中的key删除
             for key in list(translator['envs']):
                 if key not in translator_keys:
                     del translator['envs'][key]
-                    print(f"✏️ 删除旧 {key}")
+                    logger.info("✏️ 删除旧 %s", key)
 
             with open(config_file, 'w', encoding='utf-8') as f:
                 json.dump(new_config, f, indent=4, ensure_ascii=False)
-                print(f"✏️ 更新 config file: {config_file}")
+                logger.info("✏️ 更新 config file: %s", config_file)
             
         elif engine == pdf2zh_next: # toml文件, 格式参考server/config/config.toml.example
             service = resolve_pdf2zh_next_service(service)
             config_map = pdf2zh_next_config_map.get(service, {})
             if not config_map:
-                print(f"✏️ No config_map found for service: {service}, 如果是新的服务, 请联系开发者更新config_map")
+                logger.warning("✏️ No config_map found for service: %s, 如果是新的服务, 请联系开发者更新config_map", service)
                 return
 
             with open(config_file, 'r', encoding='utf-8') as f:
@@ -576,7 +579,7 @@ class Config:
             if f'{service}_detail' in new_config:
                 translator = new_config[f'{service}_detail']
             else:
-                print(f"✏️ 服务 '{service}' 在先前配置中不存在, 创建新配置")
+                logger.info("✏️ 服务 '%s' 在先前配置中不存在, 创建新配置", service)
                 translator = {}
                 new_config[f'{service}_detail'] = translator
 
@@ -609,10 +612,10 @@ class Config:
                     if self.replace_api_config or value not in (None, "", [], {}):
                         translator[mapped_key] = value
                         translator_keys.append(mapped_key)
-                        print(f"✏️ 更新 {key}: {mapped_key} = {_safe_log_value(mapped_key, value)}")
+                        logger.info("✏️ 更新 %s: %s = %s", key, mapped_key, _safe_log_value(mapped_key, value))
                     else:
                         translator_keys.append(mapped_key)
-                        print(f"✏️ 跳过 {key}: {mapped_key} = {value} (empty or null)")
+                        logger.info("✏️ 跳过 %s: %s = %s (empty or null)", key, mapped_key, value)
             
             # 将用户设置的extraData也进行映射, 如果存在映射关系, 则更新
             if 'extraData' in self.llm_api and isinstance(self.llm_api['extraData'], dict):
@@ -623,23 +626,22 @@ class Config:
                     if coerced not in (None, "", [], {}):
                         translator[key] = coerced
                         translator_keys.append(key)
-                        print(f"✏️ 更新 extraData: {key} = {_safe_log_value(key, coerced)}")
+                        logger.info("✏️ 更新 extraData: %s = %s", key, _safe_log_value(key, coerced))
                     else:
-                        print(f"✏️ 跳过 extraData: {key} = {value} (empty or null)")
+                        logger.info("✏️ 跳过 extraData: %s = %s (empty or null)", key, value)
 
             # 将translator中, 所有不在translator_keys中的key删除
-            print(translator.keys())
             for key in list(translator.keys()):
                 if key not in translator_keys: 
                     del translator[key]
-                    print(f"✏️ 删除旧 {key}")
+                    logger.info("✏️ 删除旧 %s", key)
 
             with open(config_file, 'w', encoding='utf-8') as f:
                 toml.dump(new_config, f)
-                print(f"✏️ 更新 config file: {config_file}")
+                logger.info("✏️ 更新 config file: %s", config_file)
 
             # server.py in older releases uses a legacy singular pool flag.
             # The worker count is already persisted above, so suppress that CLI path.
             self.pool_size = 0
         else:
-            print(f"✏️ 不支持的引擎类型: {engine}")
+            logger.warning("✏️ 不支持的引擎类型: %s", engine)

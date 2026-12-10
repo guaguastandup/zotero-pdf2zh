@@ -7,11 +7,14 @@ import platform
 import shutil
 import subprocess
 import sys
-import traceback
 import threading
 from functools import wraps
 from collections import defaultdict
 from pathlib import Path
+
+from utils.logging_setup import get_logger, redact_command
+
+logger = get_logger("venv")
 
 from utils.environment_lifecycle import ENGINE_ENV_NAMES
 from utils.environment_lifecycle import environment_path_entries
@@ -454,13 +457,12 @@ class VirtualEnvManager:
         try:
             return self._resolved_command(command)
         except Exception as exc:
-            print(f"⚠️ 获取虚拟环境命令失败: {exc}")
-            traceback.print_exc()
+            logger.error("⚠️ 获取虚拟环境命令失败: %s", exc)
             raise
 
     def execute_in_env(self, command):
         final_cmd, env = self.get_command_and_env(command)
-        print(f"🚀 执行命令: {' '.join(str(value) for value in final_cmd)}")
+        logger.info("🚀 执行命令: %s", redact_command(final_cmd))
         process = subprocess.Popen(
             final_cmd,
             stdout=None,

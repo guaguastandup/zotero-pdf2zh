@@ -10,7 +10,10 @@ from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.log_tee import log_raw_text
+from utils.logging_setup import get_logger, redact_command
 from utils.table_runtime import prepare_table_runtime_command
+
+logger = get_logger("execute")
 
 
 class TaskCancelledError(Exception):
@@ -400,6 +403,7 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         if not delegated:
             final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
             final_cmd = prepare_table_runtime_command(final_cmd)
+        logger.info("🚀 [execute_with_progress] %s", redact_command(final_cmd))
 
         if task_id and task_manager.is_cancelled(task_id):
             raise TaskCancelledError("用户已取消此任务。")
@@ -723,7 +727,7 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
         try:
             csbi = CONSOLE_SCREEN_BUFFER_INFO()
             if not get_csbi(handle, ctypes.byref(csbi)):
-                print("⚠️ 无法读取 Windows 控制台缓冲区（stdout 可能已重定向）；控制台进度监视已停止，翻译进程继续运行。")
+                logger.warning("⚠️ 无法读取 Windows 控制台缓冲区（stdout 可能已重定向）；控制台进度监视已停止，翻译进程继续运行。")
                 break
 
             width = max(int(csbi.dwSize.X), 1)
