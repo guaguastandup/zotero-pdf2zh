@@ -27,8 +27,8 @@ class LoggingSetupTests(unittest.TestCase):
         raw = (
             "api_key=sk-1234567890abcdef123456 "  # gitleaks:allow
             "TENCENTCLOUD_SECRET_ID=AKIDsecret123456 "  # gitleaks:allow
-            "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload "
-            "url=https://user:superpass@api.example.com/v1?api_key=mysecret&model=deepseek"
+            "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.payload "  # gitleaks:allow
+            "url=https://user:superpass@api.example.com/v1?api_key=mysecret&model=deepseek"  # gitleaks:allow
         )
         redacted = redact_secrets(raw)
         self.assertNotIn("sk-1234567890abcdef123456", redacted)
@@ -43,7 +43,7 @@ class LoggingSetupTests(unittest.TestCase):
             "pdf2zh_next",
             "--openai-api-key",
             "sk-secret-value-999999999",  # gitleaks:allow
-            "--deepseek-token=tok_abcdef123456",
+            "--deepseek-token=tok_abcdef123456",  # gitleaks:allow
             "--lang-out",
             "zh",
         ]
