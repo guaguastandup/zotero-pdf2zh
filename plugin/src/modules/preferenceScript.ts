@@ -112,6 +112,7 @@ function bindPrefEvents() {
     const doc = window.document;
     if (!doc) return;
     for (const link of doc.querySelectorAll(".pdf2zh-notice-link")) {
+        if (!link) continue;
         link.addEventListener("click", (event) => {
             event.preventDefault();
             const url = (event.currentTarget as Element | null)?.getAttribute(
