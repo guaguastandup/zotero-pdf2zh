@@ -134,7 +134,7 @@
 ### 第 3 步：在 Zotero 中检查连接并试译
 
 1. 打开 Zotero 设置页（快捷键：macOS 按 `Cmd + ,`，Windows / Linux 按 `Ctrl + ,`）→ 切到 **PDF2zh**，点击「Python Server IP」旁的 **检查连接**（默认 `http://localhost:8890`），也可点 **打开网页监控页** 在浏览器查看任务看板。
-2. 首次试译可直接使用默认引擎 `pdf2zh_next` + 免 Key 服务 `siliconflowfree`。
+2. 首次试译可直接使用默认引擎 `pdf2zh_next` + 免 Key 服务 `siliconflowfree`（由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务）。
 3. 在 Zotero 中右键论文条目或 PDF 附件 → **PDF2zh → 翻译PDF**，完成后译文会自动挂在该条目下（支持多选条目批量翻译）。
 
 > [!NOTE]
@@ -170,7 +170,7 @@
 
 | 类型 | 服务名称 | 特点与建议 |
 | --- | --- | --- |
-| **免 Key 体验** | `siliconflowfree` | 开箱即用（仅 `pdf2zh_next`），适合初次试译；高质量需求建议换自配 API |
+| **免 Key 体验** | `siliconflowfree` | 免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。<br />1. 初次试译可保留插件默认 QPS<br />2. 此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持 pdf2zh_next 引擎 |
 | **免费 API** | `zhipu` | 推荐 `glm-4.7-flash`（[获取 Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [官方公告](https://www.zhipuai.cn/zh/news/148)） |
 | **高质量推荐** | `deepseek` | 质量高且支持缓存命中；推荐 `deepseek-v4-flash`（思考开关默认关闭，需 `pdf2zh_next >= 2.9.0`） |
 | **兼容所有 OpenAI API** | `openailiked` / 自定义服务 | 填入任意 OpenAI 格式中转/厂商（如火山引擎 `https://ark.cn-beijing.volces.com/api/v3`） |
@@ -225,7 +225,7 @@
 <details>
 <summary>🤖 翻译服务与效果（Token 消耗 / 段落漏译 / 扫描件 OCR）</summary>
 
-- **没配 API 能用吗？** `pdf2zh_next` 下可用免费 `siliconflowfree`（偶有漏译），长期科研使用建议自配 API。
+- **没配 API 能用吗？** `pdf2zh_next` 下可用 `siliconflowfree`。这是免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务。
 - **Token 消耗多**：在 `pdf2zh_next` 设置中勾选「禁用自动术语提取」可明显降低用量。
 - **段落缺失 / 漏译**：翻译失败时程序会保留原文兜底，请先排查 API 限流/余额；`pdf2zh_next` 下可尝试开启 `*_enable_json_mode=true`。
 - **Scanned PDF detected（扫描件）**：本插件不自带 OCR，请先用 Adobe Acrobat / ABBYY 等工具 OCR 后再翻译。设置里的「自动开启 OCR 临时方案」保持开启即可；「兼容模式」非必要不开启（体积更大）。
