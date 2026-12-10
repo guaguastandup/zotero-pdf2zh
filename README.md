@@ -15,11 +15,19 @@
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 [![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEwLjY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/guaguastandup/zotero-pdf2zh)
 
-**在 Zotero 中一键翻译论文 PDF，保留公式与版式，支持双语对照、手机裁剪、批量翻译与多种免费/自带 LLM 服务。**
+**在 Zotero 中一键翻译论文 PDF，保留公式与版式。**
 
-📦 **下载最新版：** [Zotero 插件 (.xpi)](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [本地 Server (.zip)](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) · [📚 完整文档站](https://zotero-pdf2zh.github.io/) · [🛠️ 开发者指南](CONTRIBUTING.md)
+**支持双语对照、手机裁剪、批量翻译，以及多种免费或自带的 LLM 服务。**
 
-📝 **Other Languages:** [English](./i18n/README.en.md) | [日本語](./i18n/README.ja.md) | [한국어](./i18n/README.ko.md) | [Italiano](./i18n/README.it.md) | [Français](./i18n/README.fr.md)
+📦 [Zotero 插件 (.xpi)](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)
+
+📦 [本地 Server (.zip)](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip)
+
+📚 [完整文档站](https://zotero-pdf2zh.github.io/)
+
+🛠️ [开发者指南](CONTRIBUTING.md)
+
+📝 [English](./i18n/README.en.md) · [日本語](./i18n/README.ja.md) · [한국어](./i18n/README.ko.md) · [Italiano](./i18n/README.it.md) · [Français](./i18n/README.fr.md)
 
 <br>
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
@@ -28,26 +36,80 @@
 
 ---
 
+## 目录
+
+- [3 步快速开始](#quick-start)
+  - [下载插件与 Server](#download)
+  - [启动本地 Server](#start-server)
+  - [检查连接并试译](#try-translate)
+- [核心功能与服务选择](#features)
+  - [四种翻译模式](#modes)
+  - [翻译服务怎么选](#services)
+- [更新与常见问题](#faq)
+- [致谢、贡献与支持](#thanks)
+- [Star History 与开源协议](#license)
+
+<a id="quick-start"></a>
+
 ## ⚡ 3 步快速开始
 
 > [!TIP]
-> **想偷懒？让 AI Agent 帮你自动安装！** 展开下方复制提示词发给你的 AI 助手即可；想自己手动安装，直接看下面的第 1–3 步（全程无需手敲命令行）。
+> 想让 AI 帮你装：展开下面，把提示词发给助手。
+>
+> 想自己装：直接看第 1–3 步，不用手敲命令。
 
 <details>
 <summary>🤖 点击展开：复制给 AI Agent 的一键安装提示词</summary>
 
-> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。已有报错时从第一个未通过的环节查项目 README；改过启动方式后，请核实新进程已接手端口，再让我重试。只用官方发布包和文档支持的设置，不开启调试模式，不修改 Server 或翻译引擎源码。请带我亲手检查连接、翻译一页、打开正常译文。帮我按阅读习惯选设置、选免费服务或自己的 API，Key 由我输入。本地部署请帮我做好并验证下次能双击启动的图标。
+> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。
+>
+> 请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。
+>
+> 已有报错时，从第一个未通过的环节查项目 README。
+>
+> 改过启动方式后，请核实新进程已接手端口，再让我重试。
+>
+> 只用官方发布包和文档支持的设置。不开启调试模式，不修改 Server 或翻译引擎源码。
+>
+> 请带我亲手检查连接、翻译一页、打开正常译文。
+>
+> 帮我按阅读习惯选设置，选免费服务或自己的 API。Key 由我输入。
+>
+> 本地部署请帮我做好，并验证下次能双击启动的图标。
 
 </details>
 
+<a id="download"></a>
+
 ### 第 1 步：下载插件与 Server
 
-1. **安装 Zotero 插件**：下载 [zotero-pdf-2-zh.xpi](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)（兼容 Zotero 7–11，[历史版本](https://github.com/guaguastandup/zotero-pdf2zh/releases)），在 Zotero 打开 **工具 → 插件**，将 `.xpi` 拖入窗口安装（若未生效请重启 Zotero）。
-2. **下载并解压 Server**：下载 [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip)（GitHub 下载慢可用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)），完整解压到自己有写入权限的文件夹。
+1. **安装 Zotero 插件**
+
+   下载 [zotero-pdf-2-zh.xpi](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)。
+
+   兼容 Zotero 7–11。[历史版本](https://github.com/guaguastandup/zotero-pdf2zh/releases)
+
+   在 Zotero 打开 **工具 → 插件**，把 `.xpi` 拖进窗口。
+
+   没生效就重启 Zotero。
+
+2. **下载并解压 Server**
+
+   下载 [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip)。
+
+   GitHub 下载慢时，用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)。
+
+   完整解压到自己有写入权限的文件夹。
+
+<a id="start-server"></a>
 
 ### 第 2 步：双击一键启动本地 Server（零命令）
 
-打开解压后同时包含 `server.py` 与 `requirements.txt` 的文件夹，**直接双击对应系统的启动文件**：
+打开解压后的文件夹。
+
+这个文件夹里要同时有 `server.py` 和 `requirements.txt`。
+
+**直接双击对应系统的启动文件：**
 
 | 系统 | 双击启动文件 | 说明 |
 | --- | --- | --- |
@@ -56,27 +118,60 @@
 | **Linux 桌面** | `Start-Server.desktop` | 文件管理器双击（如有提示请选择“允许启动”） |
 
 > [!IMPORTANT]
-> 看到 `✅ Server 已就绪` 后，翻译期间请**保持该终端窗口运行，不要关闭**。服务启动后可随时在浏览器打开 `http://127.0.0.1:8890`（或在 Zotero 插件设置页点「打开网页监控页」）查看实时进度与历史记录。
+> 看到 `✅ Server 已就绪` 后，翻译期间请保持这个终端窗口开着，不要关掉。
+>
+> 之后可以打开 `http://127.0.0.1:8890`。
+>
+> 也可以在 Zotero 插件设置里点「打开网页监控页」，查看进度和历史记录。
 
 <details>
 <summary>⌨️ 展开查看：命令行手动启动（uv / Conda）、桌面快捷方式与常用启动参数</summary>
 
 #### 1. 双击启动器进阶说明
 
-- 首次运行会自动复用系统中已有的 `uv`。找不到时先从 astral.sh 下载到当前目录 `.launcher-tools`；失败后再用国内备用镜像 `uv.agentsmirror.com` 下载官方 uv 程序（不改 shell 配置，也不改默认包源）。随后依次在清华 / 中科大 / 官方 PyPI 源间自动回退准备 Server 依赖。
-- 想放到桌面时，请为启动文件创建 **Windows 快捷方式 / macOS 替身 / Linux 符号链接**，不要把启动文件单独移出 `server` 文件夹。
-- 自定义端口：在 `server.py` 旁新建 `launcher-port.txt`，只写端口号（例如 `8891`），下次双击即自动使用该端口。
-- **目录移动提示**：`uv` 环境绑定路径，安装后请勿移动或重命名 `server` 文件夹；`conda` 用户环境存于 Conda 目录，可自由移动 `server` 文件夹。
+- 首次运行会先用电脑里已经有的 `uv`。
+
+  找不到时，先从 astral.sh 下载到当前目录的 `.launcher-tools`。
+
+  失败后再用国内备用镜像 `uv.agentsmirror.com` 下载官方 uv 程序。
+
+  这一步不改 shell 配置，也不改默认包源。
+
+  装依赖时，会按清华、中科大、官方 PyPI 的顺序自动换源。
+
+- 想放到桌面时，请给启动文件建快捷方式、替身或符号链接。
+
+  不要把启动文件单独移出 `server` 文件夹。
+
+- 自定义端口：在 `server.py` 旁边新建 `launcher-port.txt`，里面只写端口号，例如 `8891`。
+
+  下次双击就会用这个端口。
+
+- `uv` 环境绑着安装路径。装好后不要移动或重命名 `server` 文件夹。
+
+  `conda` 环境在 Conda 自己的目录里，`server` 文件夹可以移动。
 
 #### 2. 使用命令行启动（`uv` 推荐 / `Conda`）
 
-确认当前终端目录直接包含 `server.py` 和 `requirements.txt`（执行 `ls server.py` 或 `dir server.py` 可见；若出现 `server/server/` 嵌套请进入内层目录）：
+先确认当前目录里能直接看到 `server.py` 和 `requirements.txt`。
+
+执行 `ls server.py` 或 `dir server.py` 应该能找到文件。
+
+如果出现 `server/server/` 这种套了两层的目录，请进入里面那一层。
 
 - **`uv` 方式（推荐）**：
   - 安装 `uv`：
     - macOS / Linux：`curl -LsSf https://astral.sh/uv/install.sh | sh`
     - Windows（CMD / PowerShell）：`powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
-    - 若提示找不到 `uv`，请重开终端或临时加入 PATH（CMD：`set "PATH=%USERPROFILE%\.local\bin;%PATH%"`；PowerShell：`$env:Path = "$env:USERPROFILE\.local\bin;$env:Path"`；macOS/Linux：`export PATH="$HOME/.local/bin:$PATH"`）。
+    - 如果提示找不到 `uv`，先关掉终端再打开。
+
+      也可以临时加到 PATH：
+
+      CMD：`set "PATH=%USERPROFILE%\.local\bin;%PATH%"`
+
+      PowerShell：`$env:Path = "$env:USERPROFILE\.local\bin;$env:Path"`
+
+      macOS / Linux：`export PATH="$HOME/.local/bin:$PATH"`
   - 启动 Server：
     ```shell
     # macOS / Linux
@@ -120,25 +215,68 @@
   - [Docker 部署方法二](./docker2/README.md) by [@taozhe6](https://github.com/taozhe6)
   - [vanxv/zotero-pdf2zh](https://hub.docker.com/r/vanxv/zotero-pdf2zh) by [@xucongyong](https://github.com/xucongyong)
 - **Homebrew / Linuxbrew（macOS / Linux）**：[NightWatcher314/zotero-pdf2zh-server](https://github.com/NightWatcher314/zotero-pdf2zh-server)（见 [#187](https://github.com/guaguastandup/zotero-pdf2zh/issues/187)）
-- **Windows 预编译 exe 模式**：从 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 下载 `with-assets` 的 win64 压缩包解压到 `server/` 下，运行：
+- **Windows 预编译 exe**
+
+  从 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 下载带 `with-assets` 的 win64 压缩包。
+
+  解压到 `server/` 下面，然后运行：
+
   ```shell
   python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0.x.x-win64/pdf2zh/pdf2zh.exe"
   ```
-  （若遇 DLL 报错请安装 [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)）
-- **不使用虚拟环境管理（仅适用于 `pdf2zh_next` + Python 3.12）**：
-  手动安装 `python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"`，再加 `--enable_venv=False` 启动。
-- **手工桌面脚本 / Shell 别名**：详见 [安装文档](https://zotero-pdf2zh.github.io/zh/guide/installation.html)；旧版归档见 [2.4.3 分支](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)。
+
+  如果出现 DLL 报错，请安装 [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
+
+- **不使用虚拟环境**
+
+  只适用于 `pdf2zh_next` 和 Python 3.12。
+
+  先安装：
+
+  `python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"`
+
+  启动时加上 `--enable_venv=False`。
+
+- **手工桌面脚本 / Shell 别名**
+
+  见 [安装文档](https://zotero-pdf2zh.github.io/zh/guide/installation.html)。
+
+  旧版归档在 [2.4.3 分支](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)。
 
 </details>
 
+<a id="try-translate"></a>
+
 ### 第 3 步：在 Zotero 中检查连接并试译
 
-1. 打开 Zotero 设置页（快捷键：macOS 按 `Cmd + ,`，Windows / Linux 按 `Ctrl + ,`）→ 切到 **PDF2zh**，点击「Python Server IP」旁的 **检查连接**（默认 `http://localhost:8890`），也可点 **打开网页监控页** 在浏览器查看任务看板。
-2. 首次试译可直接使用默认引擎 `pdf2zh_next` + 免 Key 服务 `siliconflowfree`（由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务）。
-3. 在 Zotero 中右键论文条目或 PDF 附件 → **PDF2zh → 翻译PDF**，完成后译文会自动挂在该条目下（支持多选条目批量翻译）。
+1. 打开 Zotero 设置。
+
+   macOS 按 `Cmd + ,`，Windows / Linux 按 `Ctrl + ,`。
+
+   切到 **PDF2zh**，点「Python Server IP」旁边的 **检查连接**。
+
+   默认地址是 `http://localhost:8890`。
+
+   也可以点 **打开网页监控页**，在浏览器里看任务。
+
+2. 第一次试译可以用默认引擎 `pdf2zh_next`，加上免 Key 服务 `siliconflowfree`。
+
+   这是免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。
+
+3. 在论文条目或 PDF 附件上右键，选 **PDF2zh → 翻译PDF**。
+
+   译完后，译文会挂在这个条目下面。
+
+   可以一次选多篇一起翻译。
 
 > [!NOTE]
-> **首次点击翻译会稍慢（约 1–3 分钟）**：Server 会在第一次执行翻译时自动创建独立的翻译引擎虚拟环境（如 `pdf2zh_next` + `BabelDOC`）并下载字体与版面模型资源，Zotero 右下角进度窗和网页监控页会同步显示准备状态，属于正常现象，之后翻译即可秒级启动。
+> 第一次翻译大约要 1–3 分钟。
+>
+> Server 会先给翻译引擎建一个独立环境，例如 `pdf2zh_next` 和 `BabelDOC`，并下载字体和版面模型。
+>
+> Zotero 右下角和网页监控页都会显示准备状态。这是正常的。
+>
+> 之后再翻译就会快很多。
 
 <details>
 <summary>🖼️ 展开查看：Zotero 设置页与 Web 进度监控页截图</summary>
@@ -155,7 +293,11 @@
 
 ---
 
+<a id="features"></a>
+
 ## 🎯 核心功能与服务选择
+
+<a id="modes"></a>
 
 ### 右键菜单的 4 种翻译模式（支持多选批量）
 
@@ -165,6 +307,8 @@
 | **裁剪PDF** | 在页面中线竖向裁开并上下拼接，**适合手机/平板阅读** | <img src="./images/image4-1.png" width="240" /> |
 | **双语对照** | 左原文、右译文并排显示（可勾选“译文页在前”交换） | <img src="./images/image4-3.png" width="240" /> |
 | **双语对照（裁剪后拼接）** | 专为**双栏论文**设计：先拆单栏再左右对照拼接 | <img src="./images/image4-2.png" width="240" /> |
+
+<a id="services"></a>
 
 ### 翻译服务怎么选？
 
@@ -177,7 +321,17 @@
 | **其他常用** | `AliyunDashScope` / `silicon` / `bing` / `google` | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`；`bing/google` 易限流，并发请设 ≤ 2 |
 
 > [!TIP]
-> **配置自己的 API Key**：在设置页下方「LLM API 配置管理」点击 **新增**，填写 API Key 与模型并保持勾选 **激活此配置** 后保存，插件会自动将顶部的「翻译服务」同步切换为该服务（表格与输入框中的密钥会自动脱敏保护，方便截图排查；后续也可随时在顶部「翻译服务」下拉框切换其他服务）。
+> 配置自己的 API Key：
+>
+> 在设置页下方「LLM API 配置管理」点 **新增**。
+>
+> 填好 API Key 和模型，保持勾选 **激活此配置**，然后保存。
+>
+> 插件会把顶部的「翻译服务」切到这个服务。
+>
+> 表格和输入框里的密钥会打码，方便截图。
+>
+> 之后也可以在顶部「翻译服务」里再换别的服务。
 
 <details>
 <summary>⚙️ 展开查看：翻译引擎对比（pdf2zh_next / pdf2zh / Wenyi）与进阶设置说明</summary>
@@ -191,44 +345,141 @@
 | **特色能力** | 海量传统翻译服务 | 左右双语、术语表（含 CSV 模板下载与导入）、表格翻译、OCR 兼容、免 Key 服务 |
 | **上游项目** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) |
 
-- **文译（Wenyi）引擎**：当前 `main` 配套插件和 Server 也支持 Wenyi（基于 DeepSeek 的多阶段学术/文学精译），详见 [在 Zotero 中使用文译](./docs/zh/guide/wenyi.md) · [Wenyi GitHub](https://github.com/BigDawnGhost/wenyi)。
-- **QPS / Pool Size**：服务商按 RPM 限速时可用 `RPM ÷ 60` 估算 QPS；`Pool Size` 默认 `0` 由引擎自动决定。
-- **额外参数**：在「LLM API 配置管理」点「添加参数」可从当前服务支持的字段下拉选择，如部分模型漏译段落可尝试开启 `*_enable_json_mode=true`。详见 [插件设置字段说明](./docs/zh/guide/settings-reference.md) 与 [额外参数文档](./docs/zh/guide/extra-params.md)。
+- **文译（Wenyi）引擎**
+
+  当前 `main` 的插件和 Server 也支持 Wenyi。
+
+  它基于 DeepSeek，做多阶段的学术或文学精译。
+
+  见 [在 Zotero 中使用文译](./docs/zh/guide/wenyi.md) 和 [Wenyi GitHub](https://github.com/BigDawnGhost/wenyi)。
+
+- **QPS / Pool Size**
+
+  服务商按 RPM 限速时，可以用 `RPM ÷ 60` 估算 QPS。
+
+  `Pool Size` 默认是 `0`，由引擎自己决定。
+
+- **额外参数**
+
+  在「LLM API 配置管理」点「添加参数」。
+
+  可以选当前服务已有的字段，也可以自己输入。
+
+  有的模型会漏译段落，可以试 `*_enable_json_mode=true`。
+
+  见 [插件设置字段说明](./docs/zh/guide/settings-reference.md) 和 [额外参数文档](./docs/zh/guide/extra-params.md)。
 
 </details>
 
 ---
 
+<a id="faq"></a>
+
 ## 🔄 更新与常见问题（FAQ）
 
-- **更新插件**：在 Zotero「工具 → 插件」中检查更新即可。
-- **更新翻译引擎环境**：在 `server` 目录运行 `python update_packages.py`（可用 `python manage_packages.py status` 查看当前版本；当前 `main` 固定测试基线为 `pdf2zh_next==2.10.2` + `BabelDOC==0.7.1` + `PyMuPDF==1.28.2`）。详见 [依赖基线说明](./server/doc/dependency-baseline.md)。
+- **更新插件**
 
-> 完整排查手册见文档站：[常见问题总览](https://zotero-pdf2zh.github.io/zh/guide/faq/) · [已知问题](https://zotero-pdf2zh.github.io/zh/guide/faq/plugin-features.html#known-issues)
+  在 Zotero「工具 → 插件」里检查更新。
+
+- **更新翻译引擎环境**
+
+  在 `server` 目录运行 `python update_packages.py`。
+
+  用 `python manage_packages.py status` 可以看当前版本。
+
+  当前 `main` 的测试基线是 `pdf2zh_next==2.10.2`、`BabelDOC==0.7.1`、`PyMuPDF==1.28.2`。
+
+  见 [依赖基线说明](./server/doc/dependency-baseline.md)。
+
+完整排查手册：
+
+- [常见问题总览](https://zotero-pdf2zh.github.io/zh/guide/faq/)
+- [已知问题](https://zotero-pdf2zh.github.io/zh/guide/faq/plugin-features.html#known-issues)
 
 <details>
 <summary>🌐 网络与连接失败（NetworkError / 进度卡住 / assets download failed）</summary>
 
-- **NetworkError when attempting to fetch resource**：先在插件设置点「检查连接」；确认 `server.py` 正在运行、端口（默认 `8890`）未被其他程序占用，浏览器访问 `http://127.0.0.1:8890/health` 验证。改端口需同时改 Zotero 设置与 `--port=xxxx`（或 `launcher-port.txt`）。若终端已开始输出翻译日志后报网络错误，请优先排查终端报错。
-- **首次翻译较慢或 `assets download failed`**：首次翻译需自动安装引擎环境并下载字体与模型。若因网络受限报 `assets download failed`，Windows 用户可从 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases)（或 QQ 群文件）下载对应版本的 `with-assets` 包，运行其中 `pdf2zh.exe` 试译一页写入系统缓存后再回到 Zotero。
+- **NetworkError when attempting to fetch resource**
+
+  先在插件设置里点「检查连接」。
+
+  确认 `server.py` 正在运行，默认端口 `8890` 没有被别的程序占用。
+
+  浏览器打开 `http://127.0.0.1:8890/health` 看是否正常。
+
+  改端口时，Zotero 设置和 `--port=xxxx`（或 `launcher-port.txt`）要一起改。
+
+  如果终端已经在打翻译日志，之后才报网络错误，先看终端里的报错。
+
+- **首次翻译较慢，或 `assets download failed`**
+
+  第一次翻译会安装引擎环境，并下载字体和模型。
+
+  网络不好时可能出现 `assets download failed`。
+
+  Windows 可以到 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 或 QQ 群文件，下载对应版本的 `with-assets` 包。
+
+  先运行里面的 `pdf2zh.exe`，试译一页，把资源写入系统缓存，再回到 Zotero。
 
 </details>
 
 <details>
 <summary>💻 环境报错（Windows DLL 失败 / Failed to canonicalize script path）</summary>
 
-- **动态链接库 (DLL) 初始化例程失败**：确认安装 [VC_redist.x86.exe](https://aka.ms/vs/17/release/vc_redist.x86.exe)、[VC_redist.x15.x64.exe](https://aka.ms/vs/16/release/vc_redist.x64.exe)、[VC_redist.x17.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)（仅限 Windows；若报错指向旧环境 onnx，可检查 `zotero-pdf2zh-venv` / `zotero-pdf2zh-next-venv`）。
-- **`Failed to canonicalize script path`**：通常因为移动/重命名了 `server` 文件夹。恢复原路径，或关闭 Server 后重命名对应 uv 引擎环境文件夹让其重建。
+- **动态链接库 (DLL) 初始化例程失败**
+
+  这是 Windows 上的问题。请安装这三份运行库：
+
+  [VC_redist.x86.exe](https://aka.ms/vs/17/release/vc_redist.x86.exe)
+
+  [VC_redist.x15.x64.exe](https://aka.ms/vs/16/release/vc_redist.x64.exe)
+
+  [VC_redist.x17.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)
+
+  如果报错指向旧环境里的 onnx，检查 `zotero-pdf2zh-venv` 和 `zotero-pdf2zh-next-venv`。
+
+- **`Failed to canonicalize script path`**
+
+  通常是移动或重命名了 `server` 文件夹。
+
+  把文件夹放回原来的路径。
+
+  或者关掉 Server，把对应的 uv 环境文件夹改名，让它重新建立。
 
 </details>
 
 <details>
 <summary>🤖 翻译服务与效果（Token 消耗 / 段落漏译 / 扫描件 OCR）</summary>
 
-- **没配 API 能用吗？** `pdf2zh_next` 下可用 `siliconflowfree`。这是免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务。
-- **Token 消耗多**：在 `pdf2zh_next` 设置中勾选「禁用自动术语提取」可明显降低用量。
-- **段落缺失 / 漏译**：翻译失败时程序会保留原文兜底，请先排查 API 限流/余额；`pdf2zh_next` 下可尝试开启 `*_enable_json_mode=true`。
-- **Scanned PDF detected（扫描件）**：本插件不自带 OCR，请先用 Adobe Acrobat / ABBYY 等工具 OCR 后再翻译。设置里的「自动开启 OCR 临时方案」保持开启即可；「兼容模式」非必要不开启（体积更大）。
+- **没配 API 能用吗？**
+
+  `pdf2zh_next` 下可以用 `siliconflowfree`。
+
+  这是免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。
+
+  此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务。
+
+- **Token 消耗多**
+
+  在 `pdf2zh_next` 设置里勾选「禁用自动术语提取」，用量会明显下降。
+
+- **段落缺失 / 漏译**
+
+  翻译失败时，程序会留下原文。
+
+  先看是不是 API 限流或余额不足。
+
+  用 `pdf2zh_next` 时，可以试着打开 `*_enable_json_mode=true`。
+
+- **Scanned PDF detected（扫描件）**
+
+  本插件不自带 OCR。
+
+  请先用 Adobe Acrobat、ABBYY 等工具做 OCR，再来翻译。
+
+  「自动开启 OCR 临时方案」保持打开即可。
+
+  「兼容模式」不是必要的，打开后文件会更大。
 
 </details>
 
@@ -237,16 +488,32 @@
 
 - **GitHub Issues**：[提交问题 / 功能建议](https://github.com/guaguastandup/zotero-pdf2zh/issues)
 - **QQ 交流群**（1–10 群已满，入群口令 `github`）：**11 群 `1043819190`** ｜ **12 群 `635857533`** ｜ **13 群 `817752536`**
-- **提问前请先**：查 FAQ / 把终端报错发给 AI 初步分析；群内提问请提供 ① 终端完整输出（复制为 txt）、② Zotero 设置截图、③ 报错弹窗截图。**发送前请务必检查并删去日志中的密钥！**
+- **提问前请先看 FAQ**，也可以先把终端报错发给 AI 看一遍。
+
+  在群里提问时请带上：
+
+  1. 终端完整输出，复制成 txt
+  2. Zotero 设置截图
+  3. 报错弹窗截图
+
+  发出去之前，请先删掉日志里的密钥。
 
 </details>
 
 ---
 
+<a id="thanks"></a>
+
 ## 🙏 致谢、贡献与支持
 
-- **致谢**：[PDF2zh](https://github.com/Byaidu/PDFMathTranslate) ([@Byaidu](https://github.com/Byaidu)) · [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) ([@awwaawwa](https://github.com/awwaawwa)) · [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template) ([@windingwind](https://github.com/windingwind)) · [沉浸式翻译](https://immersivetranslate.com)（为活跃贡献者赞助 Pro 会员，见 [CONTRIBUTOR_REWARD.md](https://github.com/funstory-ai/BabelDOC/blob/main/docs/CONTRIBUTOR_REWARD.md)）
-- **欢迎贡献**：欢迎提交 Issue 与 Pull Request，请阅读 [贡献指南](./CONTRIBUTING.md)。
+- [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)（[@Byaidu](https://github.com/Byaidu)）
+- [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)（[@awwaawwa](https://github.com/awwaawwa)）
+- [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)（[@windingwind](https://github.com/windingwind)）
+- [沉浸式翻译](https://immersivetranslate.com)
+
+  为活跃贡献者赞助 Pro 会员，见 [CONTRIBUTOR_REWARD.md](https://github.com/funstory-ai/BabelDOC/blob/main/docs/CONTRIBUTOR_REWARD.md)。
+
+欢迎提交 Issue 和 Pull Request。请先看 [贡献指南](./CONTRIBUTING.md)。
 
 <a href="https://github.com/guaguastandup/zotero-pdf2zh/graphs/contributors"><img src="https://contrib.rocks/image?repo=guaguastandup/zotero-pdf2zh" /></a>
 
@@ -263,8 +530,13 @@
 [![chunzhimoe](https://img.shields.io/static/v1?label=@chunzhimoe&message=Contributor&color=2d5a27&labelColor=f5fbf0&style=flat-square&logo=github&logoColor=2d5a27)](https://github.com/chunzhimoe)
 [![tcpsoftware](https://img.shields.io/static/v1?label=@tcpsoftware&message=Contributor&color=2d5a27&labelColor=f5fbf0&style=flat-square&logo=github&logoColor=2d5a27)](https://github.com/tcpsoftware)
 
-- **支持作者**（免费开源项目，欢迎 Star ⭐ / 推荐给朋友 / 请作者喝杯咖啡）：
-  ☕️ [微信 / 支付宝赞赏](https://github.com/guaguastandup/guaguastandup)（备注昵称将收录至赞助者名单，遗漏可联系 QQ `546409178`） · 🐳 [爱发电](https://afdian.com/a/guaguastandup)
+这是免费开源项目。欢迎 Star，也欢迎推荐给朋友。
+
+- [微信 / 支付宝赞赏](https://github.com/guaguastandup/guaguastandup)
+
+  备注昵称会写进赞助者名单。如果漏了，可以联系 QQ `546409178`。
+
+- [爱发电](https://afdian.com/a/guaguastandup)
 
 <details>
 <summary>🎁 展开查看：服务商邀请链接 & 全部赞助者名单</summary>
@@ -372,8 +644,18 @@
 
 ---
 
-## 📈 Star History & 开源协议
+<a id="license"></a>
+
+## 📈 Star History 与开源协议
 
 [![Star History Chart](https://api.star-history.com/svg?repos=guaguastandup/zotero-pdf2zh&type=Date)](https://star-history.com/#guaguastandup/zotero-pdf2zh&Date)
 
-Zotero PDF2zh 采用 **GNU Affero General Public License v3（AGPLv3）** 开源。个人与企业均可依协议免费使用、修改与分发（含商业用途），不另行提供商业许可证；再分发或提供网络远程服务时请按协议保留声明并提供对应源码。完整条款见 [LICENSE](./LICENSE)。
+Zotero PDF2zh 使用 **GNU Affero General Public License v3（AGPLv3）**。
+
+个人和企业都可以按协议免费使用、修改和分发，包括商业用途。
+
+不另外提供商业许可证。
+
+再分发，或通过网络提供这项服务时，请按协议保留声明，并提供对应源码。
+
+完整条款见 [LICENSE](./LICENSE)。
