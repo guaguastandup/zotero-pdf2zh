@@ -4,7 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, contextmanager
 from pathlib import Path
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
@@ -23,6 +23,17 @@ from utils.logging_setup import (
 
 
 class LoggingSetupTests(unittest.TestCase):
+    @contextmanager
+    def close_test_handlers(self):
+        try:
+            yield
+        finally:
+            # Windows cannot remove the temporary directory while its log is open.
+            logger = logging.getLogger("zotero_pdf2zh")
+            for handler in list(logger.handlers):
+                logger.removeHandler(handler)
+                handler.close()
+
     def test_redact_secrets_scrubs_keys_tokens_and_urls(self):
         raw = (
             "api_key=sk-1234567890abcdef123456 "  # gitleaks:allow
@@ -55,7 +66,7 @@ class LoggingSetupTests(unittest.TestCase):
         self.assertIn("--lang-out zh", safe)
 
     def test_setup_logging_writes_console_and_rotating_file_with_context(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, self.close_test_handlers():
             log_path = setup_logging(log_dir=tmp, level="DEBUG")
             self.assertIsNotNone(log_path)
             self.assertEqual(log_path, Path(tmp) / "server.log")
@@ -81,7 +92,7 @@ class LoggingSetupTests(unittest.TestCase):
             self.assertEqual(len(root.handlers), 2)
 
     def test_context_isolation_across_threads(self):
-        with tempfile.TemporaryDirectory() as tmp:
+        with tempfile.TemporaryDirectory() as tmp, self.close_test_handlers():
             log_path = setup_logging(log_dir=tmp, level="INFO")
             logger = get_logger("threads")
 
