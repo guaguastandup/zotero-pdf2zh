@@ -22,7 +22,7 @@ class LauncherTests(unittest.TestCase):
             shutil.copy2(SERVER / name, launcher)
             for legacy in ("Start-Server.cmd", "Start-Server.command"):
                 shutil.copy2(SERVER / legacy, folder / legacy)
-            (folder / "requirements.txt").write_text((SERVER / "requirements.txt").read_text() if windows else "")
+            (folder / "requirements.txt").write_text((SERVER / "requirements.txt").read_text(encoding="utf-8") if windows else "", encoding="utf-8")
             (folder / "server.py").write_text(
                 "import json, os, sys\n"
                 "from pathlib import Path\n"
