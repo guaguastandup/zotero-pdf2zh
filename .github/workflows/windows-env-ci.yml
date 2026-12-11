@@ -11,6 +11,8 @@ permissions:
 jobs:
     windows-conda-paths:
         runs-on: windows-latest
+        env:
+            PYTHONUTF8: "1"
         steps:
             - name: Checkout
               uses: actions/checkout@v4
@@ -88,8 +90,7 @@ jobs:
                           'pdf2zh_next': 'zotero-pdf2zh-next-venv',
                       }
                       manager = VirtualEnvManager('missing.json', names, 'conda', skip_install=True)
-                      manager.curr_envtool = 'conda'
-                      manager.curr_envname = names['pdf2zh_next']
+                      manager.ensured_env['pdf2zh_next'] = ('conda', names['pdf2zh_next'])
                       manager.ensure_env = lambda engine: True
                       manager._existing = lambda engine, tool: ('conda', conda_dir, conda_python)
                       final_cmd, env = manager._resolved_command(['pdf2zh_next', '--version'])
