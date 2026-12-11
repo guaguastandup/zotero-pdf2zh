@@ -512,6 +512,8 @@ class UxProgressAndCropTests(unittest.TestCase):
             joined_lines = "\n".join(log_json["lines"])
             self.assertIn("translate 5/10", joined_lines)
             self.assertNotIn(fake_secret, joined_lines)
+            self.assertIn("BrandNewUnhandledCrash", log_json["reportText"])
+            self.assertNotIn(fake_secret, log_json["reportText"])
 
             # Doctor endpoint summarizes directories, unknown error fingerprints, and copyable reportText
             doc_resp = client.get("/api/doctor")

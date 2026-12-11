@@ -10,7 +10,7 @@ from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.log_tee import log_raw_text
-from utils.logging_setup import get_logger, redact_command
+from utils.logging_setup import get_logger, redact_command, redact_secrets
 from utils.table_runtime import prepare_table_runtime_command
 
 logger = get_logger("execute")
@@ -87,7 +87,7 @@ def _record_engine_text(text, task_id=None):
         return
     raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     for line in raw.splitlines():
-        cleaned = sanitize_log_text(_clean_engine_line(line))
+        cleaned = sanitize_log_text(redact_secrets(_clean_engine_line(line)))
         if not cleaned:
             continue
         with _ENGINE_TAIL_LOCK:
@@ -404,6 +404,7 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
             final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
             final_cmd = prepare_table_runtime_command(final_cmd)
         logger.info("🚀 [execute_with_progress] %s", redact_command(final_cmd))
+        append_task_log(task_id, "[执行命令] " + redact_command(final_cmd))
 
         if task_id and task_manager.is_cancelled(task_id):
             raise TaskCancelledError("用户已取消此任务。")
@@ -411,7 +412,7 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         if task_id and (task_manager.get_task(task_id) or {}).get("progress", 0) == 0:
             task_manager.report_stage("翻译引擎已启动，正在解析 PDF 版面...", task_id=task_id)
 
-        print(f"[execute_with_progress] {' '.join(final_cmd)}\n")
+        print(f"[execute_with_progress] {redact_command(final_cmd)}\n")
 
         if sys.platform != "win32":
             _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
@@ -621,6 +622,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
                 break
 
         return_code = process.wait()
+        append_task_log(task_id, f"[引擎退出] exitCode={return_code}")
         if task_id and task_manager.is_cancelled(task_id):
             raise TaskCancelledError("用户已取消此任务。")
         if return_code != 0:
@@ -988,6 +990,7 @@ def _execute_with_inherit(final_cmd, final_env, task_id, cols):
         if task_id and not task_manager.set_stopper(task_id, stopper):
             raise TaskCancelledError("用户已取消此任务。")
         return_code = process.wait()
+        append_task_log(task_id, f"[引擎退出] exitCode={return_code}")
     finally:
         if task_id:
             task_manager.clear_stopper(task_id, stopper)

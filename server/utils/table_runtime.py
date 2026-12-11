@@ -53,10 +53,8 @@ from utils.table_structure import (
 
 FLAG = "--zotero-table-mode"
 REFERENCE_FLAG = "--zotero-reference-skip"
-# 增强表格 hook 依赖 babeldoc.format.pdf.document_il.midend.* 的内部结构;
-# 0.7.1 重构后这些模块路径已移除(2026-11-28 实测 import 失败), 在新挂点
-# 落地前保持 fail-closed, 用户通过 [ZOTERO:TABLE-SKIP] 标记看到降级原因。
-SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4")
+# Legacy Python hooks and native Rust-layout adapters have separate entry points.
+SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4", "0.7.1")
 logger = logging.getLogger(__name__)
 
 
@@ -65,6 +63,8 @@ def table_policy_supported():
 
     from packaging.version import Version
 
+    if Version(version("BabelDOC")) == Version("0.7.1") and version("pdf2zh-next") != "2.10.2":
+        return False
     return Version(version("BabelDOC")) in {
         Version(item) for item in SUPPORTED_BABELDOC_VERSIONS
     }
@@ -287,6 +287,11 @@ def install_table_policy(mode):
     if not table_policy_supported():
         warn_native_table_fallback()
         return lambda: None
+
+    from importlib.metadata import version
+    if version("BabelDOC") == "0.7.1":
+        from utils.table_native import install_native_table_policy
+        return install_native_table_policy(mode)
 
     from babeldoc.babeldoc_exception.BabelDOCException import ExtractTextError
     from babeldoc.format.pdf.document_il import (

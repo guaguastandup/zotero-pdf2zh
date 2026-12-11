@@ -1,6 +1,6 @@
 # 翻译环境安装与更新
 
-已发布的 **v4.1.8** 安装包按随包配置安装 `pdf2zh_next>=2.9.0,<3.0.0`。当前源码版本是 **4.1.9**，固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。下文的固定版本和 Wenyi 更新命令适用于源码版。
+**v4.1.9** 已发布，默认环境固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。旧版安装请先核对随包配置，再按对应版本更新。
 
 Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
 

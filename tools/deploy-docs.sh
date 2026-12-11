@@ -102,7 +102,7 @@ if git diff --staged --quiet; then
   exit 0
 fi
 
-git commit -m "docs: sync v4.1.0 documentation"
+git commit -m "docs: sync v4.2.0 documentation"
 git push origin source
 
 echo "✅ 已推送 source 分支。"

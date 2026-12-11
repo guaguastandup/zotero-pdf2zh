@@ -12,8 +12,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'server.py', 'requirements.txt', 'index.html', 'favicon.svg', 'bo.mp3',
               'notice.json', 'manage_packages.py', 'update_packages.py'}
-UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop'}
-LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd'}
+UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop', 'Start-Server-macOS.command', 'Start-Server-Linux.desktop'}
+LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
 ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
 REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/index.html'} | {
@@ -58,7 +58,7 @@ def build(root, output):
                 if source.is_symlink() or any((root / parent).is_symlink() for parent in Path(name).parents if parent != Path(".")):
                     raise ValueError('Symlinks are not distributable: ' + name)
                 data = source.read_bytes()
-                if source.name == 'Start-Server.cmd':
+                if source.name in LAUNCHERS and source.suffix == '.cmd':
                     # A ZIP built on Unix must also open correctly in Windows CMD.
                     data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
                 entry = zipfile.ZipInfo.from_file(source, arcname=name, strict_timestamps=False)

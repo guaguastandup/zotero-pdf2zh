@@ -222,11 +222,16 @@ export async function discoverLocalServerHealth(
         const URLConstructor =
             typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
         const parsed = new URLConstructor(configuredUrl);
-        const configuredPort = parsed.port
-            ? Number(parsed.port)
-            : parsed.protocol === "https:"
-              ? 443
-              : 80;
+        // Explicit proxy paths, credentials and TLS endpoints must not be rewritten.
+        if (
+            parsed.protocol !== "http:" ||
+            parsed.pathname !== "/" ||
+            parsed.username ||
+            parsed.password
+        ) {
+            throw primaryError;
+        }
+        const configuredPort = parsed.port ? Number(parsed.port) : 80;
 
         const candidates: number[] = [];
         if (options?.readDiscoveryPort) {
@@ -252,20 +257,36 @@ export async function discoverLocalServerHealth(
         }
 
         const probe = options?.probeGet ?? get;
-        for (const port of candidates) {
-            const candidateUrl = buildUrlWithPort(configuredUrl, port);
-            try {
-                const health = await probeServerHealth(candidateUrl, probe);
-                if (health.message === "PDF2zh Server is running") {
-                    return {
-                        ...health,
-                        autoSynced: true,
-                        previousServerUrl: configuredUrl,
-                    };
+        const results = await Promise.all(
+            candidates.map(async (port) => {
+                const candidateUrl = buildUrlWithPort(configuredUrl, port);
+                try {
+                    const health = await probeServerHealth(candidateUrl, probe);
+                    return health.message === "PDF2zh Server is running"
+                        ? health
+                        : null;
+                } catch {
+                    return null;
                 }
-            } catch {
-                // Candidate port is unused or belongs to a non-PDF2zh service.
-            }
+            }),
+        );
+        const matches = results.filter(
+            (health): health is ServerHealthResult => health !== null,
+        );
+        if (matches.length === 1) {
+            return {
+                ...matches[0],
+                autoSynced: true,
+                previousServerUrl: configuredUrl,
+            };
+        }
+        if (matches.length > 1) {
+            throw new ServerRequestError(
+                "unexpected-response",
+                configuredUrl,
+                "check",
+                `Multiple PDF2zh Servers found on ports ${matches.map((h) => new URLConstructor(h.serverUrl).port).join(", ")}. Select the intended Server address in settings.`,
+            );
         }
         throw primaryError;
     }

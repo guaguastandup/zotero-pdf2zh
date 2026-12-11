@@ -1,6 +1,6 @@
 # Installation Guide
 
-The published **v4.1.8** package allows `pdf2zh_next>=2.9.0,<3.0.0`. The current source is **4.1.9** and pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+**v4.1.9** is released and its default environment pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
 
 This guide applies to Zotero PDF2zh **v4.1.9**. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
 
@@ -71,7 +71,7 @@ Existing conda users do not need to migrate to uv. The default `env_tool=auto` k
 
 ## 4. Start the Server
 
-If the extracted folder contains launchers, double-click `Start-Server.cmd` on Windows, `Start-Server.command` on macOS, or `Start-Server.desktop` on Linux. Keep the launcher beside `server.py`. For desktop access, create a Windows shortcut, a Finder alias, or a Linux symbolic link to the launcher. On Linux, allow launching if prompted, or run `sh ./Start-Server.command` in that folder.
+If the extracted folder contains launchers, double-click `Start-Server-Windows.cmd` on Windows, `Start-Server-macOS.command` on macOS, or `Start-Server-Linux.desktop` on Linux. Keep the launcher beside `server.py`. For desktop access, create a Windows shortcut, a Finder alias, or a Linux symbolic link to the launcher. On Linux, allow launching if prompted, or run `sh ./Start-Server-macOS.command` in that folder.
 
 The launcher uses an existing uv, or downloads it from Astral into the local `.launcher-tools` directory. If Astral is unreachable, it downloads the official uv program from the fallback mirror uv.agentsmirror.com without changing the shell profile or the default package index. It prepares Python 3.12 and the Server dependencies. Keep the terminal open, enter the displayed address in Zotero, and click **Check Connection**. The default is `http://127.0.0.1:8890`. A second launch recognizes an existing PDF2zh service on that port. If Zotero already uses a different port, create `launcher-port.txt` beside `server.py` and enter just that port number (for example, `8891`). Subsequent double-clicks will use that port.
 
@@ -251,3 +251,15 @@ The standalone executable must be maintained separately. Both enabling and disab
 - [Extra Parameters](/en/guide/extra-params)
 - [Translation Environment Updates](/en/guide/package-update)
 - [FAQ](/en/guide/faq/)
+
+### Local port discovery
+
+When the default port is occupied, Server tries ports 8890–8899, then an OS-assigned port recorded in `~/.zotero-pdf2zh/server-port.json`. Explicit ports are not changed. The plugin keeps a working configured address and only discovers alternatives before submission or during a connection check. Multiple matches require manual selection. Remote, HTTPS, credential-bearing and proxy-path addresses are not rewritten. If the discovery file is unreadable, pool scanning remains available; a port outside the pool must be entered manually. Running tasks are not moved between Servers.
+
+### Windows startup and encoding diagnostics (4.2.0 fix)
+
+`No module named 'flask'` means the Python process starting Server cannot import its dependencies; it is unrelated to API credentials. The updated `Start-Server-Windows.cmd` checks imports, prints the `Server Python` path, and isolates global Python package paths. Use the launcher from the same complete Server package and retain preparation errors and the Python path instead of installing Flask repeatedly into an unknown system environment.
+
+When environment checks show both `UnicodeDecodeError` and `NoneType ... strip`, an older Server may have lost the original subprocess error while decoding output. Version 4.2.0 adds tolerant decoding and empty-output handling. Stop the old Server after updating, restart it, and inspect fresh task logs. This does not automatically repair an underlying dependency failure; enabling engine debug mode or disabling managed environments is unnecessary.
+
+For first-time uv installation on Windows, the launcher uses `-ExecutionPolicy Bypass` only for the installer PowerShell process; it does not persistently change user or system policy. If policy restrictions remain, check organizational Group Policy or use another installation method from the uv documentation. Switching download mirrors cannot resolve execution-policy restrictions.

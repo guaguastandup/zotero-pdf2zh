@@ -2,13 +2,13 @@
 
 把下面这句话复制给能操作你电脑的 AI Agent：
 
-> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。已有报错时从第一个未通过的环节查项目 README；改过启动方式后，请核实新进程已接手端口，再让我重试。只用官方发布包和文档支持的设置，不开启调试模式，不修改 Server 或翻译引擎源码。请带我亲手检查连接、翻译一页、打开正常译文。帮我按阅读习惯选设置、选免费服务或自己的 API，Key 由我输入。本地部署请帮我做好并验证下次能双击启动的图标。
+> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。本地新装优先使用完整解压目录里的 Start-Server-Windows.cmd（Windows）、Start-Server-macOS.command（macOS）或 Start-Server-Linux.desktop（Linux），不要另造启动脚本；核对自动发现的地址与实际 Server 一致。请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。已有报错时从第一个未通过的环节查项目 README；改过启动方式后，请核实新进程已接手端口，再让我重试。只用官方发布包和文档支持的设置，不开启调试模式，不修改 Server 或翻译引擎源码。请带我亲手检查连接、翻译一页、打开正常译文。帮我按阅读习惯选设置、选免费服务或自己的 API，Key 由我输入。本地部署请帮我做好并验证下次能双击启动的图标。
 
 ## Agent 的基本流程
 
 首次安装和排障都按下面六步走。先用用户已有的安装、设置和本次任务日志确认走到了哪一步。已经验证的步骤直接跳过；在哪一步看到第一条具体错误，就先查那一步对应的 [项目 README](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md)。每次只处理一个有证据的问题，用同一个样本复测，再往下走。
 
-1. **准备运行环境。** 检查 Zotero 已启用插件，并找到配套的官方 Server。本地新装用 uv 准备 Python 3.12 和 Server 依赖；已有可用 Conda 环境就沿用。启动 Server，看到监听地址即可进入下一步。首次试译时才创建翻译引擎环境是正常的。使用已有远程 Server 的用户直接核对服务地址，Docker 用户核对已有容器。安装或依赖报错先查 [README · 关于环境](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于环境)。
+1. **准备运行环境。** 检查 Zotero 已启用插件，并找到配套的官方 Server。本地新装优先运行完整解压目录里的 Start-Server 启动器，由它准备 uv、Python 3.12 和 Server 依赖，不要另写一套安装或启动脚本；已有可用 Conda 环境就沿用。启动 Server，看到监听地址即可进入下一步。首次试译时才创建翻译引擎环境是正常的。使用已有远程 Server 的用户直接核对服务地址，Docker 用户核对已有容器。安装或依赖报错先查 [README · 关于环境](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于环境)。
 2. **确认插件连的是这个 Server。** 对照启动日志和 Zotero 设置里的完整地址，让用户点「检查连接」。本机默认端口是 8890，自定义端口要两端一致，Docker 以映射到主机的端口为准。若刚改过启动入口或代理，查监听 PID 和启动时间，确认接收请求的确实是预期进程。连接失败或复用了旧实例，查 [README · 关于网络](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于网络)。
 3. **选择翻译服务和阅读选项。** 默认用 `pdf2zh_next + siliconflowfree`，可以免 Key 试译。主动带用户认一次自有 API 的配置入口：愿意用自己账号的，按下文选智谱免费 API、DeepSeek 或硅基流动，让用户在 Zotero 里亲自输入 Key，选模型并激活配置；想先免费体验的就继续。确认目标语言，以及想看单语译文还是双语对照。配置问题查 [README · 关于翻译服务](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于翻译服务)。
 4. **让用户亲手发起一次翻译。** 用一页可选中文字的无敏感英文 PDF，在 Zotero 展开条目，右键原文 PDF 附件，点「PDF2zh → 翻译PDF」。Agent 看当前 Server 有没有收到这次任务，记下时间或任务 ID。没有新任务就回查所选附件、右键菜单和第 2 步的地址；已有任务就跟踪它。菜单问题查 [README · 关于插件功能](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于插件功能)。
@@ -23,7 +23,7 @@
 
 - 确认操作系统、Zotero 桌面版及版本、可用的 uv 或 Conda。如果尚未安装 Zotero，从 [Zotero 官网](https://www.zotero.org/download/) 获取对应平台的桌面版。使用用户平时打开的 Zotero 配置；如果有多个配置且无法辨认，再问用户使用哪一个。
 - 打开 Zotero 的“工具 → 插件”，查看是否已有 Zotero PDF2zh。在 Zotero 设置中查看 PDF2zh 已配置的 Server 地址。本地默认端口为 8890。若已安装、已启用、已确认连接的是预期实例且“检查连接”成功，跳到下文的引擎预检。已有自定义地址、引擎或 API 配置时先保留。
-- 对已有的本地地址请求 `GET /health`。识别 PDF2zh 的响应后可以复用服务；如果默认端口被其他程序占用，给新 Server 选择一个空闲端口，并将同一个端口填入插件设置。
+- 对已有的本地地址请求 `GET /health`。识别 PDF2zh 的响应后可以复用服务；默认端口被占用时先让新版启动器自动选择端口，再让用户点击检查连接，核对插件发现的地址与启动日志。多个实例时必须明确选择，不要任意停止进程；旧版本不支持自动发现时才手动对齐端口。
 
 **首次安装先排除三个常见问题。** Agent 自己检查能看到的部分，只把需要选择或登录的步骤留给用户。
 
@@ -45,7 +45,9 @@ GitHub 的 Server 下载失败时可用 [Gitee 备用下载](https://gitee.com/g
 
 ### 启动本地 Server
 
-在上一步确定的目录中运行，按已有工具选一种方式。使用默认的本机监听地址。若改了端口，在启动命令的 `server.py` 后追加 `--port=实际端口`。
+**默认入口是发布包自带的启动器。** Windows 双击 `Start-Server-Windows.cmd`，macOS 双击 `Start-Server-macOS.command`，Linux 使用 `Start-Server-Linux.desktop`（必要时允许执行），或在该目录运行 `sh ./Start-Server-macOS.command`。先完整解压，不移动单独的启动文件。让用户从此入口启动一次，保持终端打开，并核对日志中的监听地址。依赖失败时启动器自动尝试镜像；这不代表 uv 本身、Python 或 BabelDOC assets 的下载都有镜像保障。
+
+仅当旧包没有启动器，或用户已有可用的 Conda 等部署时，才用下面的手动方法。在上一步确定的目录中运行，按已有工具选一种方式。使用默认的本机监听地址。若改了端口，在启动命令的 `server.py` 后追加 `--port=实际端口`。
 
 **uv**：若没有可复用的环境管理器，按 [uv 官方安装说明](https://docs.astral.sh/uv/getting-started/installation/) 安装，确认 `uv --version` 可以运行。
 
@@ -69,7 +71,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 1. 在用户正在使用的 Zotero 中打开“工具 → 插件”。若需要安装或更新，将下载的 XPI 拖入该窗口，或在齿轮菜单中选择“从文件安装插件”。完成后核实插件名称、启用状态和版本。如果只能操作终端，就把 XPI 下载到用户容易找到的位置，并告知完整路径，只请用户完成界面中剩下的点击。[Zotero 官方插件安装说明](https://www.zotero.org/support/plugins)
 2. 在 Zotero 设置中选择“Zotero PDF2zh”，填入刚才验证的 Server 地址。请用户亲手点一次“检查连接”，一起看返回的状态。告诉用户：下次点翻译没反应，可以先回这里检查。如果单独访问 `/health` 成功而这里失败，请先核对地址和端口。需要重启 Zotero 时，先让用户保存正在编辑的内容。
-3. 核对插件中的源语言、目标语言、翻译引擎和该引擎下选中的服务。先记下要调整的旧值。对本机已有的完整 Server 安装，在含 `manage_packages.py` 的目录用启动 Server 的 Python 执行下列命令。先运行 `python manage_packages.py --help` 看当前安装包提供哪些检查。正式发布的 4.1.8 包提供 `status`；若帮助里另列有 `doctor`，再使用它检查依赖。示例检查 `pdf2zh_next`；按用户实际引擎替换。使用 Docker 时在运行服务的容器内检查，远程 Server 则在其主机上检查。首次启动可能显示“暂无托管环境，首次使用时将自动创建”。此时只要插件已连通，就继续选择服务，再按第 4 步提交一页原文；从 Server 窗口观察它创建环境和安装依赖，完成后再回来看版本。
+3. 核对插件中的源语言、目标语言、翻译引擎和该引擎下选中的服务。先记下要调整的旧值。对本机已有的完整 Server 安装，在含 `manage_packages.py` 的目录用启动 Server 的 Python 执行下列命令。先运行 `python manage_packages.py --help` 看当前安装包提供哪些检查。按实际包的帮助确认 `status`、`doctor` 和 `network` 是否可用，不要假定所有历史包都提供相同命令。示例检查 `pdf2zh_next`；按用户实际引擎替换。使用 Docker 时在运行服务的容器内检查，远程 Server 则在其主机上检查。首次启动可能显示“暂无托管环境，首次使用时将自动创建”。此时只要插件已连通，就继续选择服务，再按第 4 步提交一页原文；从 Server 窗口观察它创建环境和安装依赖，完成后再回来看版本。
 
    ```text
    python manage_packages.py status --engine pdf2zh_next
@@ -115,7 +117,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 先看看用户平时从哪里启动。如果已有可用的桌面图标，就和用户一起点一次；如果每次都要敲命令，问一句“要把『启动 PDF2zh 服务』放到桌面吗？”用户同意后，由 Agent 创建并放好。远程 Server 由其他人维护时，可以为用户建一个“查看 PDF2zh 服务状态”的网页快捷方式，并说明谁负责启动。
 
-先检查安装目录是否带有 `Start-Server.cmd`（Windows）、`Start-Server.command`（macOS）或 `Start-Server.desktop`（Linux）。本地 uv 部署优先复用包内入口：请用户从原目录打开一次并在 Zotero 检查连接，再为这个入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接。如果 Zotero 使用自定义端口，将端口号写入同目录的 `launcher-port.txt`，确保下次双击也能连接，并按[安装指南](./installation.md)验证。旧包没有入口或已有 Conda、Docker、Homebrew 部署时，沿用下方对应的方法。
+先检查安装目录是否带有 `Start-Server-Windows.cmd`（Windows）、`Start-Server-macOS.command`（macOS）或 `Start-Server-Linux.desktop`（Linux）。本地 uv 部署优先复用包内入口：请用户从原目录打开一次并在 Zotero 检查连接，再为这个入口创建 Windows 快捷方式、macOS 替身或 Linux 符号链接。如果 Zotero 使用自定义端口，将端口号写入同目录的 `launcher-port.txt`，确保下次双击也能连接，并按[安装指南](./installation.md)验证。旧包没有入口或已有 Conda、Docker、Homebrew 部署时，沿用下方对应的方法。
 
 **用这台电脑上已经跑通的方式制作。** 把启动脚本放在固定的 Server 安装目录，写入实际工作目录、工具的绝对路径、已验证的启动参数和端口。路径含空格时正确加引号。沿用用户的 uv、Conda 或 Docker Compose 部署。若 Homebrew 等已经在后台管理服务，沿用已有服务入口。启动图标不需要保存模型 API Key。
 
@@ -133,7 +135,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 先问清用户刚刚点了什么、几点出错。接手另一位 Agent 的排查时，把它下载的 Server、改过的脚本和设置当作待核实的线索。一次只改一项；下一次让用户点试译前，先说清**哪一条新证据说明这次值得重试**。相同错误、同一个监听进程、没有新日志时，先由 Agent 继续核对。
 
-1. **找到接收请求的服务。** 从 Zotero 设置抄下完整地址。在运行 Server 的机器核对该地址和端口对应的监听 PID、启动时间、程序及 Server 目录，对照快捷方式的目标和启动日志。访问同一地址的 `/health`，确认返回 PDF2zh 的身份、版本和输出目录（若提供）。HTTP 200 和相同的 4.1.8 版本只能证明有服务响应。具体查询命令见[网络 FAQ](./faq/network.md)。
+1. **找到接收请求的服务。** 从 Zotero 设置抄下完整地址。在运行 Server 的机器核对该地址和端口对应的监听 PID、启动时间、程序及 Server 目录，对照快捷方式的目标和启动日志。访问同一地址的 `/health`，确认返回 PDF2zh 的身份、版本和输出目录（若提供）。HTTP 200 和相同的版本只能证明有服务响应。具体查询命令见[网络 FAQ](./faq/network.md)。
 2. **决定复用还是重启。** 正确实例且启动配置未变，可以复用。若刚改了启动入口、代理或运行目录，双击后提示“服务已在运行”表示本次启动复用了原进程。关闭提示窗口也不会停止后台监听者。先在 Server 首页确认没有运行或排队的任务，经用户同意，通过原终端或对应的服务管理器停止已核实的实例；确认目标端口释放，再从用户以后要用的图标启动。复查监听 PID、启动时间、目录和健康响应，确认新日志来自这次启动。端口属于其他程序或归属不明时保留该进程；如需换端口，同时更新启动入口和 Zotero 地址。远程或共享服务由维护者处理。
 3. **按同一次任务的第一条具体错误分流。** 用一页无敏感文字的原文记录提交时间、任务 ID（若有）和日志。下载 assets 时连到失效代理，先核对这个启动入口实际传给引擎的代理和缓存路径；独立终端预热成功后，确认服务也在用这份缓存。保留用户正常使用的代理。遇到 Windows `[WinError 5]`，从 traceback 找出被拒绝的文件路径或子进程；目录创建失败就用同一账号检查该目录写权限，创建工作进程失败就检查对应程序及安全软件拦截记录。只有日志已到服务商请求阶段，才按下表查认证和额度。
 4. **如果前一次排查已经留下调试输出。** 彩框和文件名中的 `.debug.` 是线索。先只读核对实际启动参数和本次任务的引擎配置；确认调试已被打开后，向用户说明改动位置，经同意只撤销那一项（例如将已有的 `[basic] debug = true` 恢复为 `false`）。保留原 PDF、已有译文及其他配置。用同一页重新生成普通译文；若又出现权限错误，继续查被拒绝的文件或进程。不要重命名调试 PDF 或让 Server 将它当作正常译文。
@@ -158,3 +160,9 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 | 显示完成但找不到译文、布局不对、裁剪操作被拒 | 核对任务结果、勾选的输出、原条目下附件和实际输入类型。改语言或模型后重译要回到原文 PDF。 | [翻译选项](./translation-options.md) · [插件功能 FAQ](./faq/plugin-features.md) |
 
 仍不能定位时，用错误关键词在[项目 Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)查同版本报告。为用户整理最短复现步骤、期望与实际结果、已经验证的环节，以及对应时段的脱敏日志。由用户决定是否提交。[反馈所需信息](./faq/asking-questions.md)
+
+### 4.2.0：复制失败任务日志
+
+失败时优先在 Server 网页的任务卡片或历史记录旁点击「复制本次脱敏日志」。导出包括任务 ID、时间、配置摘要、保留的引擎日志、退出码和输出检查记录。自检报告也会附上最近失败任务的日志，并过滤正常网页请求。
+
+任务日志最多保留最近 160 行，可能不含任务开头或终端全部输出；重启或超出保留范围后会明确提示原始日志不可用。此时按任务时间提供 `server/logs/server.log` 的对应片段，不要把不同任务的错误拼成一个原因。无需开启 debug。分享前仍请检查个人信息。

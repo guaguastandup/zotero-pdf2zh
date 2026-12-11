@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Callable, Optional, Sequence
@@ -134,14 +135,20 @@ def write_port_discovery(
         "version": str(version or ""),
         "updatedAt": datetime.now().astimezone().isoformat(timespec="seconds"),
     }
+    tmp = None
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(target.suffix + ".tmp")
-        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent,
+                                         prefix=target.name + ".", suffix=".tmp", delete=False) as stream:
+            tmp = Path(stream.name)
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
         os.replace(tmp, target)
         return target
     except OSError:
         return None
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
 
 
 def clear_port_discovery(

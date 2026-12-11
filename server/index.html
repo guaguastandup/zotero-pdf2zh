@@ -708,6 +708,7 @@
           btnPreview: "预览",
           showCfg: "查看翻译配置 ▼",
           hideCfg: "收起翻译配置 ▲",
+          copyTaskLog: "复制本次脱敏日志",
           showLog: "查看运行日志 ▼",
           hideLog: "收起运行日志 ▲",
           loadingLog: "正在加载任务日志...",
@@ -822,6 +823,7 @@
           btnPreview: "Preview",
           showCfg: "Show Config ▼",
           hideCfg: "Hide Config ▲",
+          copyTaskLog: "Copy Task Diagnostics",
           showLog: "Show Logs ▼",
           hideLog: "Hide Logs ▲",
           loadingLog: "Loading task logs...",
@@ -1135,6 +1137,19 @@
       }
 
       // ================= 单任务实时日志抽屉 =================
+      async function copyTaskReport(btn, taskId) {
+        if (window.event) window.event.stopPropagation();
+        btn.disabled = true;
+        try {
+          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log`);
+          const data = await response.json();
+          if (!response.ok || !data.reportText) throw new Error(data.message || "Task diagnostics unavailable");
+          await writeClipboardText(data.reportText);
+          btn.textContent = t("btnCopied");
+          setTimeout(() => { btn.textContent = t("copyTaskLog"); }, 1500);
+        } catch (error) { alert(String(error)); }
+        finally { btn.disabled = false; }
+      }
       async function fetchTaskLog(taskId, drawerId) {
         if (!taskId) return;
         try {
@@ -1342,6 +1357,7 @@
               ${msgHtml}
               <div class="task-drawer-links">
                 ${task.config ? `<span class="task-config-toggle" onclick="toggleTaskConfig(this,'${safeTaskId}')">${escapeHtml(isCfgExpanded ? t("hideCfg") : t("showCfg"))}</span>` : ''}
+                <button class="action-btn" onclick="copyTaskReport(this,'${safeTaskId}')">${escapeHtml(t("copyTaskLog"))}</button>
                 <span class="task-config-toggle" onclick="toggleTaskLog(this,'${safeTaskId}',false)">${escapeHtml(isLogExpanded ? t("hideLog") : t("showLog"))}</span>
               </div>
               ${task.config ? `<div id="cfg-drawer-${safeTaskId}" class="task-config-detail ${isCfgExpanded?'show':''} config-display">${renderConfigHtml(task.config)}</div>` : ''}
@@ -1420,7 +1436,7 @@
             cfgSection = `<div style="margin-top:10px"><strong style="font-size:13px;color:#333">${escapeHtml(t("cfgLabel"))}</strong><div class="config-display" style="margin-top:6px">${renderConfigHtml(item.config)}</div></div>`;
           }
           const logSection = item.taskId
-            ? `<div style="margin-top:10px" onclick="event.stopPropagation()"><span class="task-config-toggle" onclick="toggleTaskLog(this,'${escapeHtml(item.taskId)}',true)">${escapeHtml(t("showLog"))}</span><div id="hist-log-drawer-${escapeHtml(item.taskId)}" class="task-log-drawer">${escapeHtml(t("loadingLog"))}</div></div>`
+            ? `<div style="margin-top:10px" onclick="event.stopPropagation()"><span class="task-config-toggle" onclick="toggleTaskLog(this,'${escapeHtml(item.taskId)}',true)">${escapeHtml(t("showLog"))}</span><button class="action-btn" onclick="copyTaskReport(this,'${escapeHtml(item.taskId)}')">${escapeHtml(t("copyTaskLog"))}</button><div id="hist-log-drawer-${escapeHtml(item.taskId)}" class="task-log-drawer">${escapeHtml(t("loadingLog"))}</div></div>`
             : "";
           return `<div class="history-item ${sc}" onclick="toggleHistoryItem(this)">
             <div class="history-summary"><div><div class="history-filename">${escapeHtml(item.fileName||t("unknownFile"))}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${escapeHtml(st)}</span></div></div>

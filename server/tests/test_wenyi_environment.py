@@ -223,10 +223,10 @@ class WenyiEnvironmentTests(unittest.TestCase):
         health.assert_not_called()
         run.assert_called_once()
         command = run.call_args.args[0]
-        self.assertEqual(command[:3], [sys.executable, "-I", "-c"])
-        self.assertIn("from importlib.metadata import version", command[3])
-        self.assertIn("wenyi-cli", command[3])
-        self.assertNotIn("bitstring", command[3])
+        self.assertEqual(command[:5], [sys.executable, "-I", "-X", "utf8", "-c"])
+        self.assertIn("from importlib.metadata import version", command[-1])
+        self.assertIn("wenyi-cli", command[-1])
+        self.assertNotIn("bitstring", command[-1])
 
     def test_wenyi_validation_rejects_missing_declared_packages(self):
         with (

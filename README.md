@@ -63,7 +63,7 @@
 
 > 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。
 >
-> 请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。
+> 本地新装优先使用完整解压目录里的 Start-Server-Windows.cmd（Windows）、Start-Server-macOS.command（macOS）或 Start-Server-Linux.desktop（Linux），不要另造启动脚本；核对自动发现的地址与实际 Server 一致。请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。
 >
 > 已有报错时，从第一个未通过的环节查项目 README。
 >
@@ -113,9 +113,9 @@
 
 | 系统 | 双击启动文件 | 说明 |
 | --- | --- | --- |
-| **Windows** | `Start-Server.cmd` | 自动配置本地 `uv` + Python 3.12 与镜像源并启动 |
-| **macOS** | `Start-Server.command` | Finder 双击打开终端并自动准备运行环境 |
-| **Linux 桌面** | `Start-Server.desktop` | 文件管理器双击（如有提示请选择“允许启动”） |
+| **Windows** | `Start-Server-Windows.cmd` | 自动配置本地 `uv` + Python 3.12 与镜像源并启动 |
+| **macOS** | `Start-Server-macOS.command` | Finder 双击打开终端并自动准备运行环境 |
+| **Linux 桌面** | `Start-Server-Linux.desktop` | 文件管理器双击（如有提示请选择“允许启动”） |
 
 > [!IMPORTANT]
 > 看到 `✅ Server 已就绪` 后，翻译期间请保持这个终端窗口开着，不要关掉。
@@ -659,3 +659,27 @@ Zotero PDF2zh 使用 **GNU Affero General Public License v3（AGPLv3）**。
 再分发，或通过网络提供这项服务时，请按协议保留声明，并提供对应源码。
 
 完整条款见 [LICENSE](./LICENSE)。
+
+### 本机端口自动发现
+
+默认端口被占用时，Server 会尝试 8890–8899；候选端口全部占用时尝试系统分配的端口，并写入当前用户目录下的 `.zotero-pdf2zh/server-port.json`。显式指定的端口不会自动更换。插件优先连接已配置地址，失败后才尝试发现文件和候选端口。发现文件无法读取时仍可扫描候选端口；若 Server 使用池外端口，则需要手动填写地址。
+
+已配置地址可用时保持连接；发现多个 Server 时请手动选择地址，避免误连。远程地址、本机 HTTPS、带路径或凭据的地址不会自动切换。自动发现仅用于连接检查和提交任务前，不会把正在执行的任务转移到其他 Server。
+
+### 实验性选项的版本限制
+
+默认 `pdf2zh_next 2.10.2 / BabelDOC 0.7.1` 已有参考文献列表跳过和数学公式兼容适配，但仍需用样本检查效果。增强表格 hook 目前仅适配 BabelDOC 0.6.2、0.6.4；0.7.1 会回退原生处理，不保证表格翻译和增强排版生效。请勿为开启它而直接修改版本白名单或降级环境。详见[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)。
+
+### 4.2.0 的 0.7.1 表格适配
+
+4.2.0已增加独立的 Rust 布局入口：`preserve` 保留识别出的表格；`fixed` 对可可靠识别网格、完整归属文字的单元格启用原生翻译和排版，保留数字与代码型标签。旋转/裁剪页面、含图或文字归属不清的表格保留原文。简单无框表格可尝试文字列推断并验证归属；复杂合并格和旧版智能分组效果尚未达到完整等价，不应把此实现称为所有表格都可优化。
+
+这是后续源码适配，不代表已发布的 4.1.9 安装包具备这些改动。验证使用真实 BabelDOC 0.7.1 PDF 流程与本地标记译文，未调用模型 API；真实论文质量仍需另行验收。
+
+### 4.2.0：复制失败任务日志
+
+失败时优先在 Server 网页的任务卡片或历史记录旁点击「复制本次脱敏日志」。导出包括任务 ID、时间、配置摘要、保留的引擎日志、退出码和输出检查记录。自检报告也会附上最近失败任务的日志，并过滤正常网页请求。
+
+任务日志最多保留最近 160 行，可能不含任务开头或终端全部输出；重启或超出保留范围后会明确提示原始日志不可用。此时按任务时间提供 `server/logs/server.log` 的对应片段，不要把不同任务的错误拼成一个原因。无需开启 debug。分享前仍请检查个人信息。
+
+旧版 `Start-Server.cmd`、`Start-Server.command` 和 `Start-Server.desktop` 仍保留兼容；新用户请使用名称带 Windows、macOS、Linux 的入口。

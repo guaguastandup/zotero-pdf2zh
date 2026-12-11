@@ -1,6 +1,6 @@
 # Translation Environment Install & Update
 
-The published **v4.1.8** package allows `pdf2zh_next>=2.9.0,<3.0.0`. The current source is **4.1.9** and pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions. The pinned versions and Wenyi commands below apply to source builds.
+**v4.1.9** is released and its default environment pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions. Check the bundled configuration before updating an older installation.
 
 Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import shutil
 import sys
 from datetime import datetime
@@ -20,19 +21,57 @@ from utils.environment_lifecycle import (
 )
 from utils.error_catalog import read_unknown_errors, sanitize_diagnostic_sample
 from utils.log_tee import active_log_file
+from utils.logging_setup import redact_secrets
 
 
 def _tail_log_lines(log_path: str, max_lines: int = 30) -> list[str]:
     if not log_path or not os.path.isfile(log_path):
         return []
     try:
-        with open(log_path, "r", encoding="utf-8", errors="replace") as fp:
-            lines = fp.readlines()
-        tail = [sanitize_diagnostic_sample(ln) for ln in lines[-max_lines:]]
-        return [ln for ln in tail if ln]
+        # Bound IO and remove routine web polling before selecting useful lines.
+        with open(log_path, "rb") as fp:
+            fp.seek(max(0, os.path.getsize(log_path) - 256 * 1024))
+            offset = fp.tell()
+            raw = fp.read().decode("utf-8", errors="replace")
+        lines = raw.splitlines()
+        if offset:
+            lines = lines[1:]
+        lines = [ln for ln in lines if not re.search(
+            r'(?:HTTP (?:GET|POST) .* -> [23]\d\d|"(?:GET|POST) .* HTTP/[\d.]+" [23]\d\d)', ln)]
+        return [sanitize_diagnostic_sample(redact_secrets(ln)) for ln in lines[-max_lines:] if ln.strip()]
     except OSError:
         return []
 
+
+
+def task_diagnostic_report(item, lines, *, server_version="", log_path=""):
+    """Export one task only. Never serialize API configuration or arbitrary metadata."""
+    clean = lambda value: sanitize_diagnostic_sample(redact_secrets(str(value if value is not None else "-")))
+    report = ["=== PDF2zh 单任务脱敏日志 ===", f"Server: {clean(server_version)}",
+              f"任务 ID: {clean(item.get('taskId'))}",
+              f"开始: {clean(item.get('startTime'))} | 结束: {clean(item.get('endTime'))}",
+              f"文件: {clean(item.get('fileName'))}",
+              f"引擎: {clean(item.get('engine'))} | 服务: {clean(item.get('service'))} | 模型: {clean(item.get('modelName'))}",
+              f"状态: {clean(item.get('status'))}",
+              f"错误摘要: {clean(item.get('error') or item.get('message'))}"]
+    cfg = item.get('config') or {}
+    if isinstance(cfg, dict):
+        for key in ('sourceLang', 'targetLang', 'outputTypes', 'dualMode', 'noWatermark', 'ocr',
+                    'noDual', 'noMono', 'tableMode', 'mathCompatibility', 'skipReferences', 'translateTableText'):
+            if key in cfg:
+                report.append(f"{key}: {clean(cfg[key])}")
+    result = item.get('result') or {}
+    if isinstance(result, dict) and result.get('exitCode') is not None:
+        report.append(f"引擎退出码: {clean(result['exitCode'])}")
+    report.extend(["", "[本次任务原始日志（已脱敏）]"])
+    if lines:
+        report.append("以下为内存中保留的最近最多 160 行；可能不包含任务开头或终端所有输出。")
+        report.extend(clean(line) for line in lines[-160:])
+    else:
+        report.append("本次任务原始日志已不可用（可能已重启或超出保留范围）。上面的错误摘要不是完整日志。")
+    report.extend(["", f"完整运行日志位置: {clean(log_path)}",
+                   "请按任务时间核对运行日志；不要用其他任务的报错替代本次证据。"])
+    return "\n".join(report)
 
 def _check_directory(path: str, label: str) -> dict[str, Any]:
     exists = os.path.isdir(path)
@@ -103,6 +142,7 @@ def run_server_doctor(
     output_folder: str,
     config_folder: str,
     recent_failures: list[dict[str, Any]] | None = None,
+    task_log_reader=None,
 ) -> dict[str, Any]:
     """执行只读环境自检并生成可直接复制发群/提 Issue 的脱敏排障报告。"""
     now = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -171,31 +211,25 @@ def run_server_doctor(
             )
 
     if recent_failures:
-        report_lines.append("")
-        report_lines.append("[最近失败任务 (最多 3 条)]")
+        failure_reports = []
         for item in recent_failures[:3]:
-            err_text = sanitize_diagnostic_sample(str(item.get("error") or item.get("message") or ""))
-            err_compact = " / ".join(ln.strip() for ln in err_text.splitlines() if ln.strip())[:300]
-            report_lines.append(
-                f"- 文件={item.get('fileName') or '-'} | 引擎={item.get('engine') or '-'} | "
-                f"服务={item.get('service') or '-'} | 模型={item.get('modelName') or '-'} | 错误={err_compact}"
-            )
+            lines = task_log_reader(item.get('taskId')) if task_log_reader else []
+            failure_reports.append(task_diagnostic_report(item, lines, server_version=server_version, log_path=log_path))
+        report_lines = ["[最近失败任务：按任务区分，不能合并推断根因]", "", *failure_reports, "", *report_lines]
 
     if unknown_errors:
         report_lines.append("")
         report_lines.append("[未覆盖错误指纹统计 (本地脱敏样本)]")
         for item in unknown_errors[:5]:
-            sample_one_line = " / ".join(
-                ln.strip() for ln in str(item.get("sample") or "").splitlines() if ln.strip()
-            )[:240]
             report_lines.append(
                 f"- #{item.get('fingerprint')} (x{item.get('count', 1)}, "
-                f"{item.get('engine') or '-'}/{item.get('service') or '-'}): {sample_one_line}"
+                f"{sanitize_diagnostic_sample(str(item.get('engine') or '-'))}/"
+                f"{sanitize_diagnostic_sample(str(item.get('service') or '-'))})"
             )
 
     if log_tail:
         report_lines.append("")
-        report_lines.append("[运行日志尾部 (已脱敏)]")
+        report_lines.append("[运行日志补充（已过滤正常网页请求；不保证属于上面的任务）]")
         report_lines.extend(log_tail[-15:])
 
     return {

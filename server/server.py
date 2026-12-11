@@ -40,7 +40,7 @@ from utils.update_interaction import source_update_requested, update_mode
 # 导入任务管理器（用于 index.html 前端进度显示）
 from utils.task_manager import TaskQueueCancelledError, task_manager
 from utils.error_catalog import classify_error_blob, record_unknown_error
-from utils.doctor_service import run_server_doctor
+from utils.doctor_service import run_server_doctor, task_diagnostic_report
 from utils.port_discovery import clear_port_discovery, resolve_server_port, write_port_discovery
 from utils.server_prefs import clamp_max_concurrent_jobs, load_server_prefs, save_server_prefs
 from utils.execute import (
@@ -131,7 +131,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.1.9"
+__version__ = "4.2.0"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -449,18 +449,17 @@ class PDFTranslator:
             return jsonify({'status': 'error', 'message': '缺少有效的任务编号。'}), 400
         lines = get_task_log_lines(task_id, max_lines=160)
         task = task_manager.get_task(task_id)
-        if not lines and not task:
-            history_match = next(
-                (item for item in task_manager.get_history() if item.get('taskId') == task_id),
-                None,
-            )
-            if history_match and history_match.get('error'):
-                lines = [f"[历史错误] {ln}" for ln in str(history_match['error']).splitlines() if ln.strip()]
+        history_match = next((item for item in task_manager.get_history()
+                              if item.get('taskId') == task_id), None)
+        report = task_diagnostic_report(task or history_match or {'taskId': task_id}, lines,
+                                       server_version=__version__,
+                                       log_path=active_log_file() or os.path.join(root_path, 'logs', 'server.log'))
         return jsonify({
             'status': 'success',
             'taskId': task_id,
             'active': bool(task and task.get('active')),
             'lines': lines,
+            'reportText': report,
         })
 
     ##################################################################
@@ -514,6 +513,7 @@ class PDFTranslator:
             output_folder=output_folder,
             config_folder=config_folder,
             recent_failures=recent_failures,
+            task_log_reader=get_task_log_lines,
         )
         return jsonify(report), 200
 
@@ -683,6 +683,8 @@ class PDFTranslator:
             config_summary['dualMode'] = config.dual_mode
             config_summary['noWatermark'] = config.no_watermark
             config_summary['ocr'] = config.ocr or config.auto_ocr
+            for key, attribute in {'noDual':'no_dual', 'noMono':'no_mono', 'tableMode':'table_mode', 'mathCompatibility':'math_compatibility', 'skipReferences':'skip_references', 'translateTableText':'translate_table_text'}.items():
+                config_summary[key] = getattr(config, attribute, None)
             config_summary['poolSize'] = config.pool_size
         if config.skip_last_pages and config.skip_last_pages > 0:
             config_summary['skipLastPages'] = config.skip_last_pages
@@ -1134,6 +1136,8 @@ class PDFTranslator:
         info = self._derive_error_info(exc)
         if task_id:
             append_task_log(task_id, f"[失败] {info['message']}")
+            import traceback
+            append_task_log(task_id, ''.join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
         payload = {
             'status': 'error',
             'ok': False,
@@ -1608,7 +1612,16 @@ class PDFTranslator:
             os.path.basename(path) for path in paths
             if not os.path.isfile(path) or os.path.getsize(path) == 0
         ]
+        if task_id:
+            append_task_log(task_id, "[输出检查] 预期文件: " + repr([os.path.basename(p) for p in paths]))
         if missing or not paths:
+            if task_id:
+                for folder in sorted({os.path.dirname(p) for p in paths}):
+                    try:
+                        candidates = sorted(name for name in os.listdir(folder) if name.lower().endswith('.pdf'))
+                        append_task_log(task_id, "[输出检查] 输出目录中的 PDF（仅列举，不代表均属本任务）: " + repr(candidates[:50]))
+                    except OSError as exc:
+                        append_task_log(task_id, f"[输出检查] 无法读取输出目录: {exc}")
             detail = '、'.join(missing) or 'PDF'
             tail = engine_tail_for_error(5, task_id=task_id)
             message = f"翻译结果不完整。缺少文件：{detail}。请先查看 Server 中的引擎日志。"

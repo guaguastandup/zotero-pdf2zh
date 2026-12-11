@@ -206,9 +206,11 @@ class VirtualEnvManager:
                     "        assert req.specifier.contains(installed), (raw, installed)\n"
                 )
                 result = subprocess.run(
-                    [str(python_path), "-I", "-c", code],
+                    [str(python_path), "-I", "-X", "utf8", "-c", code],
                     capture_output=True,
                     text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     env=managed_python_env(),
                     timeout=90,
                 )
@@ -245,10 +247,12 @@ class VirtualEnvManager:
                 [executable, "--version"],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=30,
             )
             if result.returncode == 0:
-                version = (result.stdout or result.stderr).strip()
+                version = (result.stdout or result.stderr or "unknown").strip()
                 print(f"✅ {envtool} 可用: {version}")
                 return True
         except Exception as exc:
@@ -468,6 +472,8 @@ class VirtualEnvManager:
             stdout=None,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             bufsize=1,
             env=env,
         )

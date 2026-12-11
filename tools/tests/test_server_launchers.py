@@ -17,10 +17,12 @@ class LauncherTests(unittest.TestCase):
             folder = Path(tmp) / "中文 & PDF Server"
             folder.mkdir()
             windows = os.name == "nt"
-            name = "Start-Server.cmd" if windows else "Start-Server.command"
+            name = "Start-Server-Windows.cmd" if windows else "Start-Server-macOS.command"
             launcher = folder / name
             shutil.copy2(SERVER / name, launcher)
-            (folder / "requirements.txt").touch()
+            for legacy in ("Start-Server.cmd", "Start-Server.command"):
+                shutil.copy2(SERVER / legacy, folder / legacy)
+            (folder / "requirements.txt").write_text((SERVER / "requirements.txt").read_text() if windows else "")
             (folder / "server.py").write_text(
                 "import json, os, sys\n"
                 "from pathlib import Path\n"

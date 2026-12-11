@@ -29,7 +29,7 @@ class BitstringHealthTests(unittest.TestCase):
                 (True, "ok"),
             )
         command = run.call_args.args[0]
-        self.assertEqual(command[1:3], ["-I", "-c"])
+        self.assertEqual(command[1:5], ["-I", "-X", "utf8", "-c"])
         return command[-1]
 
     @staticmethod

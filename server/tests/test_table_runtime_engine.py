@@ -7,7 +7,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from utils.table_runtime import SUPPORTED_BABELDOC_VERSIONS, install_table_policy
+from utils.table_runtime import install_table_policy
 
 
 @unittest.skipUnless(importlib.util.find_spec("babeldoc"), "BabelDOC is not installed")
@@ -16,7 +16,7 @@ class BabelDOCTablePolicyTests(unittest.TestCase):
     def setUpClass(cls):
         from importlib.metadata import version
 
-        if version("BabelDOC") not in SUPPORTED_BABELDOC_VERSIONS:
+        if version("BabelDOC") not in ("0.6.2", "0.6.4"):
             raise unittest.SkipTest("Unsupported BabelDOC version")
         # translator.cache opens a SQLite database at import time. Do not write
         # to the user's translation cache while testing the adapter.

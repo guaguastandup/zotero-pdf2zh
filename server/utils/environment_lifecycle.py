@@ -225,6 +225,7 @@ def _conda_info() -> dict | None:
             ["conda", "info", "--json"],
             capture_output=True,
             text=True,
+            errors="replace",
             check=True,
             env=managed_python_env(),
             timeout=60,
@@ -273,6 +274,7 @@ def _query_conda_python(name: str) -> Path | None:
             command,
             capture_output=True,
             text=True,
+            errors="replace",
             env=managed_python_env(),
             timeout=180,
         )
@@ -327,14 +329,16 @@ def read_versions(python_path: Path, engine: str) -> dict[str, str | None]:
         "print(json.dumps(out))"
     )
     result = subprocess.run(
-        [str(python_path), "-I", "-c", code],
+        [str(python_path), "-I", "-X", "utf8", "-c", code],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         env=managed_python_env(),
         timeout=60,
     )
     if result.returncode != 0:
-        raise RuntimeError(result.stderr.strip() or "无法读取翻译环境版本")
+        raise RuntimeError((result.stderr or "").strip() or "无法读取翻译环境版本")
     return json.loads(result.stdout)
 
 
@@ -397,18 +401,20 @@ def runtime_supports_deepseek_thinking(
         command = [str(python_path)]
         if isolated:
             command.append("-I")
-        command.extend(["-c", code])
+        command.extend(["-X", "utf8", "-c", code])
         result = subprocess.run(
             command,
             cwd=SERVER_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=runtime_env,
             timeout=20,
         )
         if result.returncode != 0:
             return False
-        payload = json.loads(result.stdout.strip() or "{}")
+        payload = json.loads((result.stdout or "").strip() or "{}")
         return bool(payload.get("supported"))
     except Exception:
         return False
@@ -632,16 +638,18 @@ def managed_runtime_health(
         )
         try:
             result = subprocess.run(
-                [str(python_path), "-I", "-c", check],
+                [str(python_path), "-I", "-X", "utf8", "-c", check],
                 cwd=SERVER_ROOT,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 env=managed_python_env(),
                 timeout=30,
             )
             if result.returncode != 0:
                 return False, (result.stderr or result.stdout or "unknown").strip()
-            payload = json.loads(result.stdout.strip() or "{}")
+            payload = json.loads((result.stdout or "").strip() or "{}")
             return bool(payload.get("ok")), str(payload.get("reason") or "unknown")
         except Exception as exc:
             return False, f"{type(exc).__name__}: {exc}"
@@ -675,17 +683,19 @@ def managed_runtime_health(
     )
     try:
         result = subprocess.run(
-            [str(python_path), "-I", "-c", code],
+            [str(python_path), "-I", "-X", "utf8", "-c", code],
             cwd=SERVER_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=managed_python_env(),
             timeout=30,
         )
         if result.returncode != 0:
             reason = (result.stderr or result.stdout or "unknown error").strip()
             return False, reason
-        payload = json.loads(result.stdout.strip() or "{}")
+        payload = json.loads((result.stdout or "").strip() or "{}")
         return bool(payload.get("ok")), str(payload.get("reason") or "unknown error")
     except Exception as exc:
         return False, f"{type(exc).__name__}: {exc}"
@@ -709,15 +719,17 @@ def validate_environment(
             "    assert not req.specifier or req.specifier.contains(installed), (raw, installed)\n"
         )
         result = subprocess.run(
-            [str(python_path), "-I", "-c", code],
+            [str(python_path), "-I", "-X", "utf8", "-c", code],
             cwd=SERVER_ROOT,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             env=managed_python_env(),
             timeout=90,
         )
         if result.returncode != 0:
-            print("❌ 环境依赖完整性检查失败:", (result.stderr or result.stdout).strip())
+            print("❌ 环境依赖完整性检查失败:", (result.stderr or result.stdout or "子进程未返回诊断输出").strip())
             return False
         if engine == "wenyi":
             # The package manager owns dependency resolution; runtime errors belong to the CLI/bridge.
