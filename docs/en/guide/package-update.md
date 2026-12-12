@@ -1,6 +1,6 @@
 # Translation Environment Install & Update
 
-The current source targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. The published **4.2.0** package still uses BabelDOC 0.7.1; check your downloaded version. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
+Version 4.3.0 targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. Version **4.2.0** uses BabelDOC 0.7.1. Check the version you downloaded. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
 
 Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
 
@@ -16,7 +16,7 @@ Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate 
 
 New users do not need to choose BabelDOC, PyMuPDF, or a specific `pdf2zh_next` version manually.
 
-In managed mode, the current source prepares the default `pdf2zh_next` runtime in the background after startup. The first task waits for that same preparation:
+In managed mode, version 4.3.0 prepares the default `pdf2zh_next` runtime in the background after startup. The first task waits for that same preparation:
 
 1. keeps an existing uv/conda environment, or creates the canonical one (uv preferred for a fresh install);
 2. probes PyPI, USTC, TUNA, Aliyun, and an optional custom index;

@@ -1,5 +1,7 @@
 # Translation Options
 
+[Task details](./progress.md) in 4.3.0 show which reference, table and math options took effect.
+
 For tables, math, references, OCR and glossary options, see the [settings reference](./settings-reference.md).
 
 Select a paper item or PDF attachment in Zotero, then open the **PDF2zh** context menu.
@@ -135,9 +137,9 @@ v4.1.0 fixes batch accounting: a failed file is counted in `failed` instead of b
 
 ## BabelDOC compatibility
 
-The current source adapts pdf2zh_next 2.10.2 to BabelDOC 0.8.2 while retaining the 0.7.1 path. Reference preservation, math compatibility and table processing remain experimental. The published 4.2.0 release uses 0.7.1. See [0.8.2 compatibility](./babeldoc-0.8.2.md) and the table limitations below. Do not remove the version guard or downgrade an environment solely for this feature. Start with experimental options disabled and compare a small sample before enabling them.
+Version 4.3.0 adapts pdf2zh_next 2.10.2 to BabelDOC 0.8.2 while retaining the 0.7.1 path. Reference preservation, math compatibility and table processing remain experimental. Version 4.2.0 uses 0.7.1. See [0.8.2 compatibility](./babeldoc-0.8.2.md) and the table limitations below. Do not remove the version guard or downgrade an environment solely for this feature. Start with experimental options disabled and compare a small sample before enabling them.
 
-In the current source, automatic OCR works with math compatibility and enhanced tables on both BabelDOC 0.7.1 and 0.8.2. The engine may use its standard layout rules for OCR text layers or large scans. Turn off forced OCR before enabling these options.
+In 4.3.0, automatic OCR works with math compatibility and enhanced tables on both BabelDOC 0.7.1 and 0.8.2. The engine may use its standard layout rules for OCR text layers or large scans. In 4.3.0, forced OCR pauses enhanced tables and math compatibility while retaining your preferences. Native table text translation remains available.
 
 ### Table support in the 4.2.0 release with BabelDOC 0.7.1
 

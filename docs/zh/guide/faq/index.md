@@ -1,131 +1,16 @@
-# 常见问题（FAQ）
+# 常见问题
 
-::: tip 提问前请阅读
-先[按阶段排查](./by-stage.md)。反馈时附上版本与本次任务对应的日志，分享前遮住 API Key、文件名和个人路径。
-:::
+找不到原因时，先看[哪一步出了问题](./by-stage.md)。请保留原论文，用同一个短样本复测，每次只改一个设置。
 
----
-
-## 📋 问题索引
-
-按问题类型快速查找：
-
-### 安装相关
-- [虚拟环境问题](./virtual-env.md) - conda/uv 安装、路径问题
-- [环境配置问题](./environment.md) - DLL 错误、Python 版本、路径问题
-- [网络问题](./network.md) - 端口占用、下载失败、连接问题
-
-### 配置相关
-- [翻译服务问题](./translation-service.md) - API 配置、Token 消耗、服务选择
-
-### 功能相关
-- [插件功能问题](./plugin-features.md) - 翻译选项、OCR、功能说明
-
-### 提问相关
-- [有效提问指南](./asking-questions.md) - 如何正确提问
-
----
-
-## 🎯 按使用阶段查找
-
-不确定自己处于什么阶段？请根据当前情况选择：
-
----
-
-### 阶段 1：准备安装
-
-**正在做什么**：准备开始安装插件
-
-**常见问题**：
-- 需要什么前置条件？
-  - Python 3.12 - [下载](https://www.python.org/downloads/)
-  - Zotero 7–11 - [下载](https://www.zotero.org/download/)
-- Windows 用户需要管理员权限吗？
-  - 常规用户目录安装可用普通账号；出现权限错误时先检查安装目录和缓存目录的写权限。
-
-**继续**：[安装指南](../installation)
-
----
-
-### 阶段 2：安装中
-
-**正在做什么**：正在安装 Python 虚拟环境或下载文件
-
-**常见问题**：
-- uv/conda 安装后命令不识别 → [虚拟环境问题](./virtual-env.md#conda-uv-安装后命令不识别)
-- server.zip 下载失败 → [网络问题](./network.md#server-zip-下载失败)
-- Python 版本不兼容 → [环境配置问题](./environment.md#python-版本不兼容)
-
----
-
-### 阶段 3：启动服务
-
-**正在做什么**：运行 `python server.py` 或 Docker 容器
-
-**常见问题**：
-- 服务启动失败 → [环境配置问题](./environment.md)
-- 端口被占用 (8890) → [网络问题](./network.md#networkerror-when-attempting-to-fetch-resource-🔥)
-- DLL 初始化失败 → [环境配置问题](./environment.md#动态链接库-dll-初始化例程失败-🔥)
-
----
-
-### 阶段 4：安装插件
-
-**正在做什么**：在 Zotero 中安装 xpi 插件
-
-**常见问题**：
-- 插件安装后无反应 → 重启 Zotero
-- 插件版本不兼容 → 核对 Zotero 版本，使用同一发布版本的插件和 Server，详见[安装说明](../installation.md)
-
----
-
-### 阶段 5：配置翻译
-
-**正在做什么**：配置 API Key 和翻译服务
-
-**常见问题**：
-- 没配置 API 可以用吗？ → [翻译服务问题](./translation-service.md#没配置-api-可以用吗)
-- 如何选择翻译服务？ → [翻译服务问题](./translation-service.md#如何选择翻译服务)
-- API Key 配置后仍报错 → [翻译服务问题](./translation-service.md#api-key-配置后仍然报错)
-
----
-
-### 阶段 6：开始翻译
-
-**正在做什么**：第一次尝试翻译 PDF
-
-**常见问题**：
-- 翻译卡住不动 → [网络问题](./network.md#翻译卡在某个地方不动-🔥)
-- 扫描版 PDF 翻译失败 → [插件功能问题](./plugin-features.md#scanned-pdf-detected-翻译失败-🔥)
-- 翻译质量不满意 → [翻译服务问题](./translation-service.md#翻译质量不满意)
-
----
-
-### 阶段 7：遇到错误
-
-**正在做什么**：使用过程中出现错误提示
-
-**快速排查步骤**：
-
-1. **查看终端错误**
-   - 终端中的错误信息通常包含关键线索
-   - 复制完整错误信息到文本文件
-
-2. **搜索文档**
-   - 使用 Ctrl+F / Cmd+F 在本文档中搜索错误关键词
-   - 查看 [问题索引](#📋-问题索引) 中的相关分类
-
-3. **尝试以下方案**
-   - 切换端口：`python server.py --port=9999`
-   - 重启服务：停止并重新运行 `python server.py`
-   - 检查配置：确认 API Key 和 URL 正确
-
-4. **仍未解决**
-   - 阅读 [有效提问指南](./asking-questions.md)
-   - 在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 提问
-   - 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#community)
-
----
+| 现象 | 从哪里看起 |
+| --- | --- |
+| 第一次安装，不确定需要哪些文件 | [快速开始](../quick-start.md) · [让 Agent 帮忙](../agent-install.md) |
+| 启动器报错、缺少 Python 模块或 DLL | [环境与路径](./environment.md) · [uv 和 Conda](./virtual-env.md) |
+| 提示服务已在运行、端口占用、资源下载反复重试 | [网络与连接](./network.md) |
+| 想取消一篇，或进度很久没有变化 | [任务进度与网页日志](../progress.md) |
+| 缺少密钥、模型不可用、余额或限速 | [翻译服务](./translation-service.md) |
+| 找不到译文、扫描件失败、排版不理想 | [插件与文件](./plugin-features.md) · [翻译选项](../translation-options.md) |
+| 需要提交问题 | [提取任务日志和隐私检查](./asking-questions.md) |
 
 ## 🔍 常见错误码速查
 

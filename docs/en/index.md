@@ -12,8 +12,8 @@ hero:
       text: Quick start
       link: /en/guide/quick-start
     - theme: alt
-      text: Features and languages
-      link: /en/guide/compatibility
+      text: Progress and cancellation
+      link: /en/guide/progress
     - theme: alt
       text: Troubleshoot
       link: /en/guide/faq/by-stage
@@ -29,6 +29,12 @@ features:
     details: "Check which plugin, Server and BabelDOC versions work together."
     link: /en/guide/package-update
 ---
+
+## Where to start
+
+- New here? [Download the matching plugin and Server](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest) or [ask an agent to help](./guide/agent-install.md).
+- Upgrading from 4.2.0? Read [4.3.0 and BabelDOC 0.8.2](./guide/babeldoc-0.8.2.md) and check your running versions.
+- Compare [features and supported languages](./guide/compatibility.md).
 
 ## Get help
 

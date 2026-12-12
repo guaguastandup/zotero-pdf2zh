@@ -21,7 +21,7 @@
   "notices": [
     {
       "id": "2026-08-refactor",
-      "enabled": true,
+      "enabled": false,
       "level": "info",
       "affects": ["*"],
       "title": "插件正在全面重构，预计 12 月发布新版本",

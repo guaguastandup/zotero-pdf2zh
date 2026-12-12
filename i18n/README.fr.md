@@ -11,7 +11,7 @@
 
 Utilisez [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) et [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) dans Zotero pour la traduction de PDF
 
-Version v4.2.0 | [Ancienne version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+Version v4.3.0 | [Ancienne version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
 
 **📝 Langues disponibles:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -19,7 +19,7 @@ Version v4.2.0 | [Ancienne version v2.4.3](https://github.com/guaguastandup/zote
 
 </div>
 
-> Le code actuel adapte `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` sous Python 3.12 ; la version publiée 4.2.0 utilise encore 0.7.1. Utilisez Start-Server et la mise à jour de l’environnement géré. Au démarrage, les ressources sont vérifiées en arrière-plan ; seuls les fichiers absents ou endommagés sont téléchargés, sans appel à une API de traduction. [Détails de compatibilité (anglais)](../docs/en/guide/babeldoc-0.8.2.md).
+> La version 4.3.0 prend en charge `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` sous Python 3.12. La version 4.2.0 utilise BabelDOC 0.7.1. Utilisez Start-Server et la mise à jour de l’environnement géré. Au démarrage, les ressources sont vérifiées en arrière-plan ; seuls les fichiers absents ou endommagés sont téléchargés, sans appel à une API de traduction. [Détails de compatibilité (anglais)](../docs/en/guide/babeldoc-0.8.2.md).
 
 # Comment Utiliser Ce Plugin
 
@@ -194,7 +194,7 @@ Vérifiez l’adresse indiquée par le serveur. Si plusieurs serveurs locaux fon
 
 **Q : La traduction est bloquée à un certain point ?**
 
-R : Gardez la fenêtre du serveur ouverte. En mode géré, le code actuel vérifie les ressources en arrière-plan dès le démarrage. La version 4.2.0 peut attendre la première traduction. Sous Windows, si le téléchargement échoue à plusieurs reprises, essayez un paquet `with-assets` adapté à vos versions du moteur et de BabelDOC. Utilisez le même compte et le même dossier de cache.
+R : Gardez la fenêtre du serveur ouverte. En mode géré, la version 4.3.0 vérifie les ressources en arrière-plan dès le démarrage. La version 4.2.0 peut attendre la première traduction. Sous Windows, si le téléchargement échoue à plusieurs reprises, essayez un paquet `with-assets` adapté à vos versions du moteur et de BabelDOC. Utilisez le même compte et le même dossier de cache.
 
 ### À Propos de l'Environnement
 

@@ -4,7 +4,7 @@
 
 For a new local installation, follow [Quick start](../quick-start.md). The bundled launcher prepares uv, Python 3.12 and the packages needed by the Server. A working Conda installation can also be used. The Server and each translation engine can have separate Python environments, so seeing a successful connection does not confirm the engine is ready.
 
-With managed environments enabled, `auto` reuses an existing uv or Conda environment and prefers uv for a fresh one. The current source prepares the default `pdf2zh_next` environment in the background. Other engines can remain pending until first use. Release 4.2.0 may begin setup during the first task.
+With managed environments enabled, `auto` reuses an existing uv or Conda environment and prefers uv for a fresh one. Version 4.3.0 prepares the default `pdf2zh_next` environment in the background. Other engines can remain pending until first use. Release 4.2.0 may begin setup during the first task.
 
 ## How do I check which environment is used?
 

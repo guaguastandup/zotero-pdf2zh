@@ -1,5 +1,7 @@
 # Plugin settings reference
 
+[Task details](./progress.md) in 4.3.0 show which reference, table and math options took effect.
+
 Open **Zotero Settings → PDF2zh**. The fields change with the selected engine. Defaults below apply to a new installation. Existing preferences survive updates. See [Configuration](./configuration.md) for a first setup.
 
 ## Connection, languages and service
@@ -55,7 +57,7 @@ Other fields include `{title}` (full title), `{shortTitle}`, `{author}` or `{fir
 | Math compatibility | Off. Tries to improve some radicals, variables and fraction bars. |
 | Skip reference list translation | Off. Preserves detected reference lists while retaining in-text citations in the translation workflow. |
 
-**Version limits.** Release 4.2.0 added a table adapter for BabelDOC 0.7.1. The current source also handles `pdf2zh_next 2.10.2` with [BabelDOC 0.8.2](./babeldoc-0.8.2.md). The 4.1.9 package lacks the new table adapter. Rotated, cropped, merged, image-heavy or ambiguous tables may retain the source. Compare a small sample with one experimental option enabled at a time.
+**Version limits.** Release 4.2.0 added a table adapter for BabelDOC 0.7.1. Version 4.3.0 also handles `pdf2zh_next 2.10.2` with [BabelDOC 0.8.2](./babeldoc-0.8.2.md). The 4.1.9 package lacks the new table adapter. Rotated, cropped, merged, image-heavy or ambiguous tables may retain the source. Compare a small sample with one experimental option enabled at a time.
 
 ## Glossary
 
@@ -79,7 +81,7 @@ Other fields include `{title}` (full title), `{shortTitle}`, `{author}` or `{fir
 | No watermark | On. A legacy compatibility option that may affect output names. It cannot remove a watermark already present in the input. |
 | Ignore translation cache | Off. Resends text to the provider and may increase cost and time. |
 
-In the current source, automatic OCR works with math compatibility and enhanced tables on both BabelDOC 0.7.1 and 0.8.2. The engine may use its standard layout rules for OCR text layers or large scans. Turn off forced OCR before enabling these options. In 4.3.0, explicitly turning off both OCR switches skips scanned page detection.
+In 4.3.0, automatic OCR works with math compatibility and enhanced tables on both BabelDOC 0.7.1 and 0.8.2. The engine may use its standard layout rules for OCR text layers or large scans. In 4.3.0, forced OCR pauses enhanced tables and math compatibility while retaining your preferences. Native table text translation remains available. In 4.3.0, explicitly turning off both OCR switches skips scanned page detection.
 
 ## Default files and automatic opening
 

@@ -12,8 +12,8 @@ hero:
       text: 快速开始
       link: /zh/guide/quick-start
     - theme: alt
-      text: 功能对照与语言支持
-      link: /zh/guide/compatibility
+      text: 进度、取消与任务详情
+      link: /zh/guide/progress
     - theme: alt
       text: 排查问题
       link: /zh/guide/faq/by-stage
@@ -29,6 +29,12 @@ features:
     details: "查看插件、Server 和 BabelDOC 版本的区别。"
     link: /zh/guide/package-update
 ---
+
+## 选择你的下一步
+
+- 第一次使用，先[下载同一版本的插件和 Server](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest)，也可以[请 Agent 帮忙](./guide/agent-install.md)。
+- 从 4.2.0 升级，先看 [4.3.0 与 BabelDOC 0.8.2](./guide/babeldoc-0.8.2.md)，再核对实际运行版本。
+- 想了解各版本和语言支持，请看[功能对照](./guide/compatibility.md)。
 
 ## 获取帮助
 

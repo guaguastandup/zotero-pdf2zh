@@ -135,3 +135,5 @@ pref-notice-github-label = 🌷 GitHub
 pref-notice-gitee-label = 🌷 Gitee
 pref-notice-docs-label = 🌷 ドキュメント
 pref-notice-free = 🌷 このプラグインは無料のオープンソースです。コミュニティへのリンクはプロジェクトページにあります。
+
+pref-ocrConflict = 強制 OCR 中は表の最適化と数式互換を一時停止し、設定は保持します。標準の表テキスト翻訳は使用できます。

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from utils.hook_report import record as report_effect
 import re
 from types import SimpleNamespace
 
@@ -125,6 +126,7 @@ class ReferenceLayoutModel:
             # Do not guess coordinate transforms for rotation/cropped pages.
             if native.rotation or native.cropbox != native.mediabox:
                 logger.warning('Reference Skip: rotated/cropped page detected; keeping native document layout')
+                report_effect("references", "rotated")
                 print('[ZOTERO:REF-SKIP] rotated')
                 yield from predictions
                 return
@@ -149,8 +151,7 @@ class ReferenceLayoutModel:
                     result.boxes.append(SimpleNamespace(xyxy=bounds, conf=np.float64(1.0), cls=class_id))
             yield page, result
         logger.info('Reference Skip: preserved %s reference records through native Rust layout', len(skipped))
-        if skipped:
-            print(f'[ZOTERO:REF-SKIP] ok:{len(skipped)}')
+
 
 
 def install_reference_layout_policy():

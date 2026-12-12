@@ -302,6 +302,16 @@ class Config:
         self.math_compatibility = stringToBoolean(requested_math) and self.engine == pdf2zh_next
         self.table_mode = parse_table_mode(request_data.get('tableMode'))
         validate_table_runtime(self.table_mode, engine=self.engine)
+        # Older clients can request both. Keep native table text translation
+        # and never pass incompatible geometry hooks to a forced OCR run.
+        self.ocr_fallbacks = []
+        if self.ocr and self.table_mode == "fixed":
+            self.ocr_fallbacks.append("tables")
+            self.table_mode = None
+            self.translate_table_text = True
+        if self.ocr and self.math_compatibility:
+            self.ocr_fallbacks.append("math")
+            self.math_compatibility = False
         if self.table_mode is not None:
             self.translate_table_text = False
         self.ignore_cache = stringToBoolean(request_data.get('ignoreCache', False))

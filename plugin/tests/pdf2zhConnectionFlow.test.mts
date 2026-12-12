@@ -1370,3 +1370,121 @@ test("Server progress is localized without losing queue length or third-party st
     );
     assert.equal(helper.localizedStage("Parsing page 17"), "Parsing page 17");
 });
+
+test("progress is monotonic per file and batch, supports details and isolates cancellation", async () => {
+    const lines: any[] = [];
+    const controls: any[] = [];
+    let shows = 0,
+        resizes = 0;
+    const calls: any[] = [];
+    let resolve: (value: any) => void = () => {};
+    const doc = {
+        createElementNS(_: string, type: string) {
+            const element: any = {
+                style: {},
+                setAttribute() {},
+                appendChild() {},
+                append() {},
+                addEventListener(name: string, cb: any) {
+                    this[name] = cb;
+                },
+            };
+            if (type === "button") controls.push(element);
+            return element;
+        },
+    };
+    const box = {
+        ownerDocument: doc,
+        ownerGlobal: {
+            addEventListener() {},
+            sizeToContent() {
+                resizes++;
+            },
+        },
+        parentNode: { insertBefore() {} },
+    };
+    class Popup {
+        lines: any[] = [];
+        createLine() {
+            this.lines.push({ _hbox: box });
+        }
+        changeLine(line: any) {
+            lines.push(line);
+        }
+        show() {
+            shows++;
+        }
+    }
+    const fake = {
+        getPref: () => true,
+        getString: (k: string, o: any) => k + JSON.stringify(o?.args || {}),
+        default: {
+            post: (url: string, body: any) => {
+                calls.push([url, body.taskId]);
+                return new Promise((r) => (resolve = r));
+            },
+        },
+    };
+    const api: any = {};
+    runInNewContext(source + "\nexports.Popup = JobProgressPopup;", {
+        exports: api,
+        require: () => fake,
+        ztoolkit: { ProgressWindow: Popup, log() {} },
+        Zotero: { locale: "zh-CN" },
+    });
+    const popup = api.Popup.open(
+        ["a", "b", "c", "d"],
+        Array(4).fill("http://localhost:8891/"),
+    );
+    assert.equal(popup.window.lines.length, 2);
+    const update = (phase: string, percent = 0, current = 1, taskId = "A") =>
+        popup.updateFile({
+            phase,
+            current,
+            total: 4,
+            fileName: current === 1 ? "a" : "b",
+            endpoint: "translate",
+            percent,
+            taskId,
+        });
+    update("accepted");
+    update("running", 80);
+    assert.equal(lines.at(-2).progress, 70);
+    assert.match(lines.at(-2).text, /70%/);
+    assert.equal(lines.at(-1).progress, 18);
+    assert.match(lines.at(-1).text, /18%/);
+    const old = resizes;
+    update("running", 0);
+    assert.equal(resizes, old);
+    assert.equal(shows, 1);
+    controls[0].click();
+    assert.match(popup.controls.detail.textContent, /waiting.*"d"/);
+    const cancel = popup.cancelCurrent();
+    await popup.cancelCurrent();
+    assert.deepEqual(calls, [["http://localhost:8891/api/task/cancel", "A"]]);
+    update("file-cancelled");
+    update("accepted", 0, 2, "B");
+    resolve({ status: 409 });
+    await cancel;
+    assert.equal(popup.controls.cancel.disabled, false);
+    assert.equal(popup.controls.notice.textContent, "");
+    update("importing", 0, 2);
+    assert.equal(popup.controls.cancel.hidden, true);
+    popup.updateFile({
+        phase: "file-done",
+        current: 2,
+        total: 4,
+        fileName: "b",
+        endpoint: "translate",
+        effects: {
+            references: { status: "applied", count: 8 },
+            math: { status: "none" },
+        },
+    });
+    assert.match(
+        popup.controls.detail.textContent,
+        /effect-references-applied.*"count":8/,
+    );
+    assert.match(popup.controls.detail.textContent, /effect-none/);
+    assert.equal(lines.at(-1).progress, 50);
+});

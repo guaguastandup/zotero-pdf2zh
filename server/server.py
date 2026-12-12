@@ -16,6 +16,7 @@ from collections import deque
 from pathlib import Path
 from pypdf import PdfReader
 from utils.asset_warmup import AssetWarmup
+from utils.hook_report import job_report
 from utils.venv import VirtualEnvManager
 from utils.environment_lifecycle import (
     ENGINE_ENV_NAMES,
@@ -176,7 +177,7 @@ enable_venv = True
 PORT = 8890     # 默认端口号
 
 
-def local_server_version(port):
+def local_server_version(port, observed=None):
     """Identify an already-running PDF2zh by its loopback health response."""
     connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
     try:
@@ -187,6 +188,8 @@ def local_server_version(port):
             if (isinstance(health, dict) and health.get('status') == 'ok'
                     and health.get('message') == 'PDF2zh Server is running'
                     and isinstance(health.get('version'), str)):
+                if observed is not None and isinstance(health.get('outputDir'), str):
+                    observed[port] = health['outputDir']
                 return health['version']
     except (OSError, http.client.HTTPException, ValueError):
         pass
@@ -931,7 +934,10 @@ class PDFTranslator:
     def _complete_job_files(self, task_id, paths, message, config=None):
         task_manager.begin_finalization(task_id)
         payload = self._success_files_payload(paths, config)
-        warnings = (task_manager.get_task(task_id) or {}).get('warnings')
+        current = task_manager.get_task(task_id) or {}
+        if current.get('effects'):
+            payload['effects'] = current['effects']
+        warnings = current.get('warnings')
         if warnings:
             payload['warnings'] = list(warnings)
         if not payload['fileList']:
@@ -1931,7 +1937,12 @@ class PDFTranslator:
         if config.pool_size and config.pool_size > 1:
             cmd.extend(['--pool-max-worker', str(config.pool_size)])
 
+        effects = {key: {"status": "ocr"} for key in getattr(config, 'ocr_fallbacks', ())}
         if uses_exe:
+            if config.skip_references:
+                effects["references"] = {"status": "native"}
+            if config.math_compatibility:
+                effects["math"] = {"status": "native"}
             cmd = [f"{args.winexe_path}"] + cmd[1:]  # Windows可执行文件
             # 将所有是路径的字段, 改为os.path.normpath
             cmd = [os.path.normpath(arg) if os.path.isfile(arg) or os.path.isdir(arg) else arg for arg in cmd]
@@ -1943,7 +1954,10 @@ class PDFTranslator:
             )
         else:
             manager = self.env_manager if args.enable_venv else None
-            execute_with_progress(cmd, task_id, args, manager, watermark_env)
+            with job_report(config, effects) as report_env:
+                execute_with_progress(cmd, task_id, args, manager, {**watermark_env, **report_env})
+        if effects and task_id:
+            task_manager.update_task(task_id, {"effects": effects})
 
         # Each request has a private job directory. Accept only the two known
         # names for this input, language and requested product.
@@ -2113,18 +2127,36 @@ if __name__ == '__main__':
     print(console_text("\n--- 网络端口检查 ---", "\n--- Network port ---"))
     port = args.port
     print(console_text(f"🔍 检查端口 {port} 是否可用...", f"🔍 Checking port {port}…"))
+    observed_outputs = {}
     port_action, resolved_port, existing_version = resolve_server_port(
         port,
         explicit_port=explicit_port,
         reuse_running=bool(args.reuse_running),
         host=args.host,
-        probe_fn=local_server_version,
+        probe_fn=lambda port: local_server_version(port, observed_outputs),
     )
     if port_action == 'reuse':
         print(console_text(
-            f"✅ PDF2zh Server {existing_version} 已在 http://127.0.0.1:{resolved_port} 运行，可以打开 Zotero。",
-            f"✅ PDF2zh Server {existing_version} is already running at http://127.0.0.1:{resolved_port}. You can open Zotero.",
+            f"✅ PDF2zh Server {existing_version} 已在 http://127.0.0.1:{resolved_port} 运行。",
+            f"✅ PDF2zh Server {existing_version} is already running at http://127.0.0.1:{resolved_port}.",
         ))
+        if existing_version != __version__:
+            print(console_text(
+                f"⚠️ 当前目录为 {__version__}，本次未启动。请先在原窗口停止旧版 Server，再双击新版启动器。",
+                f"⚠️ This copy ({__version__}) did not start. Stop the previous Server in its original window, then launch this copy again.",
+            ))
+        elif (observed_outputs.get(resolved_port)
+              and os.path.normcase(os.path.normpath(observed_outputs[resolved_port]))
+              != os.path.normcase(os.path.normpath(output_folder))):
+            print(console_text(
+                "⚠️ 已运行服务的输出目录与当前目录不同。本次未启动新服务。如需切换，请先停止原服务，再双击当前启动器。",
+                "⚠️ The running Server uses a different output folder. No new Server started. To switch, stop the original Server and launch this copy again.",
+            ))
+        else:
+            print(console_text(
+                "本次复用已运行的服务，未启动第二个进程。可以关闭此窗口，请保留原服务窗口。如需切换目录，请先停止原服务。",
+                "Reusing the existing Server. Close this window and keep the original one open. To switch folders, stop the original Server first.",
+            ))
         sys.exit(0)
     elif port_action == 'bind':
         print(console_text(f"✅ 端口 {resolved_port} 可用", f"✅ Port {resolved_port} is available."))

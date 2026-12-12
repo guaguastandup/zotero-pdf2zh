@@ -114,6 +114,12 @@ class UxProgressAndCropTests(unittest.TestCase):
         self.assertEqual(task_manager.get_task(task_id)["progress"], 50)
         self.assertEqual(task_manager.get_task(task_id)["message"], "translate 5/10")
 
+        execute_mod._parse_progress("translate 10/10", task_id)
+        self.assertEqual(task_manager.get_task(task_id)["progress"], 94)
+        self.assertIn("生成译文文件", task_manager.get_task(task_id)["message"])
+        task_manager.report_stage("layout", task_id=task_id, progress=95)
+        self.assertEqual(task_manager.get_task(task_id)["progress"], 95)
+
     def test_long_upload_names_preserve_layout_and_distinguish_matching_prefixes(self):
         safe_name = server.PDFTranslator._safe_upload_filename
         self.assertEqual(safe_name("论文.2026.pdf"), "论文.2026.pdf")

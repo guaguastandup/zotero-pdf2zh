@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import logging
+from utils.hook_report import record as report_effect
 import re
 from importlib.metadata import PackageNotFoundError, version
 
@@ -56,6 +57,7 @@ def warn_native_fallback() -> None:
     )
     # 短标记走 stdout, server 端据此更新任务消息, 用户在 Zotero 里就能
     # 看到"为什么开关没生效"; 长日志会被 rich 按终端宽度折行, 不能当信号。
+    report_effect("references", "native")
     print("[ZOTERO:REF-SKIP] native")
 
 
@@ -350,6 +352,7 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
                 "preserving native translation for this document",
                 ratio * 100, len(skipped), total,
             )
+            report_effect("references", "fuse")
             print("[ZOTERO:REF-SKIP] fuse")
             return frozenset()
     logger.info(
@@ -357,6 +360,7 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
         sections, len(skipped),
     )
     # 只在真的保留了段落时上报; 空集(无参考文献/已被保险丝拦下)无需打扰用户。
+    report_effect("references", "applied" if skipped else "none", count=len(skipped))
     if skipped:
         print(f"[ZOTERO:REF-SKIP] ok:{len(skipped)}")
     elif not sections:

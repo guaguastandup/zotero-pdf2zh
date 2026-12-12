@@ -103,13 +103,30 @@ function bindPrefEvents() {
     const prettierTableCheckbox = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-prettierTables`,
     ) as XUL.Checkbox | null;
-    if (translateTableCheckbox && prettierTableCheckbox) {
-        prettierTableCheckbox.disabled = getPref("translateTableText") !== true;
-        const syncTableOptions = () => {
-            prettierTableCheckbox.disabled = !translateTableCheckbox.checked;
-        };
-        translateTableCheckbox.addEventListener("command", syncTableOptions);
-        translateTableCheckbox.addEventListener("change", syncTableOptions);
+    const forcedOCR = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-ocr`,
+    ) as XUL.Checkbox | null;
+    const math = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-mathCompatibility`,
+    ) as XUL.Checkbox | null;
+    const conflict = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-ocrConflict`,
+    );
+    const syncOptions = (ocr: boolean, tables: boolean) => {
+        if (prettierTableCheckbox)
+            prettierTableCheckbox.disabled = ocr || !tables;
+        if (math) math.disabled = ocr;
+        if (conflict) conflict.hidden = !ocr;
+    };
+    syncOptions(
+        getPref("ocr") === true,
+        getPref("translateTableText") === true,
+    );
+    const syncFromUI = () =>
+        syncOptions(!!forcedOCR?.checked, !!translateTableCheckbox?.checked);
+    for (const control of [translateTableCheckbox, forcedOCR]) {
+        control?.addEventListener("command", syncFromUI);
+        control?.addEventListener("change", syncFromUI);
     }
     const locale = typeof Zotero !== "undefined" ? Zotero.locale : "en-US";
     let languages: Intl.DisplayNames | undefined;

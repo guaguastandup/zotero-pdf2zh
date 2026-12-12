@@ -135,3 +135,5 @@ pref-notice-github-label = 🌷 GitHub
 pref-notice-gitee-label = 🌷 Gitee
 pref-notice-docs-label = 🌷 Documentation
 pref-notice-free = 🌷 Cette extension est gratuite et open source. Retrouvez les liens de la communauté sur la page du projet.
+
+pref-ocrConflict = L’OCR forcée suspend les tableaux avancés et le mode mathématique sans modifier vos préférences. La traduction native des tableaux reste disponible.

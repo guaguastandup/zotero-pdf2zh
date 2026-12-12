@@ -135,3 +135,5 @@ pref-notice-github-label = 🌷 GitHub
 pref-notice-gitee-label = 🌷 Gitee
 pref-notice-docs-label = 🌷 문서
 pref-notice-free = 🌷 이 플러그인은 무료 오픈 소스입니다. 프로젝트 홈페이지에서 커뮤니티 링크를 확인하세요.
+
+pref-ocrConflict = 강제 OCR 사용 시 기존 설정을 유지한 채 고급 표와 수식 호환을 일시 중지합니다. 기본 표 텍스트 번역은 사용할 수 있습니다.

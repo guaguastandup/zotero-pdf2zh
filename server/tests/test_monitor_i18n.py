@@ -33,7 +33,13 @@ for (const [, key] of html.matchAll(/data-i18n(?:-title)?="([\w]+)"/g)) {
 assert.deepEqual([...run("Object.keys(EN_DIAGNOSIS)")].sort(), JSON.parse(process.argv[2]).sort());
 context.task = {active: true, taskId: "id", status:"running", modelName:"siliconflowfree (免费服务)",
   message: "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。"};
+context.task.effects = {references:{status:"applied",count:6},tables:{status:"none"},math:{status:"ocr"}};
 run("updateTasks([task])");
+assert.match(elements.tasksContainer.innerHTML, /Kept 6 fragments/);
+assert.match(elements.tasksContainer.innerHTML, /No matching content/);
+assert.match(elements.tasksContainer.innerHTML, /Skipped for OCR/);
+run("displayHistory([task])");
+assert.match(elements.historyList.innerHTML, /Kept 6 fragments/);
 assert.match(elements.tasksContainer.innerHTML, /Keep the Server window open/);
 assert.doesNotMatch(elements.tasksContainer.innerHTML, /[\u3400-\u9fff]/);
 context.failed = {fileName: "User's paper.pdf", status: "failed", error: "KeyError: 'OPENAI_API_KEY'",
@@ -44,6 +50,7 @@ assert.doesNotMatch(elements.historyList.innerHTML, /缺少密钥/);
 assert.match(run("buildErrorSummary(failed)"), /OPENAI_API_KEY/);
 run("currentLang = 'zh'; updateTasks([task]); displayHistory([failed])");
 assert.match(elements.tasksContainer.innerHTML, /正在下载首次翻译/);
+assert.match(elements.tasksContainer.innerHTML, /保留 6 个片段/);
 assert.match(elements.historyList.innerHTML, /缺少密钥/);
 """
         result = subprocess.run(

@@ -1,5 +1,7 @@
 ---
 layout: page
+navbar: false
+sidebar: false
 title: Zotero PDF2zh
 ---
 

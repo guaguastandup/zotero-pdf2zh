@@ -20,7 +20,7 @@ Conda 的 Python 在环境根目录：`<env>\\python.exe`。uv / venv 才使用 
 
 ### 解决方案
 
-1. 使用当前源码：更新会在正式环境里直接安装，并用 `conda run -n zotero-pdf2zh-next-venv python` 确认真实路径
+1. 使用 4.3.0：更新会在正式环境里直接安装，并用 `conda run -n zotero-pdf2zh-next-venv python` 确认真实路径
 2. 不要删除已经能翻译的正式环境 `zotero-pdf2zh-next-venv`
 3. 在 `server` 目录运行：
 
@@ -109,7 +109,7 @@ unzip server.zip
 # 3. 进入 server 文件夹
 cd server
 
-# 4. 仅限已发布 4.2.0 的 0.7.1 组合，在运行 Server 的同一 Python 环境安装
+# 4. 仅限4.2.0 的 0.7.1 组合，在运行 Server 的同一 Python 环境安装
 python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 5. 执行脚本（关闭虚拟环境管理）
@@ -117,7 +117,7 @@ python server.py --enable_venv=False
 ```
 
 ::: tip 建议
-以上保留给 4.2.0 的 0.7.1 组合。当前源码的 0.8.2 适配请使用托管环境和 `python update_packages.py --engine pdf2zh_next`；不要只在 pip 命令中替换版本。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
+以上保留给 4.2.0 的 0.7.1 组合。4.3.0 的 0.8.2 适配请使用托管环境和 `python update_packages.py --engine pdf2zh_next`；不要只在 pip 命令中替换版本。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
 :::
 
 ---
@@ -201,7 +201,7 @@ Server 后台预热或在引擎环境中运行 `babeldoc --warmup` 时，长时�
 
 ### 原因
 
-预热会先校验本地 BabelDOC 字体、模型等资源，缺失或损坏时才联网下载。当前源码会在托管 Server 启动后后台预热；失败不会关闭 Server。
+预热会先校验本地 BabelDOC 字体、模型等资源，缺失或损坏时才联网下载。4.3.0 会在托管 Server 启动后后台预热；失败不会关闭 Server。
 
 ### 解决方案
 

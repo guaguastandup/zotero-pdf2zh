@@ -12,7 +12,7 @@
 
 Use [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) and [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) in Zotero for PDF translation
 
-Version v4.2.0 | [Old version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+Version v4.3.0 | [Old version v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
 
 **📝 Available Languages:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -20,7 +20,7 @@ Version v4.2.0 | [Old version v2.4.3](https://github.com/guaguastandup/zotero-pd
 
 </div>
 
-> Current source: `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` on Python 3.12. The published 4.2.0 package still uses 0.7.1. Use the bundled Start-Server launcher and managed environment updater for this combination. Managed startup warms up assets in the background. Cached files are verified locally and only missing/corrupt files are downloaded, without calling a translation API. [Compatibility details](../docs/en/guide/babeldoc-0.8.2.md).
+> Version 4.3.0 uses `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` on Python 3.12. Version 4.2.0 uses BabelDOC 0.7.1. Use the bundled Start-Server launcher and managed environment updater for this combination. Managed startup warms up assets in the background. Cached files are verified locally and only missing/corrupt files are downloaded, without calling a translation API. [Compatibility details](../docs/en/guide/babeldoc-0.8.2.md).
 
 # How to Use This Plugin
 
@@ -195,7 +195,7 @@ Check the address printed by the running Server. If several local Servers are ac
 
 **Q: Translation stuck at certain point?**
 
-A: Keep the Server window open. The current managed Server checks assets in the background after startup. Version 4.2.0 may wait until the first translation. If downloads keep failing on Windows, try a `with-assets` package matching your engine and BabelDOC versions. Use the same account and cache folder.
+A: Keep the Server window open. In 4.3.0, the managed Server checks assets in the background after startup. Version 4.2.0 may wait until the first translation. If downloads keep failing on Windows, try a `with-assets` package matching your engine and BabelDOC versions. Use the same account and cache folder.
 
 ### About Environment
 

@@ -11,7 +11,7 @@
 
 Zotero에서[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)와[PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)를 사용하여 PDF 번역 수행
 
-버전 v4.2.0 | [이전 버전 v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+버전 v4.3.0 | [이전 버전 v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
 
 **📝 사용 가능한 언어:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -19,7 +19,7 @@ Zotero에서[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)와[PDF2zh_next]
 
 </div>
 
-> 현재 소스는 Python 3.12의 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` 조합을 지원하며, 배포된 4.2.0은 여전히 0.7.1을 사용합니다. 포함된 Start-Server와 관리 환경 업데이트 기능을 사용하세요. 시작 후 백그라운드에서 캐시를 검증하고 없거나 손상된 리소스만 다운로드합니다. 번역 API는 호출하지 않습니다. [호환성 안내(영어)](../docs/en/guide/babeldoc-0.8.2.md).
+> 4.3.0은 Python 3.12의 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` 조합을 지원하며, 4.2.0은 BabelDOC 0.7.1을 사용합니다. 포함된 Start-Server와 관리 환경 업데이트 기능을 사용하세요. 시작 후 백그라운드에서 캐시를 검증하고 없거나 손상된 리소스만 다운로드합니다. 번역 API는 호출하지 않습니다. [호환성 안내(영어)](../docs/en/guide/babeldoc-0.8.2.md).
 
 # 플러그인 사용 방법
 
@@ -194,7 +194,7 @@ python server.py --enable_venv=False
 
 **Q: 번역이 특정 위치에서 멈춥니다?**
 
-A: Server 창을 열어 두세요. 현재 소스에서는 관리 모드로 시작하면 백그라운드에서 리소스를 확인합니다. 4.2.0에서는 첫 번역 때 준비가 시작될 수 있습니다. Windows에서 다운로드가 계속 실패하면 번역 엔진과 BabelDOC 버전에 맞는 `with-assets` 패키지를 사용해 보세요. 같은 계정과 캐시 폴더를 사용하세요.
+A: Server 창을 열어 두세요. 4.3.0에서는 관리 모드로 시작하면 백그라운드에서 리소스를 확인합니다. 4.2.0에서는 첫 번역 때 준비가 시작될 수 있습니다. Windows에서 다운로드가 계속 실패하면 번역 엔진과 BabelDOC 버전에 맞는 `with-assets` 패키지를 사용해 보세요. 같은 계정과 캐시 폴더를 사용하세요.
 
 ### 환경에 대해
 

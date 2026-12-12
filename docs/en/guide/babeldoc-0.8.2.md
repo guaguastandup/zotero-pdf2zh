@@ -1,6 +1,8 @@
 # BabelDOC 0.8.2 compatibility
 
-The managed environment in 4.3.0 targets **Python 3.12 + pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2**. The published 4.2.0 package still uses BabelDOC 0.7.1; documentation updates do not change existing release files.
+[Task details](./progress.md) in 4.3.0 show which reference, table and math options took effect.
+
+The managed environment in 4.3.0 targets **Python 3.12 + pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2**. Version 4.2.0 uses BabelDOC 0.7.1; documentation updates do not change existing release files.
 
 ## Installation and updates
 
@@ -32,7 +34,7 @@ The Server remains accessible if resource preparation fails. Inspect that error 
 - **Table handling** uses the native-layout adapter. Safely assigned cells may be translated; complex merged cells, images and ambiguous regions may retain the source. This is not full parity with the legacy semantic grouping path.
 - **OCR** defaults to automatic handling of existing OCR text layers in 0.8.2. Force takes precedence if both force and automatic legacy flags are enabled. In 4.3.0, explicitly turning off both OCR switches skips scanned page detection. Image-only scans still need an external OCR step.
 
-In the current source, automatic OCR works with math compatibility and enhanced tables on both BabelDOC 0.7.1 and 0.8.2. The engine may use its standard layout rules for OCR text layers or large scans. Turn off forced OCR before enabling these options.
+In 4.3.0, automatic OCR works with math compatibility and enhanced tables on both BabelDOC 0.7.1 and 0.8.2. The engine may use its standard layout rules for OCR text layers or large scans. In 4.3.0, forced OCR pauses enhanced tables and math compatibility while retaining your preferences. Native table text translation remains available.
 
 Other versions cannot be considered compatible merely by widening the version guard. Complete a one-page translation with defaults, then compare experimental options individually.
 

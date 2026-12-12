@@ -1,23 +1,20 @@
 # 安装指南
 
-当前源码适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。已发布的 **4.2.0** 安装包仍以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
+::: tip 第一次安装
+准备好 Zotero 7–11 桌面版和一个可写文件夹。使用自带启动器时，无需预装 Python、uv 或手动安装依赖。跟着[快速开始](./quick-start.md)即可完成安装和试译。下面的命令供手动部署和排障时使用。
+:::
 
-本文档描述当前源码的安装方式；发布包请以随包配置为准。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
+4.3.0 适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。旧版 **4.2.0** 安装包以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
+
+本页适用于 4.3.0。其他版本请以随包配置为准。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
 
 已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
-
-::: tip 开始之前
-建议准备：
-- **Python 3.12**（推荐）
-- **Zotero 7–11**
-- **uv**（推荐的新用户环境管理器）或已有的 conda
-:::
 
 ::: warning Windows Conda 用户
 请使用 **v4.1.1** 及以后的 Server。v4.1.0 会把 Conda 的 Python 错找成 `<env>\\Scripts\\python.exe`，从而把健康环境当成损坏。正确路径是环境根目录的 `<env>\\python.exe`。
 :::
 
-当前源码默认在启动后后台准备托管的 `pdf2zh_next` 环境并预热资源。该引擎的首次翻译会等待准备完成。预热只校验和下载资源，不读取 PDF 或调用翻译 API。请保持 Server 窗口打开。即使预热失败，Server 仍可访问。
+4.3.0 默认在启动后后台准备托管的 `pdf2zh_next` 环境并预热资源。该引擎的首次翻译会等待准备完成。预热只校验和下载资源，不读取 PDF 或调用翻译 API。请保持 Server 窗口打开。即使预热失败，Server 仍可访问。
 
 ## 1. 下载 Server
 
@@ -45,7 +42,7 @@ zotero-pdf2zh/
 cd server
 ```
 
-## 2. 安装 Server 自身依赖
+## 2. 手动部署时安装 Server 依赖
 
 第 4 步使用 `uv run --with-requirements` 的用户可以跳过这一步。使用 Conda 时，请先激活准备运行 Server 的环境。
 
@@ -55,7 +52,7 @@ cd server
 python -m pip install -r requirements.txt
 ```
 
-## 3. 推荐：安装 uv
+## 3. 手动安装 uv（可选）
 
 如果电脑里还没有本项目的翻译环境，推荐安装 uv：
 
@@ -133,17 +130,17 @@ python server.py --host 0.0.0.0
 
 新用户不需要预先执行 `pip install pdf2zh_next`。
 
-已发布的 4.2.0 可能到首次翻译时才开始准备环境。使用 Windows 独立 EXE 或关闭托管模式时，Server 不会自动预热。默认托管模式下，新环境的准备步骤如下。
+4.2.0 可能到首次翻译时才开始准备环境。使用 Windows 独立 EXE 或关闭托管模式时，Server 不会自动预热。默认托管模式下，新环境的准备步骤如下。
 
 1. 选择环境管理器（无旧环境时优先 uv）。
 2. 找到或创建正式环境。
 3. 测试 PyPI / USTC / TUNA / 阿里云等下载源。
 4. 安装随 Server 配置的引擎和依赖。
-5. 验证依赖和 DeepSeek V4 思考模式支持。当前源码还会预热 BabelDOC 资源。
+5. 验证依赖和 DeepSeek V4 思考模式支持。4.3.0 还会预热 BabelDOC 资源。
 
 如果安装失败，可稍后运行 `python update_packages.py` 重试。
 
-## 6. 老用户升级到 v4.1.0 / v4.1.1
+## 6. 从旧版本升级
 
 交互式启动新版 Server 时，如果已有翻译环境与随附基线不匹配，会询问是否更新。旧版本的提示示例如下：
 

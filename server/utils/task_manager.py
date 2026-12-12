@@ -218,6 +218,16 @@ class TaskManager:
             # 否则取消后的引擎回调会把状态改回 running。
             if task is None or task.get("finished"):
                 return
+            if "progress" in updates:
+                # Engine progress may restart at zero between phases. Only
+                # complete_task can signal that the output is ready to import.
+                updates = dict(updates)
+                try:
+                    value = int(updates.pop("progress"))
+                except (ValueError, TypeError, OverflowError):
+                    pass
+                else:
+                    updates["progress"] = max(task.get("progress") or 0, min(value, 99))
             task.update(updates)
 
     def get_task(self, task_id):
@@ -307,6 +317,8 @@ class TaskManager:
                 history_item["result"] = result
             if error:
                 history_item["error"] = str(error)
+            if task.get("effects"):
+                history_item["effects"] = copy.deepcopy(task["effects"])
             if task.get("warnings"):
                 history_item["warnings"] = list(task["warnings"])
 

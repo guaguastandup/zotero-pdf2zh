@@ -134,6 +134,7 @@ assert source.exists()
         dockerfile = (ROOT / 'docker/Dockerfile').read_text(encoding='utf-8')
         self.assertIn('mkdir -p /app/server/translated /app/server/config/.tmp', dockerfile)
         self.assertIn('export TMPDIR=/app/server/config/.tmp', dockerfile)
+        self.assertIn('-e ZOTERO_PDF2ZH_REPORT_DIR', dockerfile)
 
 @unittest.skipIf(os.name == 'nt', 'Container shell fixture requires POSIX')
 class DockerPublishedServerCompatibilityTests(unittest.TestCase):

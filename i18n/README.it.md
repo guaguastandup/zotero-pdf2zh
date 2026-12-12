@@ -11,7 +11,7 @@
 
 Usa [PDF2zh](https://github.com/Byaidu/PDFMathTranslate) e [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) in Zotero per la traduzione di PDF
 
-Versione v4.2.0 | [Vecchia versione v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+Versione v4.3.0 | [Vecchia versione v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
 
 **📝 Lingue disponibili:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -19,7 +19,7 @@ Versione v4.2.0 | [Vecchia versione v2.4.3](https://github.com/guaguastandup/zot
 
 </div>
 
-> Il codice attuale adatta `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` con Python 3.12; la versione pubblicata 4.2.0 usa ancora 0.7.1. Usare Start-Server e l’aggiornamento dell’ambiente gestito. All’avvio, le risorse vengono verificate in background; vengono scaricati solo i file mancanti o danneggiati, senza chiamare API di traduzione. [Dettagli di compatibilità (inglese)](../docs/en/guide/babeldoc-0.8.2.md).
+> La versione 4.3.0 supporta `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` con Python 3.12. La versione 4.2.0 usa BabelDOC 0.7.1. Usare Start-Server e l’aggiornamento dell’ambiente gestito. All’avvio, le risorse vengono verificate in background; vengono scaricati solo i file mancanti o danneggiati, senza chiamare API di traduzione. [Dettagli di compatibilità (inglese)](../docs/en/guide/babeldoc-0.8.2.md).
 
 # Come Usare Questo Plugin
 
@@ -194,7 +194,7 @@ Controlla l’indirizzo indicato dal Server. Se sono attivi più Server locali, 
 
 **D: La traduzione è bloccata in un certo punto?**
 
-A: Lascia aperta la finestra del server. In modalità gestita, il codice attuale verifica le risorse in background all’avvio. La versione 4.2.0 può attendere la prima traduzione. Su Windows, se i download continuano a fallire, prova un pacchetto `with-assets` compatibile con le tue versioni del motore e di BabelDOC. Usa lo stesso account e la stessa cartella della cache.
+A: Lascia aperta la finestra del server. In modalità gestita, la versione 4.3.0 verifica le risorse in background all’avvio. La versione 4.2.0 può attendere la prima traduzione. Su Windows, se i download continuano a fallire, prova un pacchetto `with-assets` compatibile con le tue versioni del motore e di BabelDOC. Usa lo stesso account e la stessa cartella della cache.
 
 ### Sull'Ambiente
 

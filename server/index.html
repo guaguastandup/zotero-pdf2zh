@@ -1119,6 +1119,7 @@
           .replace(/^(Bing|Google) 翻译$/, "$1 Translate").replace(/ \(默认模型\)$/, " (default model)");
       }
       const EN_STAGES = {
+        "正在生成译文文件...": "Preparing translated files…",
         "正在初始化...": "Initializing…",
         "已结束排队，正在启动处理...": "Starting the task…",
         "正在检查首次翻译所需资源。请保持 Server 窗口打开。": "Checking first-use resources. Keep the Server window open.",
@@ -1460,7 +1461,7 @@
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblModel"))}</div><div class="task-info-value" title="${escapeHtml(modelLabel(task))}">${escapeHtml(modelLabel(task))}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblDuration"))}</div><div class="task-info-value">${elapsed}</div></div>
               </div>
-              ${msgHtml}
+              ${msgHtml}${renderEffects(task)}
               <div class="task-drawer-links">
                 ${task.config ? `<span class="task-config-toggle" onclick="toggleTaskConfig(this,'${safeTaskId}')">${escapeHtml(isCfgExpanded ? t("hideCfg") : t("showCfg"))}</span>` : ''}
                 <button class="action-btn" onclick="copyTaskReport(this,'${safeTaskId}')">${escapeHtml(t("copyTaskLog"))}</button>
@@ -1515,6 +1516,34 @@
           displayHistory(result.status==="success" ? mergeHistory(result.history) : getLocalHistory());
         } catch(e) { displayHistory(getLocalHistory()); }
       }
+      function renderEffects(task) {
+        const effects = task.effects || task.result?.effects;
+        if (!effects) return "";
+        const en = currentLang === "en";
+        const labels = en ? {references:"References", tables:"Enhanced tables", math:"Math"}
+                          : {references:"参考文献", tables:"增强表格", math:"数学兼容"};
+        const status = en
+          ? {none:"No matching content", native:"Native processing", ocr:"Skipped for OCR or scanned pages",
+             rotated:"Rotated or cropped page", fuse:"Possible false match, skipping disabled", unknown:"No details reported"}
+          : {none:"未匹配到适用内容", native:"使用引擎原生处理", ocr:"因 OCR 或扫描件未启用增强处理",
+             rotated:"页面旋转或裁剪，未跳过", fuse:"疑似误判，已按原文档正常翻译", unknown:"引擎未返回处理详情"};
+        const lines = [];
+        for (const key of Object.keys(labels)) {
+          const item = effects[key];
+          if (!item) continue;
+          const {count=0, preserved=0, rules=0, fonts=0} = item;
+          let text = Object.hasOwn(status, item.status) ? status[item.status] : status.unknown;
+          if (item.status === "applied") {
+            if (key === "references") text = en ? "Kept "+count+" fragments" : "保留 "+count+" 个片段";
+            if (key === "tables") text = en ? "Selected "+count+" text cells, kept "+preserved+" whole tables" :
+              "选中 "+count+" 个文本单元，整表保留 "+preserved+" 个";
+            if (key === "math") text = en ? "Protected runs "+count+", adjusted lines "+rules+", added font patterns "+fonts :
+              "保护 "+count+" 处变量，调整 "+rules+" 条线，扩展 "+fonts+" 个字体模式";
+          }
+          lines.push("<div>"+escapeHtml(labels[key]+" · "+text)+"</div>");
+        }
+        return lines.length ? '<div style="margin:8px 0;font-size:13px;line-height:1.7">'+lines.join("")+"</div>" : "";
+      }
       function displayHistory(history) {
         const el = document.getElementById("historyList");
         if (!history || history.length===0) {
@@ -1547,7 +1576,7 @@
             <div class="history-summary"><div><div class="history-filename">${escapeHtml(item.fileName||t("unknownFile"))}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${escapeHtml(st)}</span></div></div>
             <div class="history-details">
               <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(item.service||"-")}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(modelLabel(item))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
-              ${cfgSection}${filesHtml}${errorHtml}${logSection}
+              ${renderEffects(item)}${cfgSection}${filesHtml}${errorHtml}${logSection}
             </div>
           </div>`;
         }).join("");

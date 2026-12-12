@@ -44,6 +44,7 @@ export default defineConfig({
               items: [
                 { text: '安装指南', link: '/zh/guide/installation' },
                 { text: '快速开始', link: '/zh/guide/quick-start' },
+                { text: '进度、取消与任务详情', link: '/zh/guide/progress' },
                 { text: '让 Agent 帮你安装', link: '/zh/guide/agent-install' },
                 { text: 'Docker 部署', link: '/zh/guide/docker' },
                 { text: 'Homebrew 部署', link: '/zh/guide/homebrew' }
@@ -153,6 +154,7 @@ export default defineConfig({
               items: [
                 { text: 'Installation', link: '/en/guide/installation' },
                 { text: 'Quick Start', link: '/en/guide/quick-start' },
+                { text: 'Progress and cancellation', link: '/en/guide/progress' },
                 { text: 'Agent Setup', link: '/en/guide/agent-install' },
                 { text: 'Docker Deployment', link: '/en/guide/docker' },
                 { text: 'Homebrew Deployment', link: '/en/guide/homebrew' }

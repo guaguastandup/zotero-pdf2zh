@@ -1,6 +1,6 @@
 # 翻译环境安装与更新
 
-当前源码适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。已发布的 **4.2.0** 安装包仍以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
+4.3.0 适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。旧版 **4.2.0** 安装包以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
 
 Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
 
@@ -16,7 +16,7 @@ Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python �
 
 新用户无需手工安装 BabelDOC、PyMuPDF 或指定 `pdf2zh_next` 的具体版本。
 
-当前源码在托管模式启动后后台准备默认 `pdf2zh_next`；首个任务会等待同一准备过程：
+4.3.0 在托管模式启动后后台准备默认 `pdf2zh_next`；首个任务会等待同一准备过程：
 
 1. 沿用已有 uv/conda，没有则创建正式环境（新用户优先 uv）；
 2. 检测 PyPI、USTC、TUNA、阿里云等下载源；

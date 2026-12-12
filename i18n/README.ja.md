@@ -11,7 +11,7 @@
 
 Zoteroで[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)と[PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)を使用してPDF翻訳を行う
 
-バージョン v4.2.0 | [旧バージョン v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
+バージョン v4.3.0 | [旧バージョン v2.4.3](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)
 
 **📝 利用可能な言語:** [English](README.en.md) | [日本語](README.ja.md) | [한국어](README.ko.md) | [Italiano](README.it.md) | [Français](README.fr.md)
 
@@ -19,7 +19,7 @@ Zoteroで[PDF2zh](https://github.com/Byaidu/PDFMathTranslate)と[PDF2zh_next](ht
 
 </div>
 
-> 現在のソースは Python 3.12 の `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` に対応します。公開済み 4.2.0 は 0.7.1 のままです。付属の Start-Server と管理環境の更新機能をご利用ください。起動後にバックグラウンドでリソースを検証し、不足・破損したファイルだけを取得します。翻訳 API は呼び出しません。[互換性の詳細（英語）](../docs/en/guide/babeldoc-0.8.2.md)。
+> 4.3.0 は Python 3.12 の `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` に対応します。4.2.0 では BabelDOC 0.7.1 を使用します。付属の Start-Server と管理環境の更新機能をご利用ください。起動後にバックグラウンドでリソースを検証し、不足・破損したファイルだけを取得します。翻訳 API は呼び出しません。[互換性の詳細（英語）](../docs/en/guide/babeldoc-0.8.2.md)。
 
 # プラグインの使用方法
 
@@ -194,7 +194,7 @@ Server に表示されたアドレスを確認してください。複数の Ser
 
 **Q: 翻訳が特定の場所で止まってしまいます？**
 
-A: Server のウィンドウは開いたままにしてください。現在のソースでは、管理モードで起動するとバックグラウンドでリソースを確認します。4.2.0 では初回翻訳時に準備が始まる場合があります。Windows でダウンロードに何度も失敗する場合は、翻訳エンジンと BabelDOC のバージョンに合う `with-assets` パッケージをお試しください。アカウントとキャッシュフォルダーは同じものを使用してください。
+A: Server のウィンドウは開いたままにしてください。4.3.0 では、管理モードで起動するとバックグラウンドでリソースを確認します。4.2.0 では初回翻訳時に準備が始まる場合があります。Windows でダウンロードに何度も失敗する場合は、翻訳エンジンと BabelDOC のバージョンに合う `with-assets` パッケージをお試しください。アカウントとキャッシュフォルダーは同じものを使用してください。
 
 ### 環境について
 

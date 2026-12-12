@@ -42,7 +42,7 @@ Right-click a one-page original PDF with selectable text and choose **PDF2zh →
 
 - **No task.** Recheck the selected attachment and Server URL.
 - **Preparing the environment.** Check [engine status](../package-update.md). An unused engine may still be pending.
-- **Downloading assets or retrying.** Watch log timestamps, bytes downloaded or cache growth. Keep the Server open while progress continues. The current source warms up BabelDOC in the background. Release 4.2.0 may download assets during the first task. If downloads fail, check network and cache access from the engine environment. See [BabelDOC compatibility](../babeldoc-0.8.2.md).
+- **Downloading assets or retrying.** Watch log timestamps, bytes downloaded or cache growth. Keep the Server open while progress continues. Version 4.3.0 warms up BabelDOC in the background. Release 4.2.0 may download assets during the first task. If downloads fail, check network and cache access from the engine environment. See [BabelDOC compatibility](../babeldoc-0.8.2.md).
 - **Scanned PDF.** Check for selectable text. An image-only file may require OCR before translation.
 - **Completed but no attachment.** Compare the actual output and the requested Mono/Dual files, then check the Zotero import log and parent item. Review [output settings](../settings-reference.md).
 

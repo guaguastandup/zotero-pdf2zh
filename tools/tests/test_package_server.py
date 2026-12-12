@@ -56,3 +56,27 @@ class PackageTests(unittest.TestCase):
         for name in ['server/utils/.secret.py', 'server/utils/.cache/helper.py',
                      'server/utils/__pycache__/helper.py', 'server/config/.env.example']:
             self.assertFalse(package.allowed(name), name)
+
+    def test_mirrors_exclude_mounts_and_detect_stale_or_modified_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / 'dist/server.zip'
+            output.parent.mkdir()
+            with zipfile.ZipFile(output, 'w') as server:
+                server.writestr('server/server.py', 'public')
+            for name in (*package.DOCKER_FILES, 'docker/config/key.json', 'docker/translated/private.pdf'):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture')
+            package.repository_archives(root, output, refresh=True)
+            package.repository_archives(root, output)
+            with zipfile.ZipFile(root / 'docker.zip') as docker:
+                self.assertEqual(set(docker.namelist()), {'server/server.py', *package.DOCKER_FILES})
+                self.assertEqual(docker.read('server/server.py'), b'public')
+            (root / 'docker/Dockerfile').write_text('new build')
+            with self.assertRaisesRegex(ValueError, 'Dockerfile'):
+                package.repository_archives(root, output)
+            with zipfile.ZipFile(root / 'server.zip', 'a') as server:
+                server.writestr('server/config/config.json', 'private')
+            with self.assertRaisesRegex(ValueError, 'contents differ'):
+                package.repository_archives(root, output)

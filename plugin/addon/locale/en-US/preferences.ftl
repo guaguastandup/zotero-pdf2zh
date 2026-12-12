@@ -135,3 +135,5 @@ pref-notice-github-label = 🌷 GitHub:
 pref-notice-gitee-label = 🌷 Gitee:
 pref-notice-docs-label = 🌷 Docs:
 pref-notice-free = 🌷 This plugin is free and open source. Visit the repository for community links.
+
+pref-ocrConflict = Forced OCR pauses enhanced tables and math compatibility. Your preferences are saved. Native table text translation remains available.

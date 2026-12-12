@@ -245,6 +245,7 @@ export class PDF2zhHelperFactory {
 
         const progress = JobProgressPopup.open(
             tasks.map((task) => task.fileName),
+            tasks.map((task) => task.config.serverUrl),
         );
         const fileProcessor = FileProcessor.getInstance();
         try {
@@ -286,6 +287,12 @@ export class PDF2zhHelperFactory {
     // Older Servers report the current stage as text. Keep the original
     // protocol intact and only translate known stages for the Zotero popup.
     static localizedStage(detail: string): string {
+        if (/^正在生成译文文件/.test(detail)) return getString("stage-output");
+        const translating = detail.match(/^translate\s+(\d+)\/(\d+)$/i);
+        if (translating)
+            return getString("stage-translating", {
+                args: { current: translating[1], total: translating[2] },
+            });
         const queued = detail.match(/^排队等待中.*?([0-9]+) 个任务/);
         if (queued)
             return getString("stage-queue", { args: { count: queued[1] } });
@@ -500,7 +507,12 @@ export class PDF2zhHelperFactory {
                 );
             }
             await this.handleResponse(response, item, config, preservedService);
-            onProgress?.({ phase: "file-done", fileName, endpoint });
+            onProgress?.({
+                phase: "file-done",
+                fileName,
+                endpoint,
+                effects: response.effects as JobProgressUpdate["effects"],
+            });
         } catch (error) {
             ztoolkit.log("PDF operation failed:", endpoint, config.engine);
             const message = this.userFacingError(error);
@@ -801,6 +813,7 @@ export class PDF2zhHelperFactory {
                 }
                 onProgress?.({
                     phase: "accepted",
+                    taskId,
                     fileName: fileData.fileName,
                     endpoint,
                 });
@@ -828,6 +841,14 @@ export class PDF2zhHelperFactory {
         }
         const serverUrl = this.normalizeServerUrl(config.serverUrl);
         for (const warning of warnings) {
+            // Older Servers mix successful policy reports into the warning list.
+            if (/^参考文献跳过生效/.test(warning)) continue;
+            if (
+                payload.effects &&
+                JobProgressPopup.shouldShow() &&
+                /^(参考文献跳过未生效|增强表格未生效)/.test(warning)
+            )
+                continue;
             const noticeKey = `${serverUrl}|${warning}`;
             if (this.serverWarningsShown.has(noticeKey)) {
                 continue;
@@ -958,6 +979,7 @@ export class PDF2zhHelperFactory {
         }
         return {
             ...nested,
+            ...(task.effects ? { effects: task.effects } : {}),
             status: "success",
             fileList: files,
             filePaths: paths,
@@ -1084,7 +1106,10 @@ export class PDF2zhHelperFactory {
                     );
                 }
                 this.notifyServerWarnings(
-                    { warnings: payload.warnings ?? task?.warnings },
+                    {
+                        warnings: payload.warnings ?? task?.warnings,
+                        effects: payload.effects,
+                    },
                     config,
                 );
                 const files = this.stringList(payload.fileList);
@@ -1613,13 +1638,15 @@ export class PDF2zhHelperFactory {
             disableRichTextTranslate:
                 getPref("disableRichTextTranslate")?.toString() || "",
             mathCompatibility:
-                getPref("mathCompatibility")?.toString() || "false",
+                getPref("ocr") === true
+                    ? "false"
+                    : getPref("mathCompatibility")?.toString() || "false",
             enhanceCompatibility:
                 getPref("enhanceCompatibility")?.toString() || "",
             translateTableText: getPref("translateTableText")?.toString() || "",
             skipReferences: getPref("skipReferences") === true ? "true" : "",
             tableMode: tableModeFromPref(
-                getPref("prettierTables"),
+                getPref("ocr") === true ? false : getPref("prettierTables"),
                 getPref("translateTableText"),
             ),
             ignoreCache: getPref("ignoreCache") === true ? "true" : "",
@@ -1745,6 +1772,23 @@ class JobProgressPopup {
     private window: any;
     private summaryIdx: number;
     private fileIdx: number[];
+    private readonly started = Date.now();
+    private readonly entries: string[];
+    private readonly compact: boolean;
+    private active = -1;
+    private fileStarted = 0;
+    private highWater = 0;
+    private lastAdvance = 0;
+    private taskId = "";
+    private cancelState = "";
+    private readonly rendered = new Map<number, string>();
+    private controls?: {
+        cancel: HTMLButtonElement;
+        detail: HTMLElement;
+        notice: HTMLElement;
+    };
+    private closed = false;
+
     private total: number;
     private done = 0;
     private finishedFiles = new Set<number>();
@@ -1758,11 +1802,18 @@ class JobProgressPopup {
         return PDF2zhHelperFactory.isTrue(raw);
     }
 
-    static open(fileNames: string[]): JobProgressPopup {
-        return new JobProgressPopup(fileNames);
+    static open(fileNames: string[], urls: string[] = []): JobProgressPopup {
+        return new JobProgressPopup(fileNames, urls);
     }
 
-    private constructor(fileNames: string[]) {
+    private constructor(
+        fileNames: string[],
+        private urls: string[],
+    ) {
+        this.compact = fileNames.length > 3;
+        this.entries = fileNames.map((fileName) =>
+            getString("operation-progress-waiting", { args: { fileName } }),
+        );
         this.enabled = JobProgressPopup.shouldShow();
         this.total = fileNames.length;
         this.fileIdx = [];
@@ -1784,23 +1835,170 @@ class JobProgressPopup {
             type: "default",
             progress: 0,
         });
-        this.fileIdx = fileNames.map((fileName) => {
-            const idx = shared.lineCount;
-            this.createLine({
-                text: getString("operation-progress-waiting", {
-                    args: { fileName },
-                }),
-                type: "default",
-                progress: 0,
+        this.fileIdx = fileNames
+            .slice(0, this.compact ? 1 : this.total)
+            .map((fileName) => {
+                const idx = shared.lineCount;
+                this.createLine({
+                    text: getString("operation-progress-waiting", {
+                        args: { fileName: this.shortName(fileName) },
+                    }),
+                    type: "default",
+                    progress: 0,
+                });
+                return idx;
             });
-            return idx;
-        });
         if (firstOpen) {
             try {
                 this.window.show();
             } catch (error) {
                 ztoolkit.log("显示进度窗口失败:", error);
             }
+        }
+        this.attachControls();
+    }
+
+    private shortName(name: string) {
+        const letters = Array.from(name);
+        return letters.length <= 48
+            ? name
+            : letters.slice(0, 30).join("") + "…" + letters.slice(-14).join("");
+    }
+
+    private get base() {
+        return PDF2zhHelperFactory.normalizeServerUrl(
+            this.urls[Math.max(this.active, 0)] || "",
+        );
+    }
+
+    // The native window loads asynchronously. Keep the standard progress
+    // lines usable even in Zotero builds without a compatible DOM.
+    private attachControls(attempt = 0) {
+        try {
+            if (!this.window?.lines || this.closed) return;
+            const box =
+                this.window.lines[this.fileIdx[this.fileIdx.length - 1]]?._hbox;
+            if (!box?.parentNode) {
+                if (attempt < 16)
+                    setTimeout(() => this.attachControls(attempt + 1), 100);
+                return;
+            }
+            box.ownerGlobal?.addEventListener(
+                "unload",
+                () => {
+                    this.closed = true;
+                    this.controls = undefined;
+                    if (JobProgressPopup.shared?.window === this.window)
+                        JobProgressPopup.shared = null;
+                },
+                { once: true },
+            );
+            const doc = box.ownerDocument as Document;
+            const panel = doc.createElementNS(
+                "http://www.w3.org/1999/xhtml",
+                "div",
+            );
+            panel.style.cssText =
+                "margin:6px 0 2px;max-width:360px;overflow-wrap:anywhere;";
+            panel.addEventListener("mouseup", (event) =>
+                event.stopPropagation(),
+            );
+            const button = (label: string, handler: () => void) => {
+                const el = doc.createElementNS(
+                    "http://www.w3.org/1999/xhtml",
+                    "button",
+                ) as HTMLButtonElement;
+                el.type = "button";
+                el.textContent = getString(label);
+                el.style.cssText =
+                    "font:inherit;margin:2px 4px 2px 0;padding:2px 6px;cursor:pointer;";
+                el.addEventListener("click", handler);
+                panel.appendChild(el);
+                return el;
+            };
+            const detail = doc.createElementNS(
+                "http://www.w3.org/1999/xhtml",
+                "div",
+            );
+            detail.style.cssText =
+                "white-space:pre-wrap;max-height:140px;overflow:auto;line-height:1.5;margin-top:4px;user-select:text;";
+            detail.hidden = true;
+            const toggle = button("progress-details", () => {
+                detail.hidden = !detail.hidden;
+                toggle.textContent = getString(
+                    detail.hidden ? "progress-details" : "progress-collapse",
+                );
+                toggle.setAttribute("aria-expanded", String(!detail.hidden));
+                this.refreshControls();
+                resizeProgressWindow(this.window);
+            });
+            toggle.setAttribute("aria-expanded", "false");
+            if (this.base)
+                button("progress-monitor", () =>
+                    Zotero.launchURL(this.base + "/"),
+                );
+            const cancel = button(
+                "progress-cancel",
+                () => void this.cancelCurrent(),
+            );
+            const notice = doc.createElementNS(
+                "http://www.w3.org/1999/xhtml",
+                "div",
+            );
+            notice.setAttribute("role", "status");
+            panel.append(notice, detail);
+            box.parentNode.insertBefore(panel, box.nextSibling);
+            this.controls = { detail, cancel, notice };
+            this.refreshControls();
+            resizeProgressWindow(this.window);
+        } catch (error) {
+            ztoolkit.log("Progress controls unavailable", error);
+        }
+    }
+
+    private refreshControls() {
+        if (!this.controls || this.closed) return;
+        const { cancel, detail, notice } = this.controls;
+        cancel.hidden = !this.taskId || !this.base;
+        cancel.disabled =
+            this.cancelState === "progress-cancelling" ||
+            this.cancelState === "progress-too-late";
+        notice.textContent = this.cancelState
+            ? getString(this.cancelState)
+            : "";
+        if (!detail.hidden) {
+            const text = this.entries.join("\n\n");
+            if (detail.textContent !== text) detail.textContent = text;
+        }
+    }
+
+    private async cancelCurrent() {
+        const id = this.taskId;
+        if (!id || !this.base || this.closed || this.controls?.cancel.disabled)
+            return;
+        this.cancelState = "progress-cancelling";
+        this.refreshControls();
+        resizeProgressWindow(this.window);
+        try {
+            const response = await axios.post(
+                this.base + "/api/task/cancel",
+                { taskId: id },
+                { timeout: 8000, validateStatus: () => true },
+            );
+            if (this.taskId !== id) return;
+            if (response.status === 409) this.cancelState = "progress-too-late";
+            else if (
+                response.status !== 200 ||
+                response.data?.status !== "success"
+            )
+                this.cancelState = "progress-cancel-error";
+        } catch {
+            if (this.taskId === id) this.cancelState = "progress-cancel-error";
+        }
+        // Only the normal polling loop can decide whether cancellation won.
+        if (this.taskId === id && !this.closed) {
+            this.refreshControls();
+            resizeProgressWindow(this.window);
         }
     }
 
@@ -1809,8 +2007,7 @@ class JobProgressPopup {
             const window = new ztoolkit.ProgressWindow(
                 getString("operation-progress-title"),
                 {
-                    // 允许点击关闭: 防止异常路径下弹窗永驻且无法交互;
-                    // 任务继续时后续更新会重新 show()。
+                    // Dismissing the popup must never cancel a task or reopen it on a poll.
                     closeOnClick: true,
                     closeTime: -1,
                     closeOtherProgressWindows: false,
@@ -1833,105 +2030,199 @@ class JobProgressPopup {
         }
         this.window.createLine(line);
         JobProgressPopup.shared.lineCount += 1;
-        resizeProgressWindow(this.window);
     }
 
     private changeLine(
         idx: number,
         line: { text: string; type: string; progress: number },
     ) {
-        if (!this.window) {
-            return;
-        }
+        if (!this.window || this.closed) return false;
+        const signature = JSON.stringify(line);
+        if (this.rendered.get(idx) === signature) return false;
         try {
             this.window.changeLine({ idx, ...line });
-            this.window.show();
-            resizeProgressWindow(this.window);
+            this.rendered.set(idx, signature);
+            return true;
         } catch (error) {
-            ztoolkit.log("更新进度窗口失败:", error);
+            ztoolkit.log("Progress update failed", error);
+            return false;
         }
     }
 
+    private elapsed(start: number, finished: boolean) {
+        const seconds = Math.max(0, Math.floor((Date.now() - start) / 1000));
+        const shown = finished ? seconds : seconds - (seconds % 5);
+        return getString("progress-elapsed", {
+            args: {
+                time:
+                    Math.floor(shown / 60) +
+                    ":" +
+                    String(shown % 60).padStart(2, "0"),
+            },
+        });
+    }
+
+    private effects(effects: JobProgressUpdate["effects"]) {
+        const texts: string[] = [];
+        for (const key of ["references", "tables", "math"] as const) {
+            const item = effects?.[key];
+            if (!item) continue;
+            const status = [
+                "applied",
+                "none",
+                "native",
+                "ocr",
+                "fuse",
+                "rotated",
+                "unknown",
+            ].includes(item.status)
+                ? item.status
+                : "unknown";
+            const args = {
+                count: Number(item.count) || 0,
+                preserved: Number(item.preserved) || 0,
+                fonts: Number(item.fonts) || 0,
+                rules: Number(item.rules) || 0,
+            };
+            texts.push(
+                getString("effect-" + key) +
+                    " · " +
+                    getString(
+                        "effect-" +
+                            (status === "applied" ? key + "-applied" : status),
+                        { args },
+                    ),
+            );
+        }
+        return texts.join("\n");
+    }
+
     updateFile(update: JobProgressUpdate) {
-        if (!this.enabled) {
+        const i = update.current - 1;
+        if (
+            !this.enabled ||
+            this.closed ||
+            i < 0 ||
+            i >= this.total ||
+            this.finishedFiles.has(update.current) ||
+            i < this.active
+        )
             return;
+        const terminal = [
+            "file-done",
+            "file-failed",
+            "file-cancelled",
+        ].includes(update.phase);
+        if (i !== this.active) {
+            this.active = i;
+            this.fileStarted = this.lastAdvance = Date.now();
+            this.highWater = 0;
+            this.taskId = this.cancelState = "";
         }
-        const idx = this.fileIdx[update.current - 1];
-        if (idx === undefined) {
-            return;
-        }
-        const fileProgress = PDF2zhHelperFactory.jobProgressPercent({
+        if (update.phase === "accepted") this.taskId = update.taskId || "";
+        if (terminal || update.phase === "importing")
+            this.taskId = this.cancelState = "";
+        const computed = PDF2zhHelperFactory.jobProgressPercent({
             ...update,
             current: 1,
             total: 1,
         });
-        this.changeLine(idx, {
-            text: PDF2zhHelperFactory.formatJobProgressText(update),
+        if (computed > this.highWater) {
+            this.highWater = computed;
+            this.lastAdvance = Date.now();
+        }
+        const format = (fileName: string) =>
+            PDF2zhHelperFactory.formatJobProgressText({
+                ...update,
+                fileName,
+                percent: this.highWater,
+            });
+        const waiting =
+            update.phase === "running" &&
+            Date.now() - this.lastAdvance >= 60000 &&
+            !update.detail?.includes(
+                getString("operation-progress-reconnecting"),
+            );
+        const suffix =
+            " · " +
+            this.elapsed(this.fileStarted, terminal) +
+            (waiting ? " · " + getString("progress-wait") : "");
+        const effects = this.effects(update.effects);
+        this.entries[i] = [
+            format(update.fileName) + suffix,
+            effects,
+            update.error,
+        ]
+            .filter(Boolean)
+            .join("\n");
+        const changed = this.changeLine(this.fileIdx[this.compact ? 0 : i], {
+            text:
+                (this.compact
+                    ? update.current + "/" + this.total + " · "
+                    : "") +
+                format(this.shortName(update.fileName)) +
+                suffix +
+                (effects ? "\n" + effects : ""),
             type:
                 update.phase === "file-failed"
                     ? "error"
                     : update.phase === "file-done"
                       ? "success"
                       : "default",
-            progress: fileProgress,
+            progress: this.highWater,
         });
-        if (
-            ["file-done", "file-failed", "file-cancelled"].includes(
-                update.phase,
-            )
-        ) {
-            if (!this.finishedFiles.has(update.current)) {
-                this.finishedFiles.add(update.current);
-                this.done = Math.min(this.total, this.done + 1);
-            }
+        if (terminal) {
+            this.finishedFiles.add(update.current);
+            this.done++;
         }
         const overall = Math.min(
-            99,
+            this.done === this.total ? 100 : 99,
             Math.round(
-                ((this.done +
-                    (this.finishedFiles.has(update.current)
-                        ? 0
-                        : fileProgress / 100)) /
-                    this.total) *
-                    100,
+                (100 * this.done + (terminal ? 0 : this.highWater)) /
+                    this.total,
             ),
         );
-        const percentText =
-            update.phase === "running" &&
-            typeof update.percent === "number" &&
-            update.percent > 0
-                ? ` · ${Math.round(update.percent)}%`
-                : "";
-        this.changeLine(this.summaryIdx, {
+        const summary = this.changeLine(this.summaryIdx, {
             text:
                 getString("operation-progress-summary", {
                     args: { done: this.done, total: this.total },
-                }) + percentText,
+                }) +
+                " · " +
+                overall +
+                "% · " +
+                this.elapsed(this.started, false),
             type: "default",
             progress: overall,
         });
+        if (changed || summary) {
+            this.refreshControls();
+            resizeProgressWindow(this.window);
+        }
     }
 
     complete(succeeded: number, failed: number, cancelled = 0) {
-        if (!this.enabled) {
-            return;
-        }
+        if (!this.enabled || this.closed) return;
+        this.taskId = this.cancelState = "";
+        this.refreshControls();
         this.changeLine(this.summaryIdx, {
-            text: getString("operation-batch-completed", {
-                args: {
-                    succeeded,
-                    failed,
-                    cancelled,
-                    kind:
-                        cancelled > 0
-                            ? "cancelled"
-                            : failed > 0 && succeeded === 0
-                              ? "failed"
-                              : failed > 0
-                                ? "mixed"
-                                : "success",
-                },
-            }),
+            text:
+                getString("operation-batch-completed", {
+                    args: {
+                        succeeded,
+                        failed,
+                        cancelled,
+                        kind:
+                            cancelled > 0
+                                ? "cancelled"
+                                : failed > 0 && succeeded === 0
+                                  ? "failed"
+                                  : failed > 0
+                                    ? "mixed"
+                                    : "success",
+                    },
+                }) +
+                " · " +
+                this.elapsed(this.started, true),
             type:
                 failed > 0 && succeeded === 0 && cancelled === 0
                     ? "error"
@@ -1940,8 +2231,9 @@ class JobProgressPopup {
                       : "success",
             progress: 100,
         });
+        resizeProgressWindow(this.window);
         const shared = JobProgressPopup.shared;
-        if (!shared) {
+        if (!shared || shared.window !== this.window) {
             return;
         }
         if (failed > 0) {
@@ -1959,7 +2251,7 @@ class JobProgressPopup {
         }
         Zotero.Promise.delay(8000).then(() => {
             if (
-                !JobProgressPopup.shared ||
+                JobProgressPopup.shared !== shared ||
                 JobProgressPopup.shared.closeToken !== token ||
                 JobProgressPopup.shared.batches > 0
             ) {

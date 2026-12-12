@@ -82,8 +82,8 @@ Server 端改动原则上用一次性脚本验证（`server/tests` 以外的路�
 
 1. 确认 `plugin/package.json` 的 `version` 与 `server/server.py` 的
    `__version__` 一致（release.yml 会拒绝不一致的 tag）；
-2. 提交版本号变更（commit 信息如 `chore: bump version to 4.2.0`）；
-3. 打 tag 并推送：`git tag v4.2.0 && git push origin v4.2.0`；
+2. 先让 Git 跟踪新增源码，再运行 `python tools/package_server.py --refresh-mirrors`。一并提交版本号、根目录的 `server.zip` 和 `docker.zip`。发版时会逐项校验内容和权限，避免备用下载与 Release 不一致。
+3. 打 tag 并推送：`git tag v4.3.0 && git push origin v4.3.0`；
 4. CI 通过后 GitHub Release 自动带上 XPI 与 server.zip；
 5. 同步 Gitee 镜像、重跑 `tools/deploy-docs.sh`（README 版本号如有提及一并更新）。
 

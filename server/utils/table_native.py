@@ -6,6 +6,7 @@ input PDFs are never modified. Rust owns translation and final typesetting.
 """
 import copy
 import logging
+from utils.hook_report import record as report_effect
 from types import SimpleNamespace
 
 logger = logging.getLogger(__name__)
@@ -81,10 +82,13 @@ class NativeTableModel:
 
     def handle_document(self, pages, mupdf_doc, translate_config, save_debug_image):
         import numpy as np
+        before = self.translated_cells, self.preserved_tables
+        ocr = False
         for page, original in self.model.handle_document(pages, mupdf_doc, translate_config, save_debug_image):
             # Automatic OCR may become active only after scan detection.
             # Never split text cells using coordinates from an OCR overlay.
             if getattr(translate_config, "ocr_workaround", False):
+                ocr = True
                 yield page, original
                 continue
             native = mupdf_doc[page.page_number]
@@ -118,6 +122,10 @@ class NativeTableModel:
                                                        conf=np.float64(1)))
                     self.translated_cells += int(translatable)
             yield page, result
+        cells = self.translated_cells - before[0]
+        kept = self.preserved_tables - before[1]
+        report_effect("tables", "applied" if cells or kept else "ocr" if ocr else "none",
+               count=cells, preserved=kept)
         if self.mode == 'fixed' and self.preserved_tables:
             logger.warning('表格适配：%s 个无法安全拆分的表格保留原文，未启用增强翻译。', self.preserved_tables)
         logger.info('Native table policy %s: %s text cells, %s protected tables',

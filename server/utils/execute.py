@@ -185,7 +185,8 @@ def _report_reference_skip_status(task_id, marker):
         text = _REF_SKIP_MESSAGES[kind]
     task = task_manager.get_task(task_id) or {}
     warnings = [w for w in (task.get("warnings") or []) if w != text]
-    warnings.append(text)
+    if kind != "ok":
+        warnings.append(text)
     task_manager.update_task(task_id, {
         "status": "running",
         "message": text,
@@ -415,6 +416,11 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         else:
             _execute_with_inherit(final_cmd, final_env, task_id, cols)
 
+def _engine_message(curr, total):
+    # Reserve 95-99 for layout, cropping, joining and finalization.
+    return "正在生成译文文件..." if curr >= total else f"translate {curr}/{total}"
+
+
 def _parse_progress(text, task_id):
     """Parse progress info from text and update task_manager."""
     if task_id is None:
@@ -422,10 +428,8 @@ def _parse_progress(text, task_id):
 
     clean = ANSI_ESCAPE.sub("", text)
 
-    marker = _REF_SKIP_MARKER_RE.search(clean)
-    if marker:
+    for marker in _REF_SKIP_MARKER_RE.finditer(clean):
         _report_reference_skip_status(task_id, marker)
-        return
     if _TABLE_SKIP_MARKER_RE.search(clean):
         text = "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译"
         task = task_manager.get_task(task_id) or {}
@@ -436,7 +440,6 @@ def _parse_progress(text, task_id):
             "message": text,
             "warnings": warnings,
         })
-        return
 
     # 【新增调试日志】把每次 PTY 读取到的"大块头"文本极其原貌（包括 \r 和 \n）打出来
     # _debug_progress_log("MAC_PTY_READ", raw_chunk=repr(clean))
@@ -447,11 +450,11 @@ def _parse_progress(text, task_id):
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
-            pct = int((curr / total) * 100)
+            pct = min(94, int((curr / total) * 100))
             task_manager.update_task(task_id, {
                 "progress": pct,
                 "status": "running",
-                "message": f"translate {curr}/{total}",
+                "message": _engine_message(curr, total),
             })
             # 【新增调试日志】记录 Main 正则抓到了什么
             # _debug_progress_log("MATCH_MAIN", curr=curr, total=total, pct=pct)
@@ -475,9 +478,9 @@ def _parse_progress(text, task_id):
         curr, total = int(tqdm_matches[-1][0]), int(tqdm_matches[-1][1])
         if total > 0:
             task_manager.update_task(task_id, {
-                "progress": int((curr / total) * 100),
+                "progress": min(94, int((curr / total) * 100)),
                 "status": "running",
-                "message": f"translate {curr}/{total}",
+                "message": _engine_message(curr, total),
             })
             return
 
@@ -486,7 +489,7 @@ def _parse_progress(text, task_id):
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
-            pct = int((curr / total) * 100)
+            pct = min(94, int((curr / total) * 100))
             task_manager.update_task(task_id, {
                 "progress": pct,
                 "status": "running",
@@ -810,8 +813,8 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
                     if last_curr is None or curr != last_curr:
                         last_curr = curr
                         # Keep 100% for final completion update only.
-                        pct = 99 if curr >= total else int((curr / total) * 100)
-                        progress_msg = f"translate {curr}/{total}"
+                        pct = min(94, int((curr / total) * 100))
+                        progress_msg = _engine_message(curr, total)
                         task_manager.update_task(task_id, {
                             "progress": pct,
                             "status": "running",

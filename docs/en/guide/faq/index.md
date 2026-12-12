@@ -11,6 +11,8 @@ This document collects common questions and solutions for Zotero PDF2zh plugin.
 - [Plugin Features](./plugin-features.md) - About translation options, OCR
 - [Asking Questions](./asking-questions.md) - About how to ask questions effectively
 
+[Read task progress, check enhancement reports or cancel a file](../progress.md).
+
 ## Quick Troubleshooting
 
 1. Check the plugin and Server versions and confirm that they belong to the same release.
