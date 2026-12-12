@@ -389,8 +389,9 @@ jobs:
                   assert 'operation-error-partial-attachments' in helper
                   assert 'X-PDF2zh-Plugin-Version' in helper
                   assert '%PDF-' in attachment_utils and '%%EOF' in attachment_utils
-                  assert 'apiKey: llmApiConfig.apiKey ? "********" : ""' in helper
-                  assert 'ztoolkit.log("llmApiConfig", llmApiConfig)' not in helper
+                  # The helper no longer logs a masked configuration. Keep it out of logs entirely.
+                  for call in re.findall(r'(?:ztoolkit|console)\.(?:log|debug|info|warn|error)\s*\((.*?)\);', helper, re.S):
+                      assert not re.search(r'\b(?:llmApiConfig|llmApi|apiKey|requestBody)\b', call), 'Sensitive API data in plugin log'
                   assert 'return () =>' in processor
 
                   def locale_keys(path):
