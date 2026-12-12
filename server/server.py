@@ -2,6 +2,17 @@
 # guaguastandup
 # zotero-pdf2zh
 import os
+import sys
+
+if __package__:
+    # When copied into site-packages/zotero_pdf2zh, the bundled ``utils``
+    # directory must be importable under the absolute name used below.
+    try:
+        from . import utils as _bundled_utils
+        sys.modules.setdefault('utils', _bundled_utils)
+    except Exception:
+        pass
+
 from flask import Flask, request, jsonify, send_file, Response, g
 from werkzeug.serving import WSGIRequestHandler
 import base64
@@ -25,6 +36,7 @@ from utils.config_migration import prepare_config_files
 from utils.cropper import Cropper
 import traceback
 import argparse
+import asyncio
 import sys  # 用于退出脚本
 import re   # 用于解析版本号和提取错误信息
 import io
@@ -150,7 +162,7 @@ else:
     CREATE_NO_WINDOW = 0
 
 # 所有系统: 获取当前脚本server.py所在的路径
-root_path     = os.path.dirname(os.path.abspath(__file__))
+root_path     = os.environ.get('ZOTERO_PDF2ZH_DATA_DIR') or os.path.dirname(os.path.abspath(__file__))
 config_folder = os.path.join(root_path, 'config')
 output_folder = os.path.join(root_path, 'translated')
 config_path = { # 配置文件路径
@@ -1956,7 +1968,55 @@ def str2bool(v):
     else:
         raise argparse.ArgumentTypeError('Boolean value expected.')
 
-if __name__ == '__main__':
+def _find_bundled_engine():
+    """Locate ``pdf2zh.exe`` next to (or above) the embedded server package."""
+    candidates = [
+        os.environ.get('ZOTERO_PDF2ZH_WINEXE_DIR'),
+        os.path.dirname(os.path.abspath(sys.argv[0])) if sys.argv else None,
+        os.getcwd(),
+        root_path,
+    ]
+    seen = set()
+    for candidate in candidates:
+        if not candidate:
+            continue
+        path = Path(candidate).resolve()
+        for parent in (path, *path.parents):
+            if parent in seen:
+                continue
+            seen.add(parent)
+            engine = parent / 'pdf2zh.exe'
+            if engine.is_file():
+                return str(engine)
+    return None
+
+
+def _apply_embedded_defaults(parser, args):
+    """WinEXE bundles ship their own engine/dependencies, so never bootstrap again."""
+    embedded = bool(
+        getattr(args, 'embedded', False)
+        or getattr(args, 'gui', False)
+        or os.environ.get('ZOTERO_PDF2ZH_EMBEDDED') == '1'
+    )
+    args.embedded = embedded
+    if not getattr(args, 'check_update', True):
+        args.update_mode = 'off'
+    if embedded:
+        # The PyStand runtime already contains Flask, pdf2zh_next, BabelDOC and
+        # assets.  Creating a uv/conda environment or replacing sources would
+        # either duplicate hundreds of MB or overwrite the installed package.
+        args.enable_venv = False
+        args.update_mode = 'off'
+        args.check_update = False
+        if not os.path.exists(getattr(args, 'winexe_path', '')):
+            engine = _find_bundled_engine()
+            if engine:
+                args.enable_winexe = True
+                args.winexe_path = engine
+    return args
+
+
+def _run_server(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument('--host', type=str, default='127.0.0.1', help='Server bind host; use 0.0.0.0 only when remote access is intentionally required')
     parser.add_argument('--reuse-running', action='store_true', help='本机启动器：相同端口已有 PDF2zh 时直接复用')
@@ -1982,7 +2042,9 @@ if __name__ == '__main__':
     parser.add_argument('--max_concurrent_jobs', type=int, default=None, help='最大并发执行翻译任务数（默认读取 config/server_prefs.json 或 1，也可在网页端随时切换）')
     parser.add_argument('--log-level', type=str.upper, choices=['DEBUG', 'INFO', 'WARNING', 'ERROR'], default='INFO', help='日志级别 (默认 INFO；排查问题时可设为 DEBUG)')
     parser.add_argument('--log-file', default=None, help='额外的结构化日志路径。不填时，终端输出仍写入 logs/server.log')
-    args = parser.parse_args()
+    parser.add_argument('--gui', action='store_true', help='WinEXE/PyStand 无参数启动标记')
+    parser.add_argument('--embedded', action='store_true', help='在 pdf2zh WinEXE/PyStand 内置环境中运行（不创建翻译环境、不更新源码）')
+    args = _apply_embedded_defaults(parser, parser.parse_args(argv))
     if args.max_concurrent_jobs is None:
         saved_jobs = load_server_prefs(config_folder).get('max_concurrent_jobs')
         args.max_concurrent_jobs = clamp_max_concurrent_jobs(saved_jobs if saved_jobs is not None else 1)
@@ -2168,7 +2230,7 @@ if __name__ == '__main__':
         pass
 
     # 6. 启动时自动检查 Server 源码更新
-    if update_mode() != 'off':
+    if args.update_mode != 'off':
         print("🔍 开始检查 Server 更新...")
         update_info = check_for_updates(__version__, args.update_source)
         if update_info:
@@ -2184,3 +2246,12 @@ if __name__ == '__main__':
     prepare_path()
     translator = PDFTranslator(args)
     translator.run(args.host, args.port, debug=args.debug)
+    return 0
+
+
+async def main(argv=None):
+    return _run_server(argv)
+
+
+if __name__ == '__main__':
+    raise SystemExit(asyncio.run(main()))
