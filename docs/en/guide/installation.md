@@ -16,7 +16,7 @@ By default, version 4.3.0 prepares the managed `pdf2zh_next` environment and che
 
 ## 1. Download the Server
 
-Download `server.zip` from the latest GitHub Release. Do not use a static zip from the repository `main` branch:
+Download `server.zip` from the same GitHub Release as the plugin. If the download fails, use the [4.3.0 fallback](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.0/server.zip) for version 4.3.0. The Gitee mirror was still at 4.1.9 when 4.3.0 shipped. Check both versions before starting.
 
 ```text
 https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip

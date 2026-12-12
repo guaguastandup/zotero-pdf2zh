@@ -18,7 +18,7 @@
 
 ## 1. 下载 Server
 
-优先从 GitHub Release 下载 `server.zip`。GitHub 下载失败时可使用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)。
+优先从 GitHub Release 下载 `server.zip`。下载失败时可使用 [4.3.0 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.0/server.zip)。4.3.0 发布时 Gitee 镜像仍为 4.1.9，安装前请核对插件与 Server 版本。
 
 ```text
 https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip

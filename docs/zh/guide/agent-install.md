@@ -39,7 +39,7 @@
 gh release download --repo guaguastandup/zotero-pdf2zh --pattern "zotero-pdf-2-zh.xpi" --pattern "server.zip"
 ```
 
-GitHub 的 Server 下载失败时可用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)。确认压缩包能正常打开，并核对 Server 版本。XPI 保留原扩展名，可读其中的 `manifest.json` 检查版本和插件 ID `pdf2zh@guaguastandup.com`。
+GitHub Release 下载失败时，可用 [4.3.0 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.0/server.zip)。4.3.0 发布时 Gitee 镜像仍为 4.1.9，不要直接用镜像的 main 分支替换指定版本。确认压缩包能正常打开，并核对 Server 版本。XPI 保留原扩展名，可读其中的 `manifest.json` 检查版本和插件 ID `pdf2zh@guaguastandup.com`。
 
 把 Server 解压到当前用户可写、以后仍会保留的目录，定位同时含 `server.py` 与 `requirements.txt` 的那一层。已有安装需要更换版本时，先保留旧目录及配置，避免覆盖用户的翻译结果和已有环境。
 

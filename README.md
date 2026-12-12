@@ -66,7 +66,9 @@
 | 下载文件 | 拿到文件后怎么做 |
 | --- | --- |
 | [zotero-pdf-2-zh.xpi](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) | 打开 Zotero 的 **工具 → 插件**，把 XPI 拖进窗口，确认安装。无需解压。设置页没有出现 PDF2zh 时，重启 Zotero |
-| [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) | **完整解压**到自己有写入权限、打算长期保留的目录。GitHub 下载慢时可用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)，启动后核对版本 |
+| [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) | **完整解压**到自己有写入权限、打算长期保留的目录。下载中断可用 [4.3.0 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.0/server.zip)，启动后核对版本 |
+
+> [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。4.3.0 发布时，该镜像仍为 4.1.9。请使用上表的同版文件，避免新版插件连到旧 Server。
 
 <a id="start-server"></a>
 
