@@ -1,6 +1,6 @@
 # Translation Options
 
-This page describes PDF operations in Zotero PDF2zh 4.1.9.
+For tables, math, references, OCR and glossary options, see the [settings reference](./settings-reference.md).
 
 Select a paper item or PDF attachment in Zotero, then open the **PDF2zh** context menu.
 
@@ -133,10 +133,12 @@ v4.1.0 fixes batch accounting: a failed file is counted in `failed` instead of b
 - [Installation](/en/guide/installation)
 - [Translation Environment Updates](/en/guide/package-update)
 
-## BabelDOC 0.7.1 compatibility
+## BabelDOC compatibility
 
-For pdf2zh_next 2.10.2 with BabelDOC 0.7.1, reference-list preservation has a dedicated layout adapter and math compatibility supports selected fonts, variables and rule lines. Both remain experimental. Version 4.2.0 adds a dedicated BabelDOC 0.7.1 table adapter with conservative fallbacks, described below. Do not remove the version guard or downgrade an environment solely for this feature. Start with experimental options disabled and compare a small sample before enabling them.
+The current source adapts pdf2zh_next 2.10.2 to BabelDOC 0.8.2 while retaining the 0.7.1 path. Reference preservation, math compatibility and table processing remain experimental. The published 4.2.0 release uses 0.7.1. See [0.8.2 compatibility](./babeldoc-0.8.2.md) and the table limitations below. Do not remove the version guard or downgrade an environment solely for this feature. Start with experimental options disabled and compare a small sample before enabling them.
 
-### 4.2.0: 0.7.1 table adapter
+In the current source, automatic OCR works with math compatibility and enhanced tables on both BabelDOC 0.7.1 and 0.8.2. The engine may use its standard layout rules for OCR text layers or large scans. Turn off forced OCR before enabling these options.
+
+### Table support in the 4.2.0 release with BabelDOC 0.7.1
 
 A separate native-layout adapter now preserves detected tables in `preserve` mode and translates safely assigned ruled cells in `fixed` mode. Numbers and code-like labels remain protected. Rotated/cropped pages, images and ambiguous cells keep source content. Simple borderless tables use conservative text-column inference. Complex merged cells and legacy semantic grouping are not equivalent yet. This adapter was tested with the real PDF pipeline and local marker translations, not a model API or a guarantee of translation quality.

@@ -1,15 +1,9 @@
 # Network Issues
 
-::: tip Coming Soon
-English documentation is under construction. Please switch to Chinese for complete documentation.
-:::
-
 ## NetworkError when attempting to fetch resource
 
-Common causes:
-1. Plugin version is too old
-2. server.py script is not running
-3. Port is occupied or firewall is blocking
-4. Antivirus software is blocking
+Open the address printed by the Server on the computer running Zotero. For a local installation the default is `http://127.0.0.1:8890`. If you see another application, check the port. If you see the PDF2zh monitor, use that exact address in the plugin and check the connection.
 
-**Solution**: Check plugin version, ensure server.py is running, try switching ports.
+## Downloads or translation requests time out
+
+A reachable Server can still have trouble reaching an external service. Check whether the log mentions uv or PyPI, BabelDOC assets, or the translation provider. Changing the package index only affects Python packages. Keep the Server open while assets are downloading. See [troubleshooting by stage](./by-stage.md) for the next step.

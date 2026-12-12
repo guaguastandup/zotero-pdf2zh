@@ -1,9 +1,11 @@
 import io
 import logging
+import os
 import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stdout, contextmanager
 from pathlib import Path
 
@@ -12,6 +14,7 @@ if str(SERVER_DIR) not in sys.path:
     sys.path.insert(0, str(SERVER_DIR))
 
 from utils.logging_setup import (
+    console_text,
     get_logger,
     redact_command,
     redact_secrets,
@@ -23,6 +26,14 @@ from utils.logging_setup import (
 
 
 class LoggingSetupTests(unittest.TestCase):
+    def test_console_uses_message_locale_and_english_fallback(self):
+        with patch.dict(os.environ, {"LANG": "zh_CN.UTF-8", "LC_MESSAGES": "fr_FR", "LC_ALL": ""}):
+            self.assertEqual(console_text("就绪", "Ready"), "Ready")
+            os.environ["LC_ALL"] = "zh_TW.UTF-8"
+            self.assertEqual(console_text("就绪", "Ready"), "就绪")
+        with patch.dict(os.environ, {}, clear=True), patch("locale.getlocale", return_value=("Chinese_China", "936")):
+            self.assertEqual(console_text("就绪", "Ready"), "就绪")
+
     @contextmanager
     def close_test_handlers(self):
         try:
@@ -48,6 +59,27 @@ class LoggingSetupTests(unittest.TestCase):
         self.assertNotIn("superpass", redacted)
         self.assertNotIn("mysecret", redacted)
         self.assertIn("model=deepseek", redacted)
+
+    def test_log_tee_redacts_split_writes_and_quoted_values(self):
+        from utils.log_tee import _RotatingLogSink
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "server.log"
+            sink = _RotatingLogSink(str(path))
+            for chunk in (
+                'Authorization: Bea', 'rer private-value\r', '\n',
+                '{"apiKey":"private-value", "localToken": "private value", "model":"demo"}\n',
+                'OPENAI_API_KEY=', 'private-value\n',
+                'proxy=https://user:private-value@example.com/test?token=private-value\n',
+                'progress 25%\rprogress 50%\n',
+            ):
+                sink.write_text(chunk)
+            content = path.read_text(encoding="utf-8")
+            self.assertNotIn("private", content)
+            self.assertIn("Authorization:", content)
+            self.assertIn('"model":"demo"', content)
+            self.assertNotIn("25%", content)
+            self.assertIn("50%", content)
 
     def test_redact_command_handles_both_flag_styles(self):
         cmd = [

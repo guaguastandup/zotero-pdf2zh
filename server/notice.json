@@ -3,7 +3,8 @@
   "community": {
     "github": "https://github.com/guaguastandup/zotero-pdf2zh",
     "gitee": "https://gitee.com/guaguastandup/zotero-pdf2zh",
-    "docs": "https://guaguastandup.github.io/zotero-pdf2zh/",
+    "docs": "https://zotero-pdf2zh.github.io/zh/",
+    "docs_en": "https://zotero-pdf2zh.github.io/en/",
     "qq_groups": [
       {"name": "8群", "id": "1093571926", "status": "open"},
       {"name": "7群", "id": "930368730", "status": "full"},
@@ -14,7 +15,8 @@
       {"name": "2群", "id": "897867369", "status": "full"},
       {"name": "1群", "id": "971960014", "status": "full"}
     ],
-    "ask": "提问前请先读 FAQ；提问时请附完整终端日志 txt 和插件设置截图。"
+    "ask": "提问前请先读 FAQ。反馈问题时请附对应任务的脱敏日志，并检查文件名和个人信息。",
+    "ask_en": "Check the FAQ before reporting a problem. Review the redacted task log for filenames and personal information before sharing it."
   },
   "notices": [
     {
@@ -23,6 +25,8 @@
       "level": "info",
       "affects": ["*"],
       "title": "插件正在全面重构，预计 12 月发布新版本",
+      "title_en": "Plugin redesign in progress, new version expected in December",
+      "message_en": "Support may be delayed. Please check the documentation first and defer contributions that would be difficult to merge with the new version.",
       "message": "近期群内可能无法及时解答当前版本问题，请先阅读文档或向 AI 提问。也请暂时不要向本仓库提交难以与新版本合并的贡献。"
     },
     {

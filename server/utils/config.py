@@ -281,7 +281,12 @@ class Config:
         self.dual_mode = request_data.get('dualMode', 'LR')
         self.trans_first = stringToBoolean(request_data.get('transFirst', False))
         self.ocr = stringToBoolean(request_data.get('ocr', False))
-        self.auto_ocr = stringToBoolean(request_data.get('autoOcr', False))
+        # Next resolves conflicting flags in favor of auto. In BabelDOC 0.8.2
+        # omitting *all* flags also means auto, even after an explicit opt-out.
+        self.auto_ocr = not self.ocr and stringToBoolean(request_data.get('autoOcr', False))
+        self.skip_scanned_detection = not self.ocr and str(
+            request_data.get('autoOcr', '')
+        ).lower() in ('false', '0')
         self.no_watermark = stringToBoolean(request_data.get('noWatermark', True))
         self.save_auto_extracted_glossary = stringToBoolean(request_data.get('saveGlossary', False))
         self.disable_glossary = stringToBoolean(request_data.get('disableGlossary', False))
@@ -424,7 +429,13 @@ class Config:
                 # Send the legacy watermark preference in the child environment.
                 # A runtime which dropped that field must not see it in its TOML.
                 settings = toml.load(str(source_file))
-                settings.get('pdf', {}).pop('watermark_output_mode', None)
+                pdf_settings = settings.setdefault('pdf', {})
+                pdf_settings.pop('watermark_output_mode', None)
+                if self.ocr or self.auto_ocr or self.skip_scanned_detection:
+                    # Next merges lower-priority global defaults into omitted fields.
+                    pdf_settings.update(ocr_workaround=self.ocr,
+                                        auto_enable_ocr_workaround=self.auto_ocr,
+                                        skip_scanned_detection=self.skip_scanned_detection)
                 with path.open('w', encoding='utf-8') as stream:
                     toml.dump(settings, stream)
             else:

@@ -1,3 +1,4 @@
+import { editorText } from "./pluginMessages.mts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -31,6 +32,7 @@ function openEditor(model: string, saved: Record<string, string> = {}) {
             "utf8",
         ),
         {
+            t: editorText("en-US"),
             document: {
                 documentElement: { lang: "en" },
                 querySelector: () => null,
@@ -273,6 +275,7 @@ test("advisory probe disables DeepSeek V4 thinking and diagnoses common errors w
         ),
         {
             window: win,
+            t: editorText("zh-CN"),
             document: {
                 documentElement: { lang: "zh-CN" },
                 querySelector: () => null,

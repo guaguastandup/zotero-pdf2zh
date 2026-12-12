@@ -4,7 +4,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
 <!DOCTYPE html>
 <html
     id="zotero-prefpane-__addonRef__-llmApiEditor"
-    lang="zh-CN"
+    lang="en-US"
     xmlns="http://www.w3.org/1999/xhtml"
     xmlns:html="http://www.w3.org/1999/xhtml"
     windowtype="zotero-prefpane-__addonRef__-llmApiEditor"
@@ -198,7 +198,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
     </style>
 
     <head>
-        <title>LLM API 配置编辑器</title>
+        <title>LLM API editor</title>
         <meta charset="utf-8" />
         <script>
             // <![CDATA[
@@ -208,11 +208,11 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
 
     <body>
         <div class="form-container">
-            <h2 id="dialog-title">LLM API 配置</h2>
+            <h2 id="dialog-title">LLM API settings</h2>
 
             <div class="form-group">
                 <label
-                    ><span id="label-service-name">LLM服务名称</span
+                    ><span id="label-service-name">LLM service</span
                     ><span class="required">*</span></label
                 >
                 <div class="input-group">
@@ -220,7 +220,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         id="service"
                         class="input-group-left"
                         type="text"
-                        placeholder="选择或输入服务 (如: deepseek)"
+                        placeholder="Select a service"
                     />
                     <select
                         id="serviceselect"
@@ -230,7 +230,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         type="button"
                         id="btn-del-service"
                         class="input-group-delete"
-                        title="删除自定义服务"
+                        title="Delete custom service"
                     >
                         ×
                     </button>
@@ -243,13 +243,13 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 style="display: none"
             ></p>
             <div class="form-group">
-                <label id="label-model">模型名称</label>
+                <label id="label-model">Model</label>
                 <div class="input-group">
                     <input
                         id="model"
                         type="text"
                         class="input-group-left"
-                        placeholder="选择或输入模型 (如: deepseek-flash)"
+                        placeholder="Select a model"
                     />
                     <select
                         id="modelselect"
@@ -259,7 +259,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         type="button"
                         id="btn-del-model"
                         class="input-group-delete"
-                        title="删除自定义模型"
+                        title="Delete custom model"
                     >
                         ×
                     </button>
@@ -280,8 +280,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         type="button"
                         id="btn-toggle-apiKey"
                         class="input-group-toggle"
-                        title="显示 API Key"
-                        aria-label="显示 API Key"
+                        title="Show API key"
+                        aria-label="Show API key"
                     >
                         👁
                     </button>
@@ -293,7 +293,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         type="button"
                         id="btn-del-apiKey"
                         class="input-group-delete"
-                        title="删除API Key记录"
+                        title="Delete saved key"
                     >
                         ×
                     </button>
@@ -318,7 +318,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         type="button"
                         id="btn-del-url"
                         class="input-group-delete"
-                        title="删除自定义URL"
+                        title="Delete custom URL"
                     >
                         ×
                     </button>
@@ -338,14 +338,12 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         id="activate"
                         style="margin-right: 8px"
                     />
-                    <span id="activate-label"
-                        >激活此配置 (相同服务类型的其他配置将被自动停用)</span
-                    >
+                    <span id="activate-label">Activate</span>
                 </label>
             </div>
 
             <div class="form-group">
-                <label id="label-extra-params">额外参数</label>
+                <label id="label-extra-params">Extra parameters</label>
                 <p id="extra-fields-hint" class="extra-fields-hint"></p>
                 <div id="extra-fields-container"></div>
                 <button
@@ -354,7 +352,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     class="btn btn-secondary"
                     style="margin-top: 5px; padding: 5px 10px; font-size: 12px"
                 >
-                    + 添加参数
+                    + Add parameter
                 </button>
             </div>
 
@@ -369,7 +367,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     class="model-list-link hidden"
                     target="_blank"
                 >
-                    <span id="service-doc-link-text">查看支持的模型列表</span>
+                    <span id="service-doc-link-text">Supported models</span>
                     <svg
                         viewBox="0 0 24 24"
                         fill="none"
@@ -387,9 +385,9 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 </a>
                 <div style="display: flex">
                     <button class="btn btn-secondary" id="cancel-btn">
-                        取消
+                        Cancel
                     </button>
-                    <button class="btn btn-primary" id="save-btn">保存</button>
+                    <button class="btn btn-primary" id="save-btn">Save</button>
                 </div>
             </div>
         </div>
@@ -542,7 +540,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     urls: ["https://api-inference.modelscope.cn/v1"],
                 },
                 tencent: {
-                    name: "TencentMechineTranslation",
+                    name: "Tencent Machine Translation",
                     urls: ["https://tencent.com"],
                 },
                 grok: {
@@ -604,365 +602,203 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     {
                         key: "openai_timeout",
                         type: "string",
-                        zh: "超时秒数",
-                        en: "Timeout (seconds)",
+                        labelKey: "timeout",
                     },
                     {
                         key: "openai_temperature",
                         type: "string",
-                        zh: "温度",
-                        en: "Temperature",
+                        labelKey: "temperature",
                     },
                     {
                         key: "openai_reasoning_effort",
                         type: "enum",
                         values: REASONING_EFFORT_VALUES,
-                        zh: "推理强度（none 仅部分模型支持）",
-                        en: "Reasoning effort (none: select models only)",
+                        labelKey: "reasoning",
                     },
                     {
                         key: "openai_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                     {
                         key: "openai_send_temprature",
                         type: "bool",
-                        zh: "发送 temperature（上游拼写 temprature）",
-                        en: "Send temperature (upstream spelling)",
+                        labelKey: "sendTemperature",
                     },
                     {
                         key: "openai_send_reasoning_effort",
                         type: "bool",
-                        zh: "发送 reasoning effort",
-                        en: "Send reasoning effort",
+                        labelKey: "sendReasoning",
                     },
                 ],
                 aliyundashscope: [
                     {
                         key: "aliyun_dashscope_timeout",
                         type: "string",
-                        zh: "超时秒数",
-                        en: "Timeout (seconds)",
+                        labelKey: "timeout",
                     },
                     {
                         key: "aliyun_dashscope_temperature",
                         type: "string",
-                        zh: "温度",
-                        en: "Temperature",
+                        labelKey: "temperature",
                     },
                     {
                         key: "aliyun_dashscope_send_temperature",
                         type: "bool",
-                        zh: "发送 temperature",
-                        en: "Send temperature",
+                        labelKey: "sendTemperature",
                     },
                     {
                         key: "aliyun_dashscope_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 ollama: [
                     {
                         key: "num_predict",
                         type: "string",
-                        zh: "最大预测 token 数",
-                        en: "Max predicted tokens",
+                        labelKey: "maxTokens",
                     },
                 ],
                 azureopenai: [
                     {
                         key: "azure_openai_api_version",
                         type: "string",
-                        zh: "API 版本",
-                        en: "API version",
+                        labelKey: "apiVersion",
                     },
                 ],
                 modelscope: [
                     {
                         key: "modelscope_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 zhipu: [
                     {
                         key: "zhipu_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 siliconflow: [
                     {
                         key: "siliconflow_enable_thinking",
                         type: "bool",
-                        zh: "启用思考",
-                        en: "Enable thinking",
+                        labelKey: "thinking",
                     },
                     {
                         key: "siliconflow_send_enable_thinking_param",
                         type: "bool",
-                        zh: "发送思考参数",
-                        en: "Send thinking parameter",
+                        labelKey: "sendThinking",
                     },
                     {
                         key: "siliconflow_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 siliconflowfree: [
                     {
                         key: "siliconflow_free_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 gemini: [
                     {
                         key: "gemini_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 grok: [
                     {
                         key: "grok_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 groq: [
                     {
                         key: "groq_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
                 deepseek: [
                     {
                         key: "deepseek_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                     {
                         key: "deepseek_thinking_mode",
                         type: "enum",
                         values: ["disabled", "enabled"],
-                        zh: "思考模式",
-                        en: "Thinking mode",
+                        labelKey: "thinkingMode",
                     },
                     {
                         key: "deepseek_reasoning_effort",
                         type: "enum",
                         values: ["low", "high", "max"],
-                        zh: "思考强度",
-                        en: "Reasoning effort",
+                        labelKey: "thinkingEffort",
                     },
                 ],
                 qwenmt: [
                     {
                         key: "ali_domains",
                         type: "string",
-                        zh: "领域提示",
-                        en: "Domain hint",
+                        labelKey: "domain",
                     },
                 ],
                 openaicompatible: [
                     {
                         key: "openai_compatible_timeout",
                         type: "string",
-                        zh: "超时秒数",
-                        en: "Timeout (seconds)",
+                        labelKey: "timeout",
                     },
                     {
                         key: "openai_compatible_temperature",
                         type: "string",
-                        zh: "温度",
-                        en: "Temperature",
+                        labelKey: "temperature",
                     },
                     {
                         key: "openai_compatible_reasoning_effort",
                         type: "enum",
                         values: REASONING_EFFORT_VALUES,
-                        zh: "推理强度（none 仅部分模型支持）",
-                        en: "Reasoning effort (none: select models only)",
+                        labelKey: "reasoning",
                     },
                     {
                         key: "openai_compatible_send_temperature",
                         type: "bool",
-                        zh: "发送 temperature",
-                        en: "Send temperature",
+                        labelKey: "sendTemperature",
                     },
                     {
                         key: "openai_compatible_send_reasoning_effort",
                         type: "bool",
-                        zh: "发送 reasoning effort",
-                        en: "Send reasoning effort",
+                        labelKey: "sendReasoning",
                     },
                     {
                         key: "openai_compatible_enable_json_mode",
                         type: "bool",
-                        zh: "JSON 模式（默认关闭）",
-                        en: "JSON mode (off by default)",
+                        labelKey: "json",
                     },
                 ],
             };
             var Zotero;
 
-            const UI_TEXT = {
-                zh: {
-                    windowTitle: "LLM API 配置编辑器",
-                    serviceName: "LLM 服务名称",
-                    servicePlaceholder: "选择或输入服务 (如: deepseek)",
-                    deleteCustomService: "删除自定义服务",
-                    modelName: "模型名称",
-                    modelPlaceholder: "选择或输入模型 (如: deepseek-flash)",
-                    deleteCustomModel: "删除自定义模型",
-                    apiKey: "LLM API KEY",
-                    showApiKey: "显示 API Key",
-                    hideApiKey: "隐藏 API Key",
-                    deleteApiKey: "删除 API Key 记录",
-                    baseUrl: "LLM BASE URL",
-                    deleteCustomUrl: "删除自定义 URL",
-                    activate: "激活此配置 (相同服务类型的其他配置将被自动停用)",
-                    extraParams: "额外参数",
-                    addParam: "+ 添加参数",
-                    zhipuFree:
-                        "GLM-4.7-Flash 免费；登录智谱创建 API Key，填入后激活并保存。其他模型不一定免费。",
-                    getApiKey: "注册 / 获取智谱 API Key",
-                    customServiceChoice: "自定义（请自行输入名称）",
-                    customServiceHint:
-                        "名称可自定，使用 OpenAI 兼容接口；请填写模型、API Key 和 Base URL。额外参数按 OpenAI-compatible 配置。",
-                    modelList: "查看支持的模型列表",
-                    cancel: "取消",
-                    save: "保存",
-                    editTitle: "编辑 LLM API 配置",
-                    addTitle: "添加新的 LLM API 配置",
-                    parameterName: "参数名",
-                    parameterValue: "参数值",
-                    selectPlaceholder: "请选择...",
-                    openModelList: "打开模型列表",
-                    deleteRecord: "删除此记录",
-                    cannotDelete: "无法删除",
-                    confirmDeleteService: "确定删除服务历史: ",
-                    deepseekThinkingModeTitle:
-                        "DeepSeek 思考模式（默认关闭以控制费用）",
-                    deepseekReasoningEffortTitle:
-                        "DeepSeek 思考强度（仅在思考模式开启时生效）",
-                    deprecatedDeepSeekModel:
-                        "请选择 DeepSeek V4 模型，例如 deepseek-flash。当前配置无法保存为 deepseek-chat 或 deepseek-reasoner。",
-                    deepseekNonFlashSpellingAlert:
-                        "无法确认这个模型支持思考控制。请核对完整模型名，例如 deepseek-flash 或 deepseek-v4-flash。",
-                    deepseekThinkingCompatWarning:
-                        "无法确认当前 Server 能控制 deepseek-flash 的思考设置。继续使用该模型可能开启思考并增加费用。\n\n点「确定」改用 deepseek-v4-flash 并保存。点「取消」返回编辑。",
-                    extraFieldsHint:
-                        "当前服务支持的额外字段：{fields}。不填则使用上游默认值。点「添加参数」后从下拉列表选择，也可选「自定义」手动输入。",
-                    customServiceModelRequired: "请填写自定义服务的模型名称。",
-                    customServiceUrlInvalid:
-                        "请输入以 http:// 或 https:// 开头的 API URL。API Key 请填在单独的密钥栏。",
-                    extraFieldsHintEmpty:
-                        "当前服务没有预置额外字段，仍可手动输入。",
-                    extraFieldUnset: "未设置（上游默认）",
-                    selectExtraField: "选择支持的字段...",
-                    customExtraField: "自定义...",
-                },
-                en: {
-                    windowTitle: "LLM API Configuration Editor",
-                    serviceName: "LLM Service",
-                    servicePlaceholder:
-                        "Select or enter a service (e.g. deepseek)",
-                    deleteCustomService: "Delete custom service",
-                    modelName: "Model",
-                    modelPlaceholder:
-                        "Select or enter a model (e.g. deepseek-flash)",
-                    deleteCustomModel: "Delete custom model",
-                    apiKey: "LLM API KEY",
-                    showApiKey: "Show API Key",
-                    hideApiKey: "Hide API Key",
-                    deleteApiKey: "Delete API Key history",
-                    baseUrl: "LLM BASE URL",
-                    deleteCustomUrl: "Delete custom URL",
-                    activate:
-                        "Activate this configuration (other configurations of the same service will be disabled)",
-                    extraParams: "Extra Parameters",
-                    addParam: "+ Add Parameter",
-                    zhipuFree:
-                        "GLM-4.7-Flash is free. Sign in to BigModel, create an API key, then activate and save it here. Other models may incur charges.",
-                    getApiKey: "Sign up / Get a BigModel API key",
-                    customServiceChoice: "Custom (enter a name)",
-                    customServiceHint:
-                        "Choose a name for your OpenAI-compatible service. Enter the model, API key and Base URL; extra parameters use OpenAI-compatible settings.",
-                    modelList: "View Supported Models",
-                    cancel: "Cancel",
-                    save: "Save",
-                    editTitle: "Edit LLM API Configuration",
-                    addTitle: "Add LLM API Configuration",
-                    parameterName: "Parameter name",
-                    parameterValue: "Parameter value",
-                    selectPlaceholder: "Select...",
-                    openModelList: "Open model list",
-                    deleteRecord: "Delete this record",
-                    cannotDelete: "Cannot delete",
-                    confirmDeleteService: "Delete service history: ",
-                    deepseekThinkingModeTitle:
-                        "DeepSeek thinking mode (disabled by default to control cost)",
-                    deepseekReasoningEffortTitle:
-                        "DeepSeek reasoning effort (only used when thinking is enabled)",
-                    deprecatedDeepSeekModel:
-                        "Choose a DeepSeek V4 model such as deepseek-flash. This configuration cannot be saved with deepseek-chat or deepseek-reasoner.",
-                    deepseekNonFlashSpellingAlert:
-                        "Thinking control could not be confirmed for this model. Check the full name, for example deepseek-flash or deepseek-v4-flash.",
-                    deepseekThinkingCompatWarning:
-                        "Thinking control for deepseek-flash could not be confirmed on this Server. Using the model may enable thinking and increase costs.\n\nChoose OK to switch to deepseek-v4-flash and save. Choose Cancel to keep editing.",
-                    extraFieldsHint:
-                        "Supported extra fields for this service: {fields}. Leave unset to use upstream defaults. Click Add, then pick from the dropdown, or choose Custom to type a key.",
-                    customServiceModelRequired:
-                        "Enter the model name for the custom service.",
-                    customServiceUrlInvalid:
-                        "Enter an API URL starting with http:// or https://. Put the API key in its own field.",
-                    extraFieldsHintEmpty:
-                        "This service has no preset extra fields. You can still enter a custom key.",
-                    extraFieldUnset: "Unset (upstream default)",
-                    selectExtraField: "Select a supported field...",
-                    customExtraField: "Custom...",
-                },
-            };
-            let uiLanguage = "en";
             const DEPRECATED_DEEPSEEK_MODELS = new Set([
                 "deepseek-chat",
                 "deepseek-reasoner",
             ]);
 
-            function getUiLanguage() {
-                let locale = "";
-                try {
-                    locale = (Zotero && Zotero.locale) || "";
-                } catch (e) {}
-                try {
-                    if (!locale && Services && Services.locale) {
-                        locale = Services.locale.appLocaleAsBCP47 || "";
-                    }
-                } catch (e) {}
-                if (!locale) locale = navigator.language || "en-US";
-                return String(locale).toLowerCase().startsWith("zh")
-                    ? "zh"
-                    : "en";
-            }
-
-            function t(key) {
-                return UI_TEXT[uiLanguage][key] || UI_TEXT.en[key] || key;
+            // Use the plugin's Fluent bundle so the window and its connection
+            // tests follow the same language as the Zotero preferences pane.
+            function t(key, value = "") {
+                return window.arguments[0].getString("editor-" + key, {
+                    args: { value: String(value) },
+                });
             }
 
             function maskApiKeyOptionText(raw) {
@@ -990,9 +826,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             }
 
             function applyLocalization() {
-                uiLanguage = getUiLanguage();
-                document.documentElement.lang =
-                    uiLanguage === "zh" ? "zh-CN" : "en-US";
+                document.documentElement.lang = Zotero.locale || "en-US";
                 document.title = t("windowTitle");
                 document.getElementById("label-service-name").textContent =
                     t("serviceName");
@@ -1266,7 +1100,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             }
 
             function extraFieldLabel(field) {
-                return uiLanguage === "zh" ? field.zh : field.en;
+                return t(field.labelKey);
             }
 
             function findExtraFieldMeta(key) {
@@ -1304,10 +1138,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     return;
                 }
                 const names = catalog.map((field) => field.key).join(", ");
-                hint.textContent = t("extraFieldsHint").replace(
-                    "{fields}",
-                    names,
-                );
+                hint.textContent = t("extraFieldsHint", names);
             }
 
             function bindCustomKeyInput(input, row) {
@@ -1415,6 +1246,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 values.forEach((v) => {
                     const option = document.createElement("option");
                     option.value = v;
+                    if (!unsetOption) option.label = t(v);
                     datalist.appendChild(option);
                 });
                 row.appendChild(datalist);
@@ -1526,6 +1358,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 btn.className = "btn btn-danger";
                 btn.style.padding = "6px 10px";
                 btn.textContent = "×";
+                btn.title = t("deleteRecord");
+                btn.setAttribute("aria-label", btn.title);
                 btn.onclick = function () {
                     container.removeChild(div);
                     refreshExtraFieldSuggestions();
@@ -1967,10 +1801,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     .getElementById("btn-del-service")
                     .addEventListener("click", () => {
                         const val = document.getElementById("service").value;
-                        if (
-                            val &&
-                            confirm(t("confirmDeleteService") + val + "?")
-                        )
+                        if (val && confirm(t("confirmDeleteService", val)))
                             deleteUserItem("service", val);
                     });
                 document

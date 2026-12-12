@@ -1,6 +1,6 @@
 # 翻译环境安装与更新
 
-**v4.1.9** 已发布，默认环境固定使用 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。旧版安装请先核对随包配置，再按对应版本更新。
+当前源码适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。已发布的 **4.2.0** 安装包仍以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
 
 Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
 
@@ -16,13 +16,13 @@ Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python �
 
 新用户无需手工安装 BabelDOC、PyMuPDF 或指定 `pdf2zh_next` 的具体版本。
 
-第一次真正使用 `pdf2zh_next` 时，Server 会：
+当前源码在托管模式启动后后台准备默认 `pdf2zh_next`；首个任务会等待同一准备过程：
 
 1. 沿用已有 uv/conda，没有则创建正式环境（新用户优先 uv）；
 2. 检测 PyPI、USTC、TUNA、阿里云等下载源；
-3. 在当前环境中安装 `pdf2zh_next==2.10.2`、`BabelDOC==0.7.1`、`PyMuPDF==1.28.2` 及其依赖；
+3. 在当前环境中安装 `pdf2zh_next==2.10.2`、`BabelDOC==0.8.2`、`PyMuPDF==1.28.2` 及其依赖；
 4. 检查依赖完整性和 CLI 入口；
-5. 对 `pdf2zh_next` 额外确认 DeepSeek V4 thinking 参数可用。
+5. 对 `pdf2zh_next` 额外确认 DeepSeek V4 thinking 参数可用，再调用 BabelDOC 预热，校验和补齐资源。
 
 这三项关键依赖固定为本轮测试基线。未来升级由后续 Zotero PDF2zh 版本验证后调整，其他传递依赖仍按上游声明解析。
 
@@ -165,13 +165,13 @@ python manage_packages.py update
 
 ## “最新版”的含义
 
-更新工具不会使用 `--no-deps` 绕过上游依赖约束。
+更新工具不会使用全局 `--no-deps`。目前仅为 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` 处理一项明确的上游版本声明冲突：先安装 2.10.2 / 0.7.1 的完整依赖，再安装 0.8.2 及其依赖。其他依赖冲突仍会阻止更新。
 
 因此这里的“更新”准确含义是：
 
-> **安装当前 Zotero PDF2zh 提供的固定测试组合，并遵循上游依赖约束。**
+> **安装当前 Zotero PDF2zh 提供的固定适配组合；除了上述明确的版本覆盖，其余依赖按上游约束检查。**
 
-当前基线为 `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`。BabelDOC 0.7.1 要求 `PyMuPDF>=1.26.7,<2`，因此不会单独将 PyMuPDF 升至 2.x。这不是完整的依赖锁文件；其他传递依赖仍由包管理器解析。
+当前基线为 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`。BabelDOC 0.8.2 要求 `PyMuPDF>=1.26.7,<2`，因此不会单独将 PyMuPDF 升至 2.x。这不是完整的依赖锁文件；其他传递依赖仍由包管理器解析。
 
 ## DeepSeek V4 Thinking
 

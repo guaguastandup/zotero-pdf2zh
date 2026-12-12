@@ -95,11 +95,15 @@ class UxProgressAndCropTests(unittest.TestCase):
         task_manager.add_task(task_id, {"taskId": task_id, "progress": 0, "status": "开始翻译", "message": "正在初始化..."})
 
         execute_mod._parse_progress("Downloading doclayout_yolo.onnx from huggingface.co...", task_id)
-        self.assertIn("正在下载字体与排版模型资源", task_manager.get_task(task_id)["message"])
+        self.assertEqual(task_manager.get_task(task_id)["message"], "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。")
         self.assertEqual(task_manager.get_task(task_id)["progress"], 0)
 
         execute_mod._parse_progress("Auto extracting glossary terms...", task_id)
         self.assertEqual(task_manager.get_task(task_id)["message"], "正在自动提取全文术语表...")
+
+        execute_mod._parse_progress("WARNING:babeldoc.assets.assets:Download file failed, retrying in 1.0 seconds... (Attempt 1/3)", task_id)
+        self.assertEqual(task_manager.get_task(task_id)["message"], "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。")
+        self.assertEqual(task_manager.get_task(task_id)["progress"], 0)
 
         # Once real page translation starts, asset/glossary log noise does not overwrite progress
         execute_mod._parse_progress("translate 5/10", task_id)
@@ -109,6 +113,37 @@ class UxProgressAndCropTests(unittest.TestCase):
         execute_mod._parse_progress("Downloading NotoSansSC-Regular.ttf...", task_id)
         self.assertEqual(task_manager.get_task(task_id)["progress"], 50)
         self.assertEqual(task_manager.get_task(task_id)["message"], "translate 5/10")
+
+    def test_long_upload_names_preserve_layout_and_distinguish_matching_prefixes(self):
+        safe_name = server.PDFTranslator._safe_upload_filename
+        self.assertEqual(safe_name("论文.2026.pdf"), "论文.2026.pdf")
+        prefix = "长标题📚" * 18
+        names = [safe_name(f"{prefix}{n}.LR_dual.pdf") for n in (1, 2)]
+        self.assertNotEqual(*names)
+        self.assertEqual(names[0], safe_name(f"{prefix}1.LR_dual.pdf"))
+        for name in names:
+            self.assertTrue(name.endswith(".LR_dual.pdf"))
+            self.assertNotIn("\ufffd", name)
+            self.assertLessEqual(len((Path(name).stem + ".no_watermark.zh-CN.crop-compare.pdf").encode()), 255)
+        with self.assertRaises(ValueError):
+            safe_name(prefix + "/paper.pdf")
+
+    def test_crop_handles_upload_near_filename_limit_before_publishing(self):
+        out_dir = self.directory / "translated"
+        args = SimpleNamespace(enable_venv=False, wenyi_data_dir=str(self.directory / "wenyi-data"),
+                               wenyi_cache_dir=str(self.directory / "wenyi-cache"))
+        encoded = base64.b64encode(self._make_sample_pdf()).decode("ascii")
+        with patch.object(server, "output_folder", str(out_dir)), patch.object(server, "config_path", {}):
+            client = server.PDFTranslator(args).app.test_client()
+            response = client.post("/crop", json={
+                "fileName": "A" * 249 + ".pdf", "fileContent": encoded, "engine": "pdf2zh_next",
+            })
+        self.assertEqual(response.status_code, 200, response.get_json())
+        name, = response.get_json()["fileList"]
+        self.assertTrue(name.endswith(".cut.pdf"))
+        self.assertLessEqual(len(name.encode()), 255)
+        self.assertTrue((out_dir / name).read_bytes().startswith(b"%PDF"))
+        self.assertFalse(list(out_dir.glob(".job-*")))
 
     def test_crop_endpoint_supports_both_async_accepted_and_legacy_sync_clients(self):
         out_dir = self.directory / "translated"
@@ -523,6 +558,14 @@ class UxProgressAndCropTests(unittest.TestCase):
             self.assertTrue(any(u["fingerprint"] == payload["errorFingerprint"] for u in doc_json["unknownErrors"]))
             self.assertIn("=== Zotero-PDF2zh 脱敏排障报告 ===", doc_json["reportText"])
             self.assertIn(f"#{payload['errorFingerprint']}", doc_json["reportText"])
+
+            english_log = client.get(f"/api/task/{tid}/log?lang=en").get_json()
+            self.assertEqual(english_log["lines"], log_json["lines"])
+            self.assertIn(f"Task ID: {tid}", english_log["reportText"])
+            english_doc = client.get("/api/doctor?lang=en").get_json()
+            self.assertIn("Zotero-PDF2zh redacted diagnostic report", english_doc["reportText"])
+            self.assertIn(f"#{payload['errorFingerprint']}", english_doc["reportText"])
+            self.assertNotIn(fake_secret, english_doc["reportText"])
 
 
 if __name__ == "__main__":

@@ -58,8 +58,15 @@ def check_packages_python_snippet(requirements_list):
 def _serialized_environment(method):
     @wraps(method)
     def wrapped(self, *args, **kwargs):
-        with self._environment_lock:
+        # A cancelled queue entry should not have to wait for another job's
+        # install, nor start its own install when that lock is released.
+        while not self._environment_lock.acquire(timeout=0.2):
+            task_manager.check_cancelled()
+        try:
+            task_manager.check_cancelled()
             return method(self, *args, **kwargs)
+        finally:
+            self._environment_lock.release()
     return wrapped
 
 
@@ -389,6 +396,7 @@ class VirtualEnvManager:
         bin_dir = os.path.join(env_path, "Scripts" if self.is_windows else "bin")
         return bin_dir if os.path.exists(bin_dir) else False
 
+    @_serialized_environment
     def get_python_and_env(self, engine):
         """Resolve one engine without depending on another task's current engine."""
         if not self.ensure_env(engine):
@@ -409,6 +417,7 @@ class VirtualEnvManager:
         env["PYTHONUNBUFFERED"] = "1"
         return python_path, env
 
+    @_serialized_environment
     def _resolved_command(self, command):
         if not command:
             raise ValueError("翻译命令不能为空")

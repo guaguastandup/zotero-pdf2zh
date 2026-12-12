@@ -1,6 +1,6 @@
 # Configuration
 
-This page covers the v4.1.9 source. The release and source builds have different capabilities; see [Installation](./installation.md).
+For the current build, see [settings by field](./settings-reference.md). Check [installation](./installation.md) for differences between source and release builds.
 
 ## Attachment title templates
 
@@ -308,7 +308,7 @@ Useful only when a page range is active, for example together with **Skip Last P
 
 ### OCR Workaround
 
-This primarily improves compatibility with scanned/special PDFs that already contain a text layer; it is not a complete OCR engine.
+This primarily improves compatibility with scanned/special PDFs that already contain a text layer; it is not a complete OCR engine. BabelDOC 0.8.2 defaults to automatic OCR-text handling. Force takes precedence when both legacy options are enabled. In 4.3.0, explicitly turning off both OCR switches skips scanned page detection. Image-only scans still need an external OCR step.
 
 ### Enhance Compatibility
 

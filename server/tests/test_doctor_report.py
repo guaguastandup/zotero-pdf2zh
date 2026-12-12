@@ -6,6 +6,28 @@ from unittest.mock import patch
 from utils.doctor_service import run_server_doctor, task_diagnostic_report, _tail_log_lines
 
 class DoctorReportTests(unittest.TestCase):
+    def test_language_is_request_scoped_and_preserves_raw_evidence(self):
+        secret = "sk-" + "n" * 20
+        task = {"taskId": "a", "status": "失败", "modelName": "Google 翻译",
+                "result": {"errorCode": "API_AUTH_FAILED", "exitCode": 1}}
+        with tempfile.TemporaryDirectory() as directory, \
+                patch("utils.doctor_service.find_existing_environment", return_value=None), \
+                patch("utils.doctor_service.active_log_file", return_value=None):
+            params = dict(root_path=directory, args=SimpleNamespace(enable_venv=True),
+                          server_version="test", output_folder=directory, config_folder=directory,
+                          recent_failures=[task],
+                          task_log_reader=lambda _: [f"服务拒绝请求 Authorization: Bearer {secret}"])
+            report = run_server_doctor(**params, lang="ja-JP")
+            self.assertEqual(report["directories"][0]["detail"], "Writable")
+            self.assertTrue(all("No managed environment" in env["detail"] for env in report["engines"]))
+            text = report["reportText"]
+            for expected in ("Task ID: a", "Model: Google Translate", "Status: failed", "Engine exit code: 1",
+                             "Error code: API_AUTH_FAILED", "服务拒绝请求", "[Folder checks]"):
+                self.assertIn(expected, text)
+            self.assertNotIn(secret, text)
+            self.assertIn("任务 ID: a", run_server_doctor(**params)["reportText"])
+            self.assertEqual(task["status"], "失败")
+
     def test_failure_context_survives_polling_and_is_task_scoped(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory); log=root/'server.log'

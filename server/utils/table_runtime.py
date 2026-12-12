@@ -54,7 +54,7 @@ from utils.table_structure import (
 FLAG = "--zotero-table-mode"
 REFERENCE_FLAG = "--zotero-reference-skip"
 # Legacy Python hooks and native Rust-layout adapters have separate entry points.
-SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4", "0.7.1")
+SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4", "0.7.1", "0.8.2")
 logger = logging.getLogger(__name__)
 
 
@@ -63,7 +63,7 @@ def table_policy_supported():
 
     from packaging.version import Version
 
-    if Version(version("BabelDOC")) == Version("0.7.1") and version("pdf2zh-next") != "2.10.2":
+    if Version(version("BabelDOC")) in {Version("0.7.1"), Version("0.8.2")} and version("pdf2zh-next") != "2.10.2":
         return False
     return Version(version("BabelDOC")) in {
         Version(item) for item in SUPPORTED_BABELDOC_VERSIONS
@@ -289,7 +289,7 @@ def install_table_policy(mode):
         return lambda: None
 
     from importlib.metadata import version
-    if version("BabelDOC") == "0.7.1":
+    if version("BabelDOC") in ("0.7.1", "0.8.2"):
         from utils.table_native import install_native_table_policy
         return install_native_table_policy(mode)
 

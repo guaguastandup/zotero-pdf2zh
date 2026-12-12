@@ -1,184 +1,59 @@
 # Docker 部署
 
-使用 Docker 部署可以避免本地环境配置问题，实现更好的环境隔离。
+本页介绍仓库的 `docker/` 方案。Server 在一个容器中运行，`pdf2zh_next` 任务交给单独的引擎容器执行。[docker2 方案](https://github.com/guaguastandup/zotero-pdf2zh/tree/main/docker2)有独立的 Compose 配置和启动说明。
 
-::: tip Docker 优势
-- 环境隔离，不影响本地 Python 环境
-- 部署快速，一次配置永久使用
-- 易于迁移和备份
-:::
+## 启动服务
 
----
-
-## 前置要求
-
-确保已安装 Docker：
-
-```bash
-docker version
-docker compose version
-```
-
-> 如果显示不了 `docker compose`，可能安装的是老版 `docker-compose`，后续命令把 `docker compose` 换成 `docker-compose` 即可。
-
----
-
-## 快速开始
-
-### 1. 获取部署源码
+先确认 `docker version` 和 `docker compose version` 都能正常运行。Compose 文件挂载了宿主机的 Docker 套接字，以便 Server 启动引擎容器。仅在可信的主机上使用可信镜像。如果仅供本机使用，建议启动前将 `docker-compose.yaml` 中的端口映射从 `"8890:8890"` 改成 `"127.0.0.1:8890:8890"`。
 
 ```sh
 git clone https://github.com/guaguastandup/zotero-pdf2zh.git
 cd zotero-pdf2zh/docker
-```
-
-镜像默认使用当前仓库内的 `server/`，更新脚本随 `docker/` 一起提供。
-
-### 2. 预拉取镜像
-
-```bash
 docker pull awwaawwa/pdfmathtranslate-next:latest
-```
-
-### 3. 启动服务
-
-```bash
 docker compose up -d --build
+docker compose logs --tail=50 pdf2zh-server
 ```
 
-看到类似输出即表示启动成功：
+已有仓库时，直接进入 `docker/` 目录，从拉取引擎镜像开始。在宿主机访问 `http://127.0.0.1:8890/health`，核对运行版本。在 Zotero 中填写宿主机地址，去掉末尾的 `/health`，选择 `pdf2zh_next`，点击「检查连接」，再[试译一页](./configuration.md)。
 
-```
-* Running on http://127.0.0.1:8890
-* Running on http://172.18.0.2:8890
-```
+如果宿主机端口冲突，只需更改端口映射中的宿主机端口，并在 Zotero 填写对应地址。例如，`"127.0.0.1:8891:8890"` 对应 `http://127.0.0.1:8891`。
 
-### 常用命令
-
-```bash
-docker start zotero-pdf2zh    # 启动
-docker stop zotero-pdf2zh     # 停止
-docker logs -f zotero-pdf2zh  # 查看实时日志
-```
-
----
-
-## 切换为 pdf2zh 引擎
-
-默认使用 pdf2zh_next，如需切换为 pdf2zh：
-
-### 1. 预拉取镜像
-
-```bash
-docker pull byaidu/pdf2zh:1.9.6
-```
-
-### 2. 修改 Dockerfile
-
-找到：
-
-```dockerfile
-ZOTERO_PDF2ZH_FROM_IMAGE=awwaawwa/pdfmathtranslate-next:latest
-```
-
-改为：
-
-```dockerfile
-ZOTERO_PDF2ZH_FROM_IMAGE=byaidu/pdf2zh:1.9.6
-```
-
-### 3. 修改 docker-compose.yaml
-
-找到：
-
-```yaml
-ZOTERO_PDF2ZH_FROM_IMAGE: awwaawwa/pdfmathtranslate-next:latest
-```
-
-改为：
-
-```yaml
-ZOTERO_PDF2ZH_FROM_IMAGE: byaidu/pdf2zh:1.9.6
-```
-
-### 4. 重构启动
-
-```bash
-docker compose down
-docker compose up -d --build
-```
-
----
-
-## 使用指定的 Server 包
-
-镜像默认从本地源码构建。需要指定版本时，在 `docker/` 下的 `.env` 中设置：
-
-```dotenv
-ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL=https://github.com/guaguastandup/zotero-pdf2zh/releases/download/v4.1.8/server.zip
-```
-
-可通过 `ZOTERO_PDF2ZH_GITHUB_PROXY_PREFIX` 指定 URL 代理前缀。
-
-## 其他部署方式
-
-- **Docker Hub 镜像**: [vanxv/zotero-pdf2zh](https://hub.docker.com/r/vanxv/zotero-pdf2zh)
-- **Homebrew 部署** (macOS/Linux): [NightWatcher314/zotero-pdf2zh-server](https://github.com/NightWatcher314/zotero-pdf2zh-server)
-
----
-
-## 下一步
-
-- [配置说明](/zh/guide/configuration) - 插件和服务配置
-- [常见问题](/zh/guide/faq/) - 遇到问题？
-
-## 主动更新（无需在容器中输入 y/n）
-
-在**宿主机**的 `docker` 目录执行，先等待正在进行的翻译完成。
-
-macOS / Linux：
+下列命令分别用于查看实时日志、停止和重新启动服务。
 
 ```sh
-sh update.sh          # 默认只更新 Server 镜像
-sh update.sh all      # 同时拉取 Compose 配置指定的翻译引擎镜像
+docker compose logs -f pdf2zh-server
+docker compose stop pdf2zh-server
+docker compose start pdf2zh-server
 ```
 
-Windows PowerShell：
+配置和译文保存在宿主机的 `docker/config/` 与 `docker/translated/` 目录。迁移前请备份。
 
-```powershell
-.\update.ps1
-.\update.ps1 all
-```
+## 选择 Server 与引擎版本
 
-脚本先检查 Compose 配置，再无缓存构建并拉取基础镜像，成功后重建
-`pdf2zh-server` 服务。不执行 `down -v` 或清理卷；已有 `config` 和 `translated`
-挂载保留。构建或引擎拉取失败时不重启现有服务。重建阶段会短暂中断服务，
-不是零停机更新。最后检查 `docker compose logs --tail=50 pdf2zh-server` 确认启动成功。
+默认构建会复制当前仓库的 `server/`。如需指定发行版，请在 `docker/.env` 中将 `ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL` 设置为该版本 `server.zip` 的完整下载地址。可通过 `ZOTERO_PDF2ZH_GITHUB_PROXY_PREFIX` 为这次下载添加代理前缀。修改后重新构建镜像。
 
-脚本从当前检出的源码构建镜像。使用 Git 更新仓库后执行脚本即可部署该次修改。
-设置了明确的 Server ZIP 下载地址时，脚本会继续使用该地址。
+Compose 的 `ZOTERO_PDF2ZH_FROM_IMAGE` 指定引擎镜像。当前启动脚本调用 `pdf2zh_next`，请使用提供该命令且依赖兼容的镜像。仅替换镜像名无法切换至旧版 `pdf2zh` 或 Wenyi。使用其他引擎可参考[本地安装指南](./installation.md)。
 
-Docker 内不要运行 `python update_packages.py` 来替代镜像更新：该工具管理
-uv/Conda 环境，不负责重建 Docker 镜像。运行容器内直接改包也会在重建后丢失。
+引擎镜像的 `latest` 标签会独立更新。使用[依赖特定 BabelDOC 版本的选项](./babeldoc-0.8.2.md)前，先核对镜像中的实际包版本。本地托管环境的 `python update_packages.py` 无法更新 Docker 镜像。
 
-### charset / Requests 版本诊断
+## 在宿主机上主动更新
 
-需要区分 `charset-normalizer` 与 `chardet`。2026-11-25 核对，前者最新为
-3.5.3，仍满足 Requests 的 `>=2,<4`；后者为 7.7.0，可能超出旧 Requests 的
-`>=3.0.2,<6` 检查范围。不能仅凭警告里同时出现 charset 就判断前者过高。
+等翻译结束后，将仓库更新至需要的版本，或修改固定的 Server ZIP 下载地址。进入 `docker/` 目录，按平台和更新范围选择一条命令执行。
 
-使用实际报错环境自带的包查询命令。Docker 的 Server 和子引擎是不同容器，应在报错对应的镜像中检查：
+| 更新范围 | macOS 或 Linux | Windows PowerShell |
+| --- | --- | --- |
+| 仅重新构建 Server | `sh update.sh` | `.\update.ps1` |
+| 同时拉取配置的引擎镜像 | `sh update.sh all` | `.\update.ps1 all` |
+
+脚本先检查 Compose 配置并构建镜像，再重建 Server 容器。构建或引擎拉取失败时，现有服务继续运行。重建期间会短暂中断服务，已有挂载保留。完成后检查 `docker compose logs --tail=50 pdf2zh-server` 和 `/health`。容器内发现新版时只提示，无需在容器里输入 y/n。
+
+## 依赖警告排查
+
+先确认错误来自 Server 容器还是引擎容器。遇到 Requests 的字符编码警告时，在实际报错的环境中分别核对 `charset-normalizer` 与 `chardet`。如果使用其他引擎镜像，请替换第二条命令中的镜像名。
 
 ```sh
 docker compose exec -T pdf2zh-server python -m pip show requests charset-normalizer chardet
-# 子引擎请将镜像名换成实际配置值。
 docker run --rm --entrypoint python awwaawwa/pdfmathtranslate-next:latest -m pip show requests charset-normalizer chardet
 ```
 
-源码安装的引擎版本约束在 `server/config/venv.json.example`，实际环境使用 `server/config/venv.json`。如需修正已确认的依赖组合，应通过该配置和现有环境管理流程处理。Docker 镜像的依赖由对应镜像构建配置管理。
-
-若镜像没有 pip，可用 Python 的 `importlib.metadata.version()` 查询。
-确认包名、Requests 版本及警告全文后再选择兼容组合，不盲目升级或降级。
-
-Server 统一更新策略：Docker 默认使用 `--update-mode=notify`，发现新版只在日志提示，不等待输入、不自动更新。
-普通源码用户也可选择 `notify`、`prompt` 或 `off`。旧参数 `--check_update=False` 优先关闭检查。
+没有 pip 时可用 Python 的 `importlib.metadata.version()` 查询。确认具体依赖冲突后，调整镜像或构建配置并重新构建。直接在运行中的容器里改包，重建后可能丢失。另见[分阶段排障](./faq/by-stage.md)。

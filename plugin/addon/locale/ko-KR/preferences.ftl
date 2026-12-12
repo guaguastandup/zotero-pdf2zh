@@ -1,0 +1,137 @@
+pref-title = Zotero PDF2zh
+pref-help = { $name } 버전 { $version } { $time }
+
+pref-config = Zotero PDF2zh 설정
+pref-config-basic = PDF2zh 번역 설정
+pref-serverip = 서버 주소
+pref-engine = 번역 엔진
+pref-engine-wenyi-note = Wenyi는 DeepSeek을 사용하는 실험적 엔진입니다. 추가 단계는 필요할 때만 켜세요. 문서가 길면 시간과 토큰이 많이 소요될 수 있습니다.
+pref-wenyi-pipeline-title = Wenyi 번역 단계
+pref-wenyi-service = 번역 서비스 (현재 DeepSeek만 지원)
+pref-wenyi-prompt-genre = 번역 문체
+pref-wenyi-prompt-genre-academic =
+    .label = 학술
+pref-wenyi-prompt-genre-literary =
+    .label = 문학
+pref-wenyi-book-understanding = 번역 전 문서 전체 분석
+pref-wenyi-translation-mode = 세 가지 번역 초안 통합
+pref-wenyi-polish = 번역 다듬기
+pref-wenyi-review = 문서 전체 검토
+pref-wenyi-annotation-alignment = 주석과 링크 위치 맞춤
+pref-wenyi-bilingual-order = 대역 순서 (왼쪽부터)
+pref-wenyi-target-first =
+    .label = 번역 먼저
+pref-wenyi-source-first =
+    .label = 원문 먼저
+pref-service = 번역 서비스
+pref-threadNum = 번역 스레드 수
+pref-qps = 초당 최대 요청 수 (QPS)
+pref-poolSize = 최대 동시 작업 수 (0이면 QPS 사용)
+pref-attachment-naming = 첨부 파일 제목
+pref-rename = 번역 후 첨부 파일 제목 변경
+pref-rename-style = 제목 형식
+pref-rename-style-short =
+    .label = 짧은 제목 - 서비스 - 유형
+pref-rename-style-short-or-prefix =
+    .label = 짧은 제목 우선 - 서비스 - 유형
+pref-rename-style-prefix =
+    .label = 제목 앞부분 - 연도 - 서비스 - 유형
+pref-rename-style-full =
+    .label = 전체 제목 - 서비스 - 유형
+pref-rename-style-custom =
+    .label = 사용자 지정 서식
+pref-rename-example-shortTitle = 예시　LLM Survey-siliconflowfree-mono
+pref-rename-example-shortTitleOrPrefix = 짧은 제목이 없으면 위에서 지정한 단어 수를 사용합니다. 예시　{ $prefix }-siliconflowfree-mono
+pref-rename-example-titlePrefix = 예시　{ $prefix }-2024-siliconflowfree-mono
+pref-rename-example-fullTitle = 예시　Attention Is All You Need-siliconflowfree-mono
+pref-rename-example-custom = 서식 예시　{ $example }
+pref-rename-prefix-length = 앞부분 단어 수
+pref-rename-template = 제목 서식
+pref-showProgress = Zotero에서 번역 진행 상황 표시
+pref-skipLastPages = 끝에서 건너뛸 페이지 수
+
+pref-sourceLang = 원문 언어
+pref-targetLang = 번역 언어
+
+# pdf1x
+pref-babeldoc = BabelDOC 사용 (실험적)
+pref-skipSubsetFonts = 글꼴 전체 포함 (표시 오류를 줄일 수 있지만 파일 크기가 커짐)
+pref-fontFile = 글꼴 파일 선택
+pref-clear =
+    .label = 지우기
+
+# pdf2x
+pref-ocr = OCR 호환 모드 강제 사용 (권장하지 않음)
+pref-autoOcr = OCR 호환 모드 자동 사용
+pref-transFirst = 대역 파일에서 번역 먼저 표시 (나란히 볼 때 왼쪽)
+pref-next-output = 레이아웃 및 출력 파일
+pref-next-content = 표, 수식 및 참고 문헌
+pref-next-glossary = 용어집
+pref-next-scans = 스캔 문서 및 OCR
+pref-next-advanced = 호환성 및 캐시
+pref-noWatermark = 워터마크 없이 출력 (이전 엔진용)
+pref-fontFamily = 글꼴
+pref-dualMode = 대역 표시 방식
+pref-pdf1x-config-title = pdf2zh 1.x 설정
+pref-pdf2x-config-title = pdf2zh 2.x 설정
+pref-dualMode-lr =
+    .label = 좌우 배치
+pref-dualMode-tb =
+    .label = 원문과 번역을 한 페이지씩 번갈아 표시
+pref-saveGlossary = 자동 추출한 용어집 저장
+pref-disableGlossary = 용어 자동 추출 끄기
+
+pref-glossary-file-choose = CSV 선택
+pref-glossary-file-template = 서식
+pref-glossary-file-clear = 제거
+pref-glossary-file-help = 서식에 용어를 입력한 뒤 CSV를 선택하세요. 용어는 설정에 저장됩니다. 파일을 수정했다면 다시 가져오세요.
+pref-noDual = 대역 PDF(Dual) 생성 안 함
+pref-noMono = 번역 전용 PDF(Mono) 생성 안 함
+pref-skipClean = 정리 단계 건너뛰기 (호환성 향상)
+pref-disableRichTextTranslate = 서식 있는 텍스트 번역 끄기
+pref-enhanceCompatibility = 호환성 강화 (정리와 서식 번역을 건너뛰며 번역이 먼저 올 수 있음)
+pref-translateTableText = 표 안의 텍스트 번역 (실험적)
+pref-skipReferences = 참고 문헌 목록 번역 건너뛰기 (실험적, 본문 인용에는 영향 없음)
+pref-prettierTables = 표 레이아웃 개선
+pref-onlyIncludeTranslatedPage = 페이지 선택 시 번역한 페이지만 유지
+
+pref-gen = 기본 생성 파일
+pref-open = 생성 후 열기
+pref-mono = 번역 전용 PDF(Mono)
+pref-dual = 대역 PDF(Dual)
+pref-mono-cut = 번역만 한 단으로 배치 (모바일용)
+pref-dual-cut = 대역 한 단 배치 (모바일용)
+pref-crop-compare = 대역 좌우 배치 (세로로 분할 후 결합)
+pref-compare = 대역 좌우 배치 (바로 결합)
+
+pref-llmapi-services = 번역 서비스 설정
+pref-llmapi-add = 추가
+pref-llmapi-remove = 삭제
+pref-llmapi-edit = 편집
+pref-llmapi-activate = 활성화
+pref-llmapi-totop = 맨 위로
+pref-check-connection = 연결 확인
+pref-open-web-dashboard = 웹 모니터
+pref-ignoreCache = 캐시를 무시하고 다시 번역 (추가 요금 발생 가능, 기본값 꺼짐)
+
+pref-mathCompatibility = 수식 호환성 개선 (실험적, 근호·변수·분수선)
+
+pref-wenyi-book-understanding-description = 번역 전 분석에 추가 모델 호출과 시간, 토큰이 필요합니다. 기본값은 꺼짐입니다.
+pref-wenyi-translation-mode-description = 여러 초안을 종합하고 다듬기 단계도 켭니다. 시간과 토큰 사용량이 크게 늘어납니다. 기본값은 꺼짐입니다.
+pref-wenyi-polish-description = 모델을 추가로 호출해 첫 번역을 다듬습니다. 기본값은 꺼짐입니다.
+pref-wenyi-review-description = 번역문을 검토하고 여러 차례 수정할 수 있습니다. 긴 문서는 시간이 오래 걸립니다. 기본값은 꺼짐입니다.
+pref-wenyi-annotation-alignment-description = 주석과 링크의 위치를 맞추는 단계를 추가합니다. 기본값은 꺼짐입니다.
+
+pref-rename-template-fields = { $title } 제목 · { $prefix } 앞부분 · { $short } 짧은 제목 · { $author } 저자 · { $year } 연도 · { $service } 서비스 · { $type } 유형. { $count }는 처음 5개 단어입니다.
+
+pref-service-config-hint = 아래 LLM API 설정에서 API 키를 추가하고 활성화하세요. 서버에서 이미 설정했다면 이 안내를 무시해도 됩니다.
+pref-dual-input-hint = 오른쪽 목록에서 선택하거나 왼쪽 칸에 언어 코드나 사용자 지정 서비스 이름을 입력하세요.
+pref-next-output-advanced = 고급 출력 설정 (기본값 권장)
+pref-llmapi-title = LLM API 설정
+pref-llmapi-desc = 번역 서비스 API 키를 추가하세요. 행을 두 번 클릭해 편집하고 활성화하면 위 목록에서 사용할 수 있습니다.
+pref-notice-title = 참고
+pref-notice-server = 🌷 번역 전 서버를 시작하고 번역 중에는 터미널을 열어 두세요. 플러그인과 서버를 함께 업데이트하세요.
+pref-notice-github-label = 🌷 GitHub
+pref-notice-gitee-label = 🌷 Gitee
+pref-notice-docs-label = 🌷 문서
+pref-notice-free = 🌷 이 플러그인은 무료 오픈 소스입니다. 프로젝트 홈페이지에서 커뮤니티 링크를 확인하세요.

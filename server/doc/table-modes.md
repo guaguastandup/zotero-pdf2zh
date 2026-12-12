@@ -25,8 +25,7 @@ and malformed capability responses remain errors and do not change preferences.
 | `fixed` | Text-only structural analysis, bounded translation and source-aware layout; restore source when replacement cannot fit safely. |
 | `adaptive` | Reserved in the client type, not exposed in the UI and rejected by Server. |
 
-The adapter targets the pdf2zh-next Python engine with BabelDOC **0.6.2 or 0.6.4**,
-tested with pdf2zh-next **2.9.0**. Other BabelDOC versions fall back to the native
+The legacy Python-IL adapter targets pdf2zh-next **2.9.0** with BabelDOC **0.6.2 or 0.6.4**. A separate native-layout adapter supports pdf2zh-next **2.10.2** with BabelDOC **0.7.1 or 0.8.2** (see below). Unknown BabelDOC versions fall back to the native
 table-text path with a warning that includes the detected version. The CLI
 enables `--translate-table-text` for that invocation because enhanced requests
 disable the native option in their config. No private table hooks or worker
@@ -34,10 +33,15 @@ wrappers are installed on fallback, and saved preferences are unchanged.
 This fallback applies to both explicit modes, including `preserve`; it uses
 native behavior rather than promising to retain original table glyphs.
 See `babeldoc-0.6.4-compatibility.md` for the 2026-11-02 comparison scope and limits.
-Standalone Windows executables, other engines and OCR-workaround input are
-explicitly unsupported. This is not complete grid/merged-cell reconstruction.
+Standalone Windows executables, other engines and forced OCR mode are
+explicitly unsupported. BabelDOC 0.7.1 and 0.8.2 allow automatic OCR. When OCR actually
+activates, the adapter leaves table layout to the native engine. This is not complete grid/merged-cell reconstruction.
 
-## Processing and grouping
+## Native-layout path (0.7.1 / 0.8.2)
+
+`preserve` keeps detected tables; `fixed` exposes safely assigned cells to native translation and typesetting. Numbers and code-like labels remain protected. Simple borderless tables use conservative column inference. Rotated/cropped pages, image-overlapping or ambiguous cells retain source content. Complex merged cells and semantic grouping are not equivalent to the legacy implementation below. The published 4.2.0 release introduced the 0.7.1 path; current source extends it to 0.8.2.
+
+## Legacy Python-IL processing and grouping (0.6.x)
 
 1. Extract native table-region glyphs. Preserve rotated text as an obstacle.
 2. Infer persistent gutters and conservative local cells/labels using repeated

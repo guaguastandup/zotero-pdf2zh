@@ -1,9 +1,5 @@
 # Translation Service
 
-::: tip Coming Soon
-English documentation is under construction. Please switch to Chinese for complete documentation.
-:::
-
 ## Can I use without API configuration?
 
 Yes! Use **siliconflowfree** service with pdf2zh_next engine for free translation (may have some omissions).

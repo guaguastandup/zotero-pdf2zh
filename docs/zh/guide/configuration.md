@@ -2,7 +2,7 @@
 
 逐项查阅设置及默认值，请看[插件设置字段说明](./settings-reference.md)。
 
-本文说明 v4.1.9 源码中的设置。源码版新增功能请以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
+完整说明见[设置字段说明](./settings-reference.md)。源码版新增功能请以实际安装的插件选项和 Server 的 `/health` 能力为准，详见[安装指南](./installation.md)。
 
 ## 附件标题模板
 
@@ -197,7 +197,7 @@ LR dual 执行 Crop 或 Crop-Compare 时，Server 会先内部转换为适合处
 
 ### OCR Workaround
 
-该选项主要改善已经具有文字层的特殊/扫描类 PDF 的兼容性，并不是完整 OCR 引擎。
+该选项主要改善已经具有文字层的特殊/扫描类 PDF 的兼容性，并不是完整 OCR 引擎。BabelDOC 0.8.2 默认自动处理 OCR 文字层；强制与自动同时开启时，强制优先。在 4.3.0 中明确关闭两项时，Server 会跳过扫描件检测。纯图片扫描件仍需先用其他工具生成文字层。
 
 ### 增强兼容性
 

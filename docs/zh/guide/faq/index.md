@@ -1,7 +1,7 @@
 # 常见问题（FAQ）
 
 ::: tip 提问前请阅读
-确保已经阅读过常见问题。确定问题为新问题后，将终端报错复制到 txt 文件，并截图 Zotero 插件设置端配置。
+先[按阶段排查](./by-stage.md)。反馈时附上版本与本次任务对应的日志，分享前遮住 API Key、文件名和个人路径。
 :::
 
 ---
@@ -75,7 +75,7 @@
 
 **常见问题**：
 - 插件安装后无反应 → 重启 Zotero
-- 插件版本不兼容 → 确保使用最新插件 v4.1.x，以及受支持的 Zotero 版本（7 / 8 / 9 / 10）
+- 插件版本不兼容 → 核对 Zotero 版本，使用同一发布版本的插件和 Server，详见[安装说明](../installation.md)
 
 ---
 
@@ -123,7 +123,7 @@
 4. **仍未解决**
    - 阅读 [有效提问指南](./asking-questions.md)
    - 在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 提问
-   - 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
+   - 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#community)
 
 ---
 
@@ -142,7 +142,7 @@
 ## 获取更多帮助
 
 - 💬 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
-- 👥 在 [仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件) 查看目前可加入的群和入群口令。
+- 👥 在 [仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#community) 查看目前可加入的群和入群口令。
 
 ::: warning 提问规则
 确保已经阅读过 issue 区和常见问题文档，重复问题不会得到回复。

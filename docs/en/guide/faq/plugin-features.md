@@ -1,14 +1,8 @@
 # Plugin Features
 
-::: tip Coming Soon
-English documentation is under construction. Please switch to Chinese for complete documentation.
-:::
-
 ## Scanned PDF detected, translation failed
 
-**Cause**: pdf2zh/pdf2zh_next does not provide OCR functionality directly.
-
-**Solution**: Use other tools to OCR the scanned PDF first, then translate with the plugin.
+Try selecting text on a single page. For image-only documents, check the [OCR options](../settings-reference.md) for your engine. If text is still missing, run OCR on a copy and try the searchable copy.
 
 ## Translation Options
 

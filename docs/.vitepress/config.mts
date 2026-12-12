@@ -28,7 +28,7 @@ export default defineConfig({
       lang: 'zh-CN',
       themeConfig: {
         nav: [
-          { text: '快速开始', link: '/zh/' },
+          { text: '快速开始', link: '/zh/guide/quick-start' },
           { text: '安装', link: '/zh/guide/installation' },
           { text: '配置', link: '/zh/guide/configuration' },
           { text: '常见问题', link: '/zh/guide/faq/' },
@@ -43,6 +43,7 @@ export default defineConfig({
               text: '入门',
               items: [
                 { text: '安装指南', link: '/zh/guide/installation' },
+                { text: '快速开始', link: '/zh/guide/quick-start' },
                 { text: '让 Agent 帮你安装', link: '/zh/guide/agent-install' },
                 { text: 'Docker 部署', link: '/zh/guide/docker' },
                 { text: 'Homebrew 部署', link: '/zh/guide/homebrew' }
@@ -53,10 +54,13 @@ export default defineConfig({
               items: [
                 { text: '基础配置', link: '/zh/guide/configuration' },
                 { text: '设置字段说明', link: '/zh/guide/settings-reference' },
+                { text: '附件标题', link: '/zh/guide/attachment-naming' },
                 { text: '文译（Wenyi）', link: '/zh/guide/wenyi' },
+                { text: '功能对照与语言支持', link: '/zh/guide/compatibility' },
                 { text: '翻译选项', link: '/zh/guide/translation-options' },
                 { text: '额外参数', link: '/zh/guide/extra-params' },
-                { text: '包更新', link: '/zh/guide/package-update' }
+                { text: '包更新', link: '/zh/guide/package-update' },
+                { text: 'BabelDOC 0.8.2 适配', link: '/zh/guide/babeldoc-0.8.2' }
               ]
             },
             {
@@ -128,6 +132,7 @@ export default defineConfig({
     en: {
       label: 'English',
       lang: 'en-US',
+      link: '/en/',
       title: "Zotero PDF2zh",
       description: "Translate PDFs using PDF2zh and PDF2zh_next in Zotero",
       themeConfig: {
@@ -147,17 +152,24 @@ export default defineConfig({
               text: 'Getting Started',
               items: [
                 { text: 'Installation', link: '/en/guide/installation' },
-                { text: 'Docker Deployment (中文)', link: '/zh/guide/docker' },
-                { text: 'Homebrew Deployment (中文)', link: '/zh/guide/homebrew' }
+                { text: 'Quick Start', link: '/en/guide/quick-start' },
+                { text: 'Agent Setup', link: '/en/guide/agent-install' },
+                { text: 'Docker Deployment', link: '/en/guide/docker' },
+                { text: 'Homebrew Deployment', link: '/en/guide/homebrew' }
               ]
             },
             {
               text: 'Configuration',
               items: [
                 { text: 'Basic Configuration', link: '/en/guide/configuration' },
+                { text: 'Settings Reference', link: '/en/guide/settings-reference' },
+                { text: 'Attachment Titles', link: '/en/guide/attachment-naming' },
+                { text: 'Wenyi', link: '/en/guide/wenyi' },
+                { text: 'Features and Languages', link: '/en/guide/compatibility' },
                 { text: 'Translation Options', link: '/en/guide/translation-options' },
                 { text: 'Extra Parameters', link: '/en/guide/extra-params' },
-                { text: 'Package Update', link: '/en/guide/package-update' }
+                { text: 'Package Update', link: '/en/guide/package-update' },
+                { text: 'BabelDOC 0.8.2 Compatibility', link: '/en/guide/babeldoc-0.8.2' }
               ]
             },
             {
@@ -165,7 +177,7 @@ export default defineConfig({
               collapsed: false,
               items: [
                 { text: 'Categories', link: '/en/guide/faq/' },
-                { text: 'By Stage (中文)', link: '/zh/guide/faq/by-stage' },
+                { text: 'By Stage', link: '/en/guide/faq/by-stage' },
                 { text: 'Virtual Environment', link: '/en/guide/faq/virtual-env' },
                 { text: 'Network', link: '/en/guide/faq/network' },
                 { text: 'Environment', link: '/en/guide/faq/environment' },
@@ -228,8 +240,6 @@ export default defineConfig({
   },
 
   themeConfig: {
-    // Some guides exist in only one language. Switch to the selected language’s home.
-    i18nRouting: false,
     socialLinks: [
       { icon: 'github', link: 'https://github.com/guaguastandup/zotero-pdf2zh' }
     ],

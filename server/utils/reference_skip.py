@@ -12,7 +12,7 @@ import re
 from importlib.metadata import PackageNotFoundError, version
 
 logger = logging.getLogger(__name__)
-SUPPORTED_PAIRS = {("2.9.0", "0.6.4"), ("2.10.2", "0.7.1")}
+SUPPORTED_PAIRS = {("2.9.0", "0.6.4"), ("2.10.2", "0.7.1"), ("2.10.2", "0.8.2")}
 
 REFERENCE_HEADINGS = {
     "references", "reference list", "bibliography", "works cited",
@@ -51,7 +51,7 @@ def policy_supported() -> bool:
 
 def warn_native_fallback() -> None:
     logger.warning(
-        "参考文献跳过仅验证 pdf2zh-next 2.9.0/BabelDOC 0.6.4 和 2.10.2/0.7.1；"
+        "参考文献跳过仅验证 pdf2zh-next 2.9.0/BabelDOC 0.6.4 和 2.10.2/(0.7.1、0.8.2)；"
         "当前环境未经验证，本次使用原生翻译（不会修改安装的引擎）。",
     )
     # 短标记走 stdout, server 端据此更新任务消息, 用户在 Zotero 里就能
@@ -423,7 +423,7 @@ def install_reference_skip_policy():
         return lambda: None
 
     from packaging.version import Version
-    if Version(version("BabelDOC")) == Version("0.7.1"):
+    if Version(version("BabelDOC")) in {Version("0.7.1"), Version("0.8.2")}:
         from utils.reference_layout import install_reference_layout_policy
         return install_reference_layout_policy()
 

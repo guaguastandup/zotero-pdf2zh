@@ -440,7 +440,7 @@
       <div class="modal-container">
         <div class="modal-header">
           <div class="modal-title" id="pdfModalTitle">PDF 预览</div>
-          <button class="close-modal" onclick="closePdfPreview()">&#215;</button>
+          <button class="close-modal" data-i18n-title="closePreview" onclick="closePdfPreview()">&#215;</button>
         </div>
         <div class="modal-body">
           <iframe class="pdf-frame" id="pdfFrame" src=""></iframe>
@@ -474,13 +474,9 @@
       <!-- ==================== Tab: 帮助与信息 ==================== -->
       <div class="tab-content" id="tab-help">
         <div class="notice-banner" id="helpNoticeBanner">
-          <strong>欢迎访问项目主页：</strong>
-          <a href="https://github.com/guaguastandup/zotero-pdf2zh" target="_blank">GitHub 仓库</a>
-          （国内用户可访问 <a href="https://gitee.com/guaguastandup/zotero-pdf2zh" target="_blank">Gitee 镜像</a>）<br>
-          <strong>&#9888;&#65039; 遇到问题？</strong> 可先切换到上方「环境自检与排障」页一键检查环境并复制脱敏排障报告，或前往
-          <a href="https://zotero-pdf2zh.github.io" target="_blank">官方文档</a>
-          查看使用教程和常见问题汇总。
-          <strong>注意：</strong>第三方教程可能已过时，请以官方文档为准。
+          <strong data-i18n="helpTrouble">遇到问题？</strong>
+          <span data-i18n="helpTroubleHint">请先查看使用教程和常见问题。反馈时可在「环境自检与排障」复制脱敏报告。</span>
+          <a href="https://zotero-pdf2zh.github.io/" data-i18n="linkDocsTitle" target="_blank">官方文档</a>
         </div>
         <div class="help-grid">
           <div class="help-card">
@@ -531,11 +527,11 @@
                 <div class="link-desc" data-i18n="tipKeepOpenDesc">关闭终端会中断正在进行的翻译任务</div>
               </li>
               <li>
-                <strong data-i18n="tipDoctorTitle">报错排障只需复制脱敏报告</strong>
-                <div class="link-desc" data-i18n="tipDoctorDesc">在「环境自检与排障」标签页点击「复制脱敏排障报告」，即可汇总环境、包版本与最近错误指纹（自动隐藏 API Key）</div>
+                <strong data-i18n="tipDoctorTitle">翻译失败时，先查看本次任务日志</strong>
+                <div class="link-desc" data-i18n="tipDoctorDesc">在任务卡片上点「复制本次脱敏日志」。如需环境信息，再到「环境自检与排障」复制报告。分享前请核对文件名和个人信息。</div>
               </li>
               <li>
-                <strong>QQ 交流群：11 群 1043819190 / 12 群 635857533 / 13 群 817752536</strong>
+                <strong><span data-i18n="tipCommunityTitle">QQ 交流群</span> · 1043819190 / 635857533 / 817752536</strong>
                 <div class="link-desc" data-i18n="tipCommunityDesc">入群口令：github（最新群号见 GitHub / Gitee 仓库主页）| 提问前请先查阅文档和常见问题</div>
               </li>
             </ul>
@@ -562,14 +558,14 @@
                 </select>
               </div>
               <div class="sound-controls" style="display:flex;gap:8px;align-items:center;">
-                <label class="sound-toggle" id="soundBtn" title="开启/关闭提示音">
+                <label class="sound-toggle" id="soundBtn" data-i18n-title="soundToggle" title="开启/关闭提示音">
                   <input type="checkbox" id="soundCheckbox" checked />
                   <span id="soundIcon">&#128276;</span>
                   <span id="soundText">提示音</span>
                 </label>
                 <input type="file" id="soundUploadInput" accept="audio/*" style="display:none" onchange="handleSoundUpload(this)" />
                 <button class="action-btn" id="soundUploadBtn" onclick="document.getElementById('soundUploadInput').click()" style="padding:4px 8px">&#128194; 上传</button>
-                <button class="action-btn" id="soundResetBtn" onclick="resetDefaultSound()" style="padding:4px 8px">&#8634;</button>
+                <button class="action-btn" id="soundResetBtn" data-i18n-title="soundReset" onclick="resetDefaultSound()" style="padding:4px 8px">&#8634;</button>
               </div>
               <div class="segmented" id="taskFilter">
                 <button class="seg-btn active" data-filter="active" data-i18n="filterActive">进行中</button>
@@ -607,7 +603,7 @@
           <div class="status-header">
             <div>
               <div class="status-title" data-i18n="doctorTitle">环境自检与脱敏排障报告</div>
-              <div class="status-subtitle" data-i18n="doctorSubtitle">自动检查目录权限、磁盘空间、Python 虚拟环境包版本与最近错误指纹（已自动隐藏 API Key 与本地用户名）</div>
+              <div class="status-subtitle" data-i18n="doctorSubtitle">检查目录权限、磁盘空间、翻译环境和最近错误。分享报告前请检查个人信息。</div>
             </div>
             <div class="status-actions">
               <span class="status-badge idle" id="doctorStatusBadge" data-i18n="doctorNotRun">尚未检查</span>
@@ -642,6 +638,12 @@
           helpLinks: "相关链接",
           helpServerInfo: "当前服务信息",
           helpTips: "使用提示",
+          helpTrouble: "遇到问题？",
+          helpTroubleHint: "请先查看使用教程和常见问题。反馈时可在「环境自检与排障」复制脱敏报告。",
+          tipCommunityTitle: "QQ 交流群",
+          soundToggle: "开启/关闭提示音",
+          soundReset: "恢复默认提示音",
+          closePreview: "关闭预览",
           loading: "加载中...",
           ftMonoDesc: "纯译文 - 仅包含翻译后的内容",
           ftDualDesc: "双语对照 - 原文与译文上下对照排列",
@@ -659,8 +661,8 @@
           tipQueueDesc: "可在「翻译任务」页随时切换最大并行数（1~4）。默认为 1 可避免触发大模型限流（429），超出自动排队并可随时取消",
           tipKeepOpenTitle: "翻译期间请勿关闭服务器终端窗口",
           tipKeepOpenDesc: "关闭终端会中断正在进行的翻译任务",
-          tipDoctorTitle: "报错排障只需复制脱敏报告",
-          tipDoctorDesc: "在「环境自检与排障」标签页点击「复制脱敏排障报告」，即可汇总环境、包版本与最近错误指纹（自动隐藏 API Key）",
+          tipDoctorTitle: "翻译失败时，先查看本次任务日志",
+          tipDoctorDesc: "在任务卡片上点「复制本次脱敏日志」。如需环境信息，再到「环境自检与排障」复制报告。分享前请核对文件名和个人信息。",
           tipCommunityDesc: "入群口令：github（最新群号见 GitHub / Gitee 仓库主页）| 提问前请先查阅文档和常见问题",
           tasksTitle: "当前翻译任务",
           concurrencyLabel: "并行任务",
@@ -680,7 +682,7 @@
           btnClear: "清空记录",
           noHistory: "暂无翻译记录",
           doctorTitle: "环境自检与脱敏排障报告",
-          doctorSubtitle: "自动检查目录权限、磁盘空间、Python 虚拟环境包版本与最近错误指纹（已自动隐藏 API Key 与本地用户名）",
+          doctorSubtitle: "检查目录权限、磁盘空间、翻译环境和最近错误。分享报告前请检查个人信息。",
           doctorNotRun: "尚未检查",
           btnRunDoctor: "立即自检",
           btnRerunDoctor: "重新自检",
@@ -757,6 +759,12 @@
           helpLinks: "Links",
           helpServerInfo: "Server Info",
           helpTips: "Tips",
+          helpTrouble: "Need help?",
+          helpTroubleHint: "Check the guide and FAQ first. To report a problem, copy a redacted report from Doctor & Logs.",
+          tipCommunityTitle: "QQ groups (China)",
+          soundToggle: "Toggle notification sound",
+          soundReset: "Restore default sound",
+          closePreview: "Close preview",
           loading: "Loading...",
           ftMonoDesc: "Monolingual - translated text only",
           ftDualDesc: "Bilingual - original and translated pages",
@@ -774,9 +782,9 @@
           tipQueueDesc: "Adjust max parallel jobs (1–4) anytime in the Tasks tab. Default 1 helps avoid API 429 rate limits; extra jobs queue automatically.",
           tipKeepOpenTitle: "Keep the Server Terminal Open",
           tipKeepOpenDesc: "Closing the terminal interrupts active translation jobs",
-          tipDoctorTitle: "One-Click Redacted Diagnostic Report",
-          tipDoctorDesc: "Open the Doctor & Logs tab and copy the redacted diagnostic report (API keys and usernames are masked automatically)",
-          tipCommunityDesc: "QQ Groups (China): 1043819190 / 635857533 / 817752536 (passcode: github)",
+          tipDoctorTitle: "If a translation fails, check its task log first",
+          tipDoctorDesc: "Select Copy Task Diagnostics on the task. For environment details, open Doctor & Logs. Check for filenames and personal information before sharing.",
+          tipCommunityDesc: "For current group numbers see the project page on GitHub or Gitee. Passcode: github.",
           tasksTitle: "Translation Tasks",
           concurrencyLabel: "Parallel Jobs",
           concurrencyTitle: "Maximum concurrent translation jobs; values > 1 may trigger API 429 rate limits",
@@ -795,7 +803,7 @@
           btnClear: "Clear Local",
           noHistory: "No translation history yet",
           doctorTitle: "Environment Doctor & Diagnostic Report",
-          doctorSubtitle: "Checks directory permissions, disk space, engine virtualenvs, and recent error fingerprints (API keys & usernames redacted)",
+          doctorSubtitle: "Checks folder access, free space, engine environments and recent errors. Review personal information before sharing.",
           doctorNotRun: "Not checked",
           btnRunDoctor: "Run Check",
           btnRerunDoctor: "Re-run Check",
@@ -854,7 +862,7 @@
             `Running ${running}` + (queued > 0 ? ` · Queued ${queued}` : "") + ` · Success ${success} · Failed ${failed}` + (cancelled ? ` · Cancelled ${cancelled}` : ""),
           durationFmt: (m, s) => `${m}m ${String(s).padStart(2, "0")}s`,
           confirmCancel: (name) => `Cancel task "${name}"? Other queued or running tasks will not be affected.`,
-          confirmClearHistory: "Clear all local browser history?",
+          confirmClearHistory: "Clear the local translation history in this browser?",
           confirmResetSound: "Reset to default notification sound?",
         },
       };
@@ -862,13 +870,13 @@
       function detectInitialLang() {
         const saved = localStorage.getItem("pdf2zh_lang");
         if (saved === "zh" || saved === "en") return saved;
-        const nav = String(navigator.language || "zh").toLowerCase();
+        const nav = String(navigator.language || "en").toLowerCase();
         return nav.startsWith("zh") ? "zh" : "en";
       }
       let currentLang = detectInitialLang();
       function t(key, ...args) {
-        const dict = I18N[currentLang] || I18N.zh;
-        const val = dict[key] !== undefined ? dict[key] : I18N.zh[key];
+        const dict = I18N[currentLang] || I18N.en;
+        const val = dict[key] ?? I18N.en[key];
         return typeof val === "function" ? val(...args) : (val ?? key);
       }
 
@@ -878,6 +886,13 @@
         document.querySelectorAll("[data-i18n]").forEach((el) => {
           const key = el.getAttribute("data-i18n");
           if (key) el.textContent = t(key);
+        });
+        document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+          el.title = t(el.dataset.i18nTitle);
+          el.setAttribute("aria-label", el.title);
+        });
+        document.querySelectorAll('a[data-i18n="linkDocsTitle"]').forEach((el) => {
+          el.href = "https://zotero-pdf2zh.github.io/" + currentLang + "/";
         });
         const langBtn = document.getElementById("langToggleBtn");
         if (langBtn) langBtn.textContent = t("langToggle");
@@ -897,7 +912,7 @@
         updateTasks(lastTasksList);
         displayHistory(getLocalHistory());
         loadServerConfig();
-        if (doctorLoadedOnce) runDoctorCheck();
+        if (doctorLoadedOnce || doctorRequest) runDoctorCheck();
       }
 
       function toggleLanguage() {
@@ -915,6 +930,7 @@
       let currentTaskFilter = "active";
       let lastTasksList = [];
       let doctorLoadedOnce = false;
+      let doctorRequest = null;
       let lastDoctorReportText = "";
       const notifiedTaskIds = new Set();
       const expandedConfigTasks = new Set();
@@ -949,7 +965,7 @@
             if (select) select.value = String(data.max_concurrent_jobs);
             loadServerConfig();
           } else {
-            alert(data.message || "Update failed");
+            alert(currentLang === "en" ? "Could not change the number of parallel jobs." : data.message || "更新并行任务数失败。");
           }
         } catch (e) {
           alert(String(e));
@@ -1059,13 +1075,89 @@
           alert(String(e));
         }
       }
-      function buildErrorSummary(item) {
+      // Localize view data only. Keep the original task payload for log export,
+      // language changes, and clients that share the same running Server.
+      const EN_DIAGNOSIS = {
+        ASSET_PREPARATION_FAILED: ["First-use resources are not ready.", "Retry later. If the download fails again, check the task log."],
+        API_KEY_MISSING: ["The translation engine did not receive an API key.", "In Zotero Settings → PDF2zh → LLM API Configuration, enter your provider’s key and activate the matching service."],
+        LEGACY_TENCENT_SDK_INCOMPATIBLE: ["The Tencent Cloud SDK is incompatible with legacy pdf2zh.", "Run python manage_packages.py doctor in the Server folder."],
+        BITSTRING_INCOMPATIBLE: ["The translation engine could not load bitstring.", "Run python manage_packages.py doctor in the Server folder."],
+        API_QUOTA_EXCEEDED: ["The provider’s balance or quota is exhausted.", "Check your account balance or switch translation services."],
+        API_RATE_LIMIT: ["The provider limited this request (HTTP 429).", "Check your quota. If you have quota left, lower QPS or the number of parallel jobs."],
+        API_CONFIG_MISSING: ["Required service settings are missing.", "Check the API key and URL in LLM API Configuration and activate that service."],
+        API_AUTH_FAILED: ["The provider rejected authentication.", "Check the active service, API key, and model permissions."],
+        API_MODEL_NOT_FOUND: ["The model was not found or access was denied.", "Check the model name and your account’s access to it."],
+        API_ENDPOINT_INVALID: ["The API address is invalid or returned a web page.", "Use the API Base URL supplied by your provider."],
+        API_CONTENT_FILTERED: ["The provider blocked some content.", "Review the affected text and the provider’s content policy."],
+        LOCAL_SERVICE_UNREACHABLE: ["The local model service could not be reached.", "Check that it is running and the configured URL and port are correct."],
+        NETWORK_CONNECTION_FAILED: ["A network connection failed.", "Check your network and proxy settings, then try again."],
+        PDF_ALREADY_TRANSLATED: ["This PDF is a translation.", "Select the original attachment in Zotero."],
+        PDF_RESOURCE_LIMIT: ["This PDF exceeds the parser’s resource limits.", "Try exporting a simpler PDF or splitting it into smaller files."],
+        PDF_ENCRYPTED_OR_CORRUPTED: ["The PDF may be encrypted, damaged, or unsupported.", "Try an unlocked copy or export the PDF again."],
+        PDF_UNREADABLE_TEXT: ["The PDF has no readable text.", "Use a PDF with selectable text or run OCR first."],
+        DISK_OR_FILE_LOCKED: ["The output file could not be written.", "Check free disk space and write access, and close any application using the file."],
+        ENGINE_SUBPROCESS_CRASHED: ["The translation engine stopped unexpectedly.", "Check the task log and available memory before retrying."],
+      };
+      function diagnosisFor(item) {
         const res = item.result || {};
+        const translated = currentLang === "en" && EN_DIAGNOSIS[res.errorCode];
+        if (Array.isArray(translated)) return { ...res, userMessage: translated[0], hint: translated[1] };
+        if (currentLang === "en") {
+          const raw = String(item.error || item.message || "");
+          const env = raw.match(/^无法准备可用的 ([\w-]+) 托管翻译环境/);
+          if (env) return { ...res, userMessage: "Could not prepare the " + env[1] + " environment.", hint: "Run the environment check under Doctor & Logs." };
+          if (/^(翻译结果不完整|Server 没有生成可返回的 PDF)/.test(raw)) {
+            return { ...res, userMessage: "Some PDF output files are missing.", hint: "Open the task log to see why the engine could not produce all requested files." };
+          }
+        }
+        return res;
+      }
+      function modelLabel(item) {
+        const model = item.modelName || t("defaultModel");
+        if (currentLang === "zh") return model;
+        return String(model).replace(/^siliconflowfree \(免费服务\)$/, "SiliconFlow Free")
+          .replace(/^(Bing|Google) 翻译$/, "$1 Translate").replace(/ \(默认模型\)$/, " (default model)");
+      }
+      const EN_STAGES = {
+        "正在初始化...": "Initializing…",
+        "已结束排队，正在启动处理...": "Starting the task…",
+        "正在检查首次翻译所需资源。请保持 Server 窗口打开。": "Checking first-use resources. Keep the Server window open.",
+        "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。": "Downloading first-use resources. This may take a while depending on your connection. Keep the Server window open.",
+        "正在准备文译（Wenyi）运行环境（首次运行可能需要数分钟）...": "Preparing Wenyi. The first run may take a few minutes.",
+        "翻译引擎已启动，正在解析 PDF 版面...": "Analyzing the PDF layout…",
+        "正在自动提取全文术语表...": "Extracting glossary terms…",
+        "正在转换双语页面布局...": "Converting the bilingual layout…",
+        "正在裁剪译文页面 (mono-cut)...": "Cropping translated pages (mono-cut)…",
+        "正在裁剪双语页面 (dual-cut)...": "Cropping bilingual pages (dual-cut)…",
+        "正在生成裁剪双语对照 (crop-compare)...": "Creating the cropped comparison (crop-compare)…",
+        "正在拼接左右双语对照 (compare)...": "Creating the side-by-side comparison (compare)…",
+        "正在拼接裁剪后的双语页面...": "Joining cropped bilingual pages…",
+        "正在裁剪并拼接双语对照...": "Cropping and joining bilingual pages…",
+        "正在拼接左右双语对照...": "Joining pages side by side…",
+        "用户已取消此任务。": "Cancelled by the user.",
+        "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译": "This BabelDOC version has not been verified for enhanced tables. Using the default table layout.",
+      };
+      function taskMessage(item) {
+        const raw = String(item.message || item.error || "");
+        if (currentLang === "zh") return raw;
+        if (Object.prototype.hasOwnProperty.call(EN_STAGES, raw)) return EN_STAGES[raw];
+        if (raw.startsWith("参考文献跳过未生效")) return "References could not be skipped. Using the standard translation process.";
+        const count = raw.match(/^成功生成 (\d+) 个文件$/);
+        if (count) return "Files created: " + count[1];
+        return raw.replace(/^排队等待中（前方还有 (\d+) 个任务）\.\.\.$/, "Queued. Tasks ahead: $1")
+          .replace(/^首次运行：正在使用 (\w+) 安装 (\w+) 翻译引擎环境.*$/, "Installing $2 using $1. This may take a few minutes.")
+          .replace(/^检测到 (\w+) 环境缺少依赖，正在自动修复.*$/, "Repairing missing dependencies for $1…")
+          .replace(/^正在裁剪页面 \(([\w-]+)\)\.\.\.$/, "Cropping pages ($1)…")
+          .replace(/^参考文献跳过生效：保留 (\d+) 个段落不翻译$/, "Reference paragraphs left untranslated: $1")
+          .replace(/^成功生成 /, "Created ");
+      }
+      function buildErrorSummary(item) {
+        const res = diagnosisFor(item);
         const lines = [
           `File: ${item.fileName || "-"}`,
           `Engine: ${item.engine || "-"}`,
           `Service: ${item.service || "-"}`,
-          `Model: ${item.modelName || t("defaultModel")}`,
+          `Model: ${modelLabel(item)}`,
         ];
         if (res.errorCode) lines.push(`ErrorCode: ${res.errorCode}`);
         if (res.errorFingerprint) lines.push(`Fingerprint: #${res.errorFingerprint}`);
@@ -1075,7 +1167,7 @@
         return lines.join("\n");
       }
       function renderErrorDiagnosisHtml(item) {
-        const res = item.result || {};
+        const res = diagnosisFor(item);
         if (!res.userMessage && !res.hint && !res.errorFingerprint) return "";
         const fpBadge = res.errorFingerprint
           ? `<span class="fp-tag">#${escapeHtml(res.errorFingerprint)}</span>`
@@ -1085,6 +1177,17 @@
           : `<div><strong>${escapeHtml(t("unknownFpTitle"))}</strong>${fpBadge} <span style="color:#888">${escapeHtml(t("unknownFpNote"))}</span></div>`;
         const hint = res.hint ? `<div style="margin-top:3px;color:#555"><strong>${escapeHtml(t("diagHint"))}</strong>${escapeHtml(res.hint)}</div>` : "";
         return `<div class="error-diagnosis-box">${title}${hint}</div>`;
+      }
+      function renderFailure(item) {
+        const diagnosis = renderErrorDiagnosisHtml(item);
+        const original = String(item.error || item.message || "");
+        const copy = `<button class="action-btn" style="float:right;margin-left:10px;padding:3px 8px;font-size:11px" data-summary="${encodeURIComponent(buildErrorSummary(item))}" onclick="copyErrorSummary(this,this.dataset.summary)">${escapeHtml(t("btnCopyError"))}</button>`;
+        if (currentLang === "en" && (diagnosis || /[\u3400-\u9fff]/.test(original))) {
+          const hint = diagnosis || "Translation failed. Check the task log for details.";
+          const details = original ? `<details><summary>Original error</summary>${escapeHtml(original)}</details>` : "";
+          return copy + hint + details;
+        }
+        return copy + diagnosis + escapeHtml(original);
       }
       function getFileTypeLabel(filename) {
         const lower = filename.toLowerCase();
@@ -1120,11 +1223,15 @@
           sourceLang:'Source Lang', targetLang:'Target Lang', outputTypes:'Outputs',
           threadNum:'Threads', babeldoc:'BabelDoc', qps:'QPS',
           dualMode:'Dual Mode', noWatermark:'No Watermark', ocr:'OCR', poolSize:'Pool Size',
-          skipLastPages:'Skip Last Pages'
+          noDual:'Skip bilingual output', noMono:'Skip monolingual output', tableMode:'Table layout',
+          mathCompatibility:'Math compatibility', skipReferences:'Skip references', translateTableText:'Translate table text',
+          skipLastPages:'Skip last pages'
         } : {
           sourceLang:'源语言', targetLang:'目标语言', outputTypes:'输出类型',
           threadNum:'线程数', babeldoc:'BabelDoc', qps:'QPS',
           dualMode:'双语模式', noWatermark:'旧版水印兼容', ocr:'OCR', poolSize:'并发池',
+          noDual:'不生成双语文件', noMono:'不生成单语文件', tableMode:'表格布局',
+          mathCompatibility:'数学公式兼容', skipReferences:'跳过参考文献', translateTableText:'翻译表格文本',
           skipLastPages:'跳过末页'
         };
         return Object.entries(cfg).map(([k,v]) => {
@@ -1141,7 +1248,7 @@
         if (window.event) window.event.stopPropagation();
         btn.disabled = true;
         try {
-          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log`);
+          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log?lang=${currentLang}`);
           const data = await response.json();
           if (!response.ok || !data.reportText) throw new Error(data.message || "Task diagnostics unavailable");
           await writeClipboardText(data.reportText);
@@ -1233,7 +1340,9 @@
             body: JSON.stringify({taskId}),
           });
           const data = await res.json();
-          if (!res.ok) alert(data.message || "Cancel failed");
+          if (!res.ok) alert(currentLang === "en"
+            ? (res.status === 409 ? "This task has already finished." : "Could not cancel the task. Check History for its current status.")
+            : data.message || "无法取消任务。");
         } catch (e) { alert(String(e)); }
       }
       function toggleHistoryItem(el) { el.classList.toggle("expanded"); }
@@ -1331,11 +1440,8 @@
               let mc = "task-message";
               if (n.state === "failed") mc += " error";
               else if (n.state === "success") mc += " success";
-              const copyBtn = n.state === "failed"
-                ? `<button class="action-btn" style="margin-left:10px;padding:3px 8px;font-size:11px;float:right" onclick="copyErrorSummary(this,'${encodeURIComponent(buildErrorSummary(task))}')">${escapeHtml(t("btnCopyError"))}</button>`
-                : "";
-              const diagHtml = n.state === "failed" ? renderErrorDiagnosisHtml(task) : "";
-              msgHtml = `<div class="${mc}" style="display:block;white-space:pre-wrap;word-break:break-word">${copyBtn}${diagHtml}${escapeHtml(task.message || task.error || "")}</div>`;
+              const content = n.state === "failed" ? renderFailure(task) : escapeHtml(taskMessage(task));
+              msgHtml = `<div class="${mc}" style="display:block;white-space:pre-wrap;word-break:break-word">${content}</div>`;
             }
             const isCfgExpanded = expandedConfigTasks.has(taskId);
             const isLogExpanded = expandedLogTasks.has(taskId);
@@ -1351,7 +1457,7 @@
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblStart"))}</div><div class="task-info-value">${formatTime(task.startTime)}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblEngine"))}</div><div class="task-info-value">${escapeHtml(task.engine||"-")}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblService"))}</div><div class="task-info-value">${escapeHtml(task.service||"-")}</div></div>
-                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblModel"))}</div><div class="task-info-value" title="${escapeHtml(task.modelName||'-')}">${escapeHtml(task.modelName||t("defaultModel"))}</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblModel"))}</div><div class="task-info-value" title="${escapeHtml(modelLabel(task))}">${escapeHtml(modelLabel(task))}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblDuration"))}</div><div class="task-info-value">${elapsed}</div></div>
               </div>
               ${msgHtml}
@@ -1427,9 +1533,8 @@
               return `<div class="file-action-group">${tag}<a href="${url}" class="file-btn download" download><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>${escapeHtml(t("btnDownload"))}</a><button data-preview-url="${escapeHtml(url + '?preview=true')}" data-preview-name="${escapeHtml(file)}" onclick="openPdfPreview(this.dataset.previewUrl,this.dataset.previewName)" class="file-btn preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>${escapeHtml(t("btnPreview"))}</button></div>`;
             }).join("")}</div>`;
           }
-          const diagHtml = !isSuccess ? renderErrorDiagnosisHtml(item) : "";
-          let errorHtml = !isSuccess && item.error
-            ? `<div class="error-message" style="white-space:pre-wrap;word-break:break-word" onclick="event.stopPropagation()"><button class="action-btn" style="float:right;padding:3px 8px;font-size:11px" onclick="copyErrorSummary(this,'${encodeURIComponent(buildErrorSummary(item))}')">${escapeHtml(t("btnCopyError"))}</button>${diagHtml}<strong>${escapeHtml(t("errLabel"))}</strong> ${escapeHtml(item.error)}</div>`
+          const errorHtml = sc === "failed"
+            ? `<div class="error-message" style="white-space:pre-wrap;word-break:break-word" onclick="event.stopPropagation()">${renderFailure(item)}</div>`
             : "";
           let cfgSection = "";
           if (item.config) {
@@ -1441,7 +1546,7 @@
           return `<div class="history-item ${sc}" onclick="toggleHistoryItem(this)">
             <div class="history-summary"><div><div class="history-filename">${escapeHtml(item.fileName||t("unknownFile"))}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${escapeHtml(st)}</span></div></div>
             <div class="history-details">
-              <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(item.service||"-")}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(item.modelName||t("defaultModel"))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
+              <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(item.service||"-")}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(modelLabel(item))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
               ${cfgSection}${filesHtml}${errorHtml}${logSection}
             </div>
           </div>`;
@@ -1454,7 +1559,16 @@
         const cls = ["ok", "warn", "error", "pending"].includes(status) ? status : "pending";
         return `<span class="doctor-pill ${cls}">${escapeHtml(map[cls] || status)}</span>`;
       }
-      async function runDoctorCheck() {
+      function runDoctorCheck() {
+        // One check per language. Copy never reuses a report from the previous language.
+        if (doctorRequest?.lang === currentLang) return doctorRequest.promise;
+        const check = { lang: currentLang };
+        doctorRequest = check;
+        lastDoctorReportText = "";
+        check.promise = loadDoctorReport(check);
+        return check.promise;
+      }
+      async function loadDoctorReport(check) {
         const badge = document.getElementById("doctorStatusBadge");
         const grid = document.getElementById("doctorContentGrid");
         const runBtn = document.getElementById("runDoctorBtn");
@@ -1462,8 +1576,10 @@
         badge.className = "status-badge idle";
         badge.textContent = t("doctorChecking");
         try {
-          const resp = await fetch("/api/doctor");
+          const resp = await fetch("/api/doctor?lang=" + check.lang);
+          if (!resp.ok) throw new Error("HTTP " + resp.status);
           const data = await resp.json();
+          if (doctorRequest !== check) return;
           doctorLoadedOnce = true;
           lastDoctorReportText = data.reportText || "";
 
@@ -1541,11 +1657,15 @@
 
           grid.innerHTML = sysCard + enginesCard + unknownCard + logCard;
         } catch (e) {
+          if (doctorRequest !== check) return;
           badge.className = "status-badge error";
           badge.textContent = t("doctorFailed");
           grid.innerHTML = `<div class="help-card full-span" style="color:#c62828">/api/doctor error: ${escapeHtml(String(e))}</div>`;
         } finally {
-          if (runBtn) { runBtn.disabled = false; runBtn.textContent = t("btnRerunDoctor"); }
+          if (doctorRequest === check) {
+            doctorRequest = null;
+            if (runBtn) { runBtn.disabled = false; runBtn.textContent = t("btnRerunDoctor"); }
+          }
         }
       }
       async function copyDoctorReport(btn) {
@@ -1555,9 +1675,8 @@
         if (!lastDoctorReportText) return;
         try {
           await writeClipboardText(lastDoctorReportText);
-          const original = btn.textContent;
           btn.textContent = t("doctorCopied");
-          setTimeout(() => { btn.textContent = original; }, 1800);
+          setTimeout(() => { btn.textContent = t("btnCopyDoctor"); }, 1800);
         } catch (e) {
           alert(String(e));
         }

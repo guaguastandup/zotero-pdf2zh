@@ -62,7 +62,7 @@
 
 **常见问题**：
 - 插件安装后无反应 → 重启 Zotero
-- 插件版本不兼容 → 确保使用最新插件 v4.1.x，以及受支持的 Zotero 版本（7 / 8 / 9 / 10）
+- 插件版本不兼容 → 检查插件、Server 和 Zotero 版本是否兼容，详见[安装说明](../installation.md)
 
 ---
 
@@ -155,7 +155,7 @@ python server.py
 
 - 阅读 [有效提问指南](./asking-questions.md)
 - 在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 提问
-- 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
+- 加入 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#community)
 
 ---
 
@@ -193,5 +193,5 @@ python server.py
 ## 获取帮助
 
 - 💬 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)
-- 👥 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
+- 👥 QQ 群：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#community)
 - 📋 [问题索引](./index.md) - 按类型查找问题

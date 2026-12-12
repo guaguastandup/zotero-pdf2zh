@@ -2,8 +2,8 @@ pref-title = Zotero PDF2zh
 pref-help = { $name } Build { $version } { $time }
 
 pref-config          = Zotero PDF2zh Configuration
-pref-config-basic    = PDF2zh Translation Config
-pref-serverip        = Python Server IP Address
+pref-config-basic    = Translation settings
+pref-serverip        = Server address
 pref-engine          = Translation Engine
 pref-engine-wenyi-note = Wenyi is an optional experimental engine, currently using DeepSeek. Extra workflow stages are off by default; enable only as needed. Long documents may use many tokens and take considerable time.
 pref-wenyi-pipeline-title = Wenyi Workflow Configuration
@@ -24,7 +24,7 @@ pref-wenyi-target-first =
 pref-wenyi-source-first =
     .label = Original first
 pref-service         = Translation Service
-pref-threadNum       = Translation Threads Num
+pref-threadNum       = Translation threads
 pref-qps             = Max QPS (Requests Per Second)
 pref-poolSize        = Max Concurrent Workers (0 = follow QPS)
 pref-attachment-naming = Attachment naming
@@ -48,21 +48,21 @@ pref-rename-example-custom = Example template: { $example }
 pref-rename-prefix-length = Prefix words
 pref-rename-template = Title template
 pref-showProgress    = Show translation progress in the Zotero popup
-pref-skipLastPages   = Skip Last Pages Translation
+pref-skipLastPages   = Number of pages to skip at the end
 
 pref-sourceLang      = Source Language
 pref-targetLang      = Target Language
 
 # pdf1x
 pref-babeldoc        = Enable Babeldoc (Experimental)
-pref-skipSubsetFonts = Skip Font Subsetting (Try when rendering fails, results in larger file size)
+pref-skipSubsetFonts = Skip font subsetting (may fix rendering, creates larger files)
 pref-fontFile        = Upload Font File
 pref-clear =
     .label = Clear
 
 # pdf2x
-pref-ocr             = OCR workaround (experimental, will auto enable Skip scanned detection in backend)
-pref-autoOcr         = Auto enable OCR workaround (enable automatic OCR workaround for heavily scanned documents)
+pref-ocr             = Force OCR workaround (experimental)
+pref-autoOcr         = Automatically use the OCR workaround for scanned documents
 pref-transFirst      = Put translation first in Dual output (left side in side-by-side mode)
 pref-next-output = Layout and output files
 pref-next-content = Tables, formulas and references
@@ -79,30 +79,30 @@ pref-dualMode-lr =
 pref-dualMode-tb =
     .label = Top-Bottom (Alternating Pages)
 pref-saveGlossary    = Save automatically extracted glossary
-pref-disableGlossary = Disable auto extract glossary
+pref-disableGlossary = Disable automatic glossary extraction
 
 pref-glossary-file-choose = Choose CSV
-pref-glossary-file-template = Template
+pref-glossary-file-template = Download template
 pref-glossary-file-clear = Remove
-pref-glossary-file-help = Not sure about the format? Click "Download template", fill in your terms, then upload it via "Choose Glossary CSV". The terms are stored in the settings — moving or deleting the file afterwards does not affect translation.
-pref-noDual          = Do not generate dual file
-pref-noMono          = Do not generate mono file
-pref-skipClean       = Skip clean(maybe improve compatibility)
-pref-disableRichTextTranslate = Disable rich text translation(maybe improve compatibility)
+pref-glossary-file-help = Fill in the template and select “Choose CSV” to import it. The terms are saved in settings, so you can move or delete the file after importing.
+pref-noDual          = Skip bilingual (Dual) output
+pref-noMono          = Skip translated-only (Mono) output
+pref-skipClean       = Skip cleanup (may improve compatibility)
+pref-disableRichTextTranslate = Disable rich text translation (may improve compatibility)
 pref-enhanceCompatibility = Enhance compatibility (enables skip clean / disable rich text and may force translation first)
-pref-translateTableText = Translate table text(experimental)
+pref-translateTableText = Translate table text (experimental)
 pref-skipReferences = Skip reference list translation (experimental; keeps in-text citations)
 pref-prettierTables = Prettier tables
-pref-onlyIncludeTranslatedPage = Keep Only Actually Translated Pages (effective with page selection/skipping)
+pref-onlyIncludeTranslatedPage = Keep only translated pages when selecting or skipping pages
 
-pref-gen = Default Generated File
-pref-open = Automatically Open After Generation
-pref-mono = Generate Mono File (Contains Only Target Language)
-pref-dual = Generate Dual File (Bilingual Comparison)
-pref-mono-cut = Generate Single Column Mono File (Optimized for Mobile Reading)
-pref-dual-cut = Generate Single Column Dual File (Optimized for Mobile Reading)
-pref-crop-compare = Generate Bilingual Comparison File (Vertical Split and Left-Right Concatenation)
-pref-compare = Generate Bilingual Comparison File (Direct Left-Right Concatenation)
+pref-gen = Default output files
+pref-open = Open when ready
+pref-mono = Mono (translation only)
+pref-dual = Dual (original and translation)
+pref-mono-cut = Single-column Mono (mobile)
+pref-dual-cut = Single-column Dual (mobile)
+pref-crop-compare = Side-by-side comparison (split pages first)
+pref-compare = Side-by-side comparison (whole pages)
 
 pref-llmapi-services  = Translation Service Configuration
 pref-llmapi-add       = Add
@@ -128,10 +128,10 @@ pref-service-config-hint = Add and activate an API Key below in LLM API Configur
 pref-dual-input-hint = Choose common values from the dropdown on the right. Type a special language code or custom service name in the box on the left.
 pref-next-output-advanced = Advanced output toggles (keep defaults unless needed)
 pref-llmapi-title = LLM API Configuration
-pref-llmapi-desc = Configure your own translation service API keys here. Double-click a row to edit; activated keys can be used directly above.
+pref-llmapi-desc = Add API keys for your translation services. Double-click a row to edit it, then activate it to use the service above.
 pref-notice-title = Notes
-pref-notice-server = 🌷 Start the Server and keep its terminal open before translating; update the plugin and Server together.
+pref-notice-server = 🌷 Start the Server before translating and keep its terminal open. Update the plugin and Server together.
 pref-notice-github-label = 🌷 GitHub:
 pref-notice-gitee-label = 🌷 Gitee:
 pref-notice-docs-label = 🌷 Docs:
-pref-notice-free = 🌷 This plugin is free and open source — do not pay for it; see the repository homepage for community links.
+pref-notice-free = 🌷 This plugin is free and open source. Visit the repository for community links.

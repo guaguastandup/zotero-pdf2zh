@@ -109,7 +109,7 @@ unzip server.zip
 # 3. 进入 server 文件夹
 cd server
 
-# 4. 本例使用 pdf2zh_next，在运行 Server 的同一 Python 环境安装
+# 4. 仅限已发布 4.2.0 的 0.7.1 组合，在运行 Server 的同一 Python 环境安装
 python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
 
 # 5. 执行脚本（关闭虚拟环境管理）
@@ -117,7 +117,7 @@ python server.py --enable_venv=False
 ```
 
 ::: tip 建议
-以上是当前 main 的 next 引擎测试组合。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
+以上保留给 4.2.0 的 0.7.1 组合。当前源码的 0.8.2 适配请使用托管环境和 `python update_packages.py --engine pdf2zh_next`；不要只在 pip 命令中替换版本。旧引擎 pdf2zh 1.9.11 需要不同的 PyMuPDF 版本，推荐用[托管环境](../installation.md)单独安装。
 :::
 
 ---
@@ -197,27 +197,17 @@ export PATH="$PATH:/path/to/conda/bin"
 
 ### 问题描述
 
-使用 `--warmup` 参数预热时，安装过程卡住不动。
+Server 后台预热或在引擎环境中运行 `babeldoc --warmup` 时，长时间没有进展。
 
 ### 原因
 
-预热过程需要从网络下载 babeldoc 的资源文件，包括字体和模型文件，文件较大，下载时间较长。
+预热会先校验本地 BabelDOC 字体、模型等资源，缺失或损坏时才联网下载。当前源码会在托管 Server 启动后后台预热；失败不会关闭 Server。
 
 ### 解决方案
 
-1. **耐心等待** - 预热过程可能需要 5-15 分钟，取决于网络速度
+正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。
 
-2. **跳过预热** - 如果不想等待，可以使用非预热版本：
-   ```shell
-   # 不使用 --warmup，直接运行
-   python server.py
-   ```
-
-3. **手动下载资源** - 如果网络问题导致下载失败：
-   - 访问 [pdf2zh_next 最新 release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases)
-   - 下载其中的 exe 包（与当前引擎及 BabelDOC 版本匹配的 Windows `with-assets` 包）
-   - 解压后运行 pdf2zh.exe，打开 GUI 路径翻译一篇文章后退出
-   - 回到插件重新翻译
+下载持续失败时，查看具体资源地址和错误，核对网络、代理、缓存目录权限及磁盘空间；恢复后可提交一页任务重新准备资源。预热不需要 PDF 或 API Key。备用离线办法见[网络问题](./network.md)。
 
 ---
 

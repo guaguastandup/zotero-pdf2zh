@@ -29,6 +29,8 @@
 
 📝 [English](./i18n/README.en.md) · [日本語](./i18n/README.ja.md) · [한국어](./i18n/README.ko.md) · [Italiano](./i18n/README.it.md) · [Français](./i18n/README.fr.md)
 
+当前源码的插件支持简体中文、英语、法语、日语和韩语。Server 监控页与文档站提供中英文。[与 Omni Translate 的功能对照](./docs/zh/guide/compatibility.md) · [English guide](https://zotero-pdf2zh.github.io/en/)
+
 <br>
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
 
@@ -229,7 +231,7 @@
 
 - **不使用虚拟环境**
 
-  只适用于 `pdf2zh_next` 和 Python 3.12。
+  以下手工命令保留给 4.2.0 的 `pdf2zh_next / BabelDOC 0.7.1` 组合（Python 3.12）。当前源码的 0.8.2 适配请使用托管环境和 `python update_packages.py --engine pdf2zh_next`，不要只替换下面命令中的版本号。
 
   先安装：
 
@@ -270,13 +272,9 @@
    可以一次选多篇一起翻译。
 
 > [!NOTE]
-> 第一次翻译大约要 1–3 分钟。
+> 当前源码的默认托管模式会在 Server 启动后后台准备 `pdf2zh_next` 环境、字体和版面模型。准备期间可以提交翻译，任务会等待资源就绪。已发布的 4.2.0 可能在首次翻译时才开始准备。
 >
-> Server 会先给翻译引擎建一个独立环境，例如 `pdf2zh_next` 和 `BabelDOC`，并下载字体和版面模型。
->
-> Zotero 右下角和网页监控页都会显示准备状态。这是正常的。
->
-> 之后再翻译就会快很多。
+> 下载耗时取决于网络。请保持 Server 窗口打开，在窗口中查看进度。
 
 <details>
 <summary>🖼️ 展开查看：Zotero 设置页与 Web 进度监控页截图</summary>
@@ -387,7 +385,9 @@
 
   用 `python manage_packages.py status` 可以看当前版本。
 
-  当前 `main` 的测试基线是 `pdf2zh_next==2.10.2`、`BabelDOC==0.7.1`、`PyMuPDF==1.28.2`。
+  4.3.0 适配 `pdf2zh_next==2.10.2`、`BabelDOC==0.8.2`、`PyMuPDF==1.28.2`；已发布的 4.2.0 安装包仍使用 BabelDOC 0.7.1。见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)。
+
+  跳过参考文献列表、数学公式兼容和表格处理均保留 0.7.1 与 0.8.2 两条适配路径。它们仍属实验性功能，复杂表格建议先选几页试译。详见[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)。
 
   见 [依赖基线说明](./server/doc/dependency-baseline.md)。
 
@@ -413,13 +413,13 @@
 
 - **首次翻译较慢，或 `assets download failed`**
 
-  第一次翻译会安装引擎环境，并下载字体和模型。
+  当前源码在托管模式启动后，会在后台准备默认 pdf2zh_next 环境并预热资源；首次翻译会等待同一资源准备。已完整缓存的文件只做本地校验，缺失或损坏时才下载。
 
-  网络不好时可能出现 `assets download failed`。
+  正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。下载失败不会关闭 Server；下一次任务可重试。
 
   Windows 可以到 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 或 QQ 群文件，下载对应版本的 `with-assets` 包。
 
-  先运行里面的 `pdf2zh.exe`，试译一页，把资源写入系统缓存，再回到 Zotero。
+  这是备用方式：必须匹配实际引擎和 BabelDOC 版本，并确认使用相同账号和缓存目录。准备资源不需要提交真实文档或调用翻译 API；优先使用当前 Server 的预热流程。
 
 </details>
 
@@ -477,11 +477,13 @@
 
   请先用 Adobe Acrobat、ABBYY 等工具做 OCR，再来翻译。
 
-  「自动开启 OCR 临时方案」保持打开即可。
+  BabelDOC 0.8.2 默认自动处理已有 OCR 文字层；纯图片扫描件仍需先做 OCR。通常保持自动选项开启即可；强制与自动同时开启时，强制模式优先。
 
   「兼容模式」不是必要的，打开后文件会更大。
 
 </details>
+
+<a id="community"></a>
 
 ## 💬 获取帮助 & QQ 交流群（提问必看）
 

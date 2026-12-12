@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Iterable
 
 from utils.update_interaction import can_prompt_for_update
+from utils.logging_setup import console_text
 from utils.package_network import print_probe_report
 from utils.package_network import probe_indexes
 from utils.package_network import usable_indexes
@@ -66,7 +67,7 @@ MIN_PDF2ZH_NEXT = "2.9.0"
 # newer release baseline is available.
 PDF2ZH_NEXT_BASELINE = {
     "pdf2zh-next": "2.10.2",
-    "BabelDOC": "0.7.1",
+    "BabelDOC": "0.8.2",
     "PyMuPDF": "1.28.2",
 }
 
@@ -584,26 +585,31 @@ def _run_install(
     reinstall: bool = False,
     upgrade: bool = False,
 ) -> bool:
+    from utils.dependency_compat import install_phases
+
     for position, index_url in enumerate(sources, start=1):
-        command = _build_install_command(
-            env_tool,
-            python_path,
-            requirements,
-            index_url,
-            reinstall=reinstall,
-            upgrade=upgrade,
-        )
-        if command is None:
-            return False
         print(f"\n📦 使用下载源: {index_url}")
         try:
-            subprocess.run(
-                command,
-                cwd=SERVER_ROOT,
-                check=True,
-                env=_package_manager_env(),
-                timeout=1200,
-            )
+            phases = install_phases(requirements)
+            if len(phases) > 1:
+                print("正在安装 pdf2zh-next 2.10.2 / BabelDOC 0.8.2 兼容组合（分两步安装依赖）。")
+            for phase in phases:
+                command = _build_install_command(
+                    env_tool, python_path, phase, index_url,
+                    reinstall=reinstall, upgrade=upgrade,
+                )
+                if command is None:
+                    return False
+                subprocess.run(
+                    command, cwd=SERVER_ROOT, check=True,
+                    env=_package_manager_env(), timeout=1200,
+                )
+            if len(phases) > 1:
+                subprocess.run(
+                    [str(python_path), "-I", "-X", "utf8",
+                     str(SERVER_ROOT / "utils" / "dependency_compat.py"), "check"],
+                    cwd=SERVER_ROOT, check=True, env=_package_manager_env(), timeout=90,
+                )
             return True
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             print(f"❌ 安装失败: {exc}")
@@ -954,7 +960,10 @@ def maybe_prompt_existing_user_update(
     if pdf2zh_next_matches_baseline(versions):
         write_package_update_state(server_version, "skipped")
         print(
-            f"✅ 当前翻译环境已匹配测试基线：{format_versions(PDF2ZH_NEXT_BASELINE)}，跳过更新。"
+            console_text(
+                f"✅ 当前翻译环境已匹配测试基线：{format_versions(PDF2ZH_NEXT_BASELINE)}，跳过更新。",
+                f"✅ The installed versions already match the tested configuration: {format_versions(PDF2ZH_NEXT_BASELINE)}. Skipping the update.",
+            )
         )
         return
     has_thinking = runtime_supports_deepseek_thinking(
@@ -963,20 +972,38 @@ def maybe_prompt_existing_user_update(
         isolated=True,
     )
     print("\n" + "─" * 60)
-    print("🔄 检测到已有 Python 翻译环境")
-    print(f"当前 pdf2zh_next: {current}")
-    print(f"当前依赖: {format_versions(versions) or '未知'}")
-    print(f"推荐测试基线: {format_versions(PDF2ZH_NEXT_BASELINE)}")
-    print("默认配置会安装上述固定版本；已有的更高版本也可能被调整到测试基线。")
+    print(console_text("🔄 检测到已有 Python 翻译环境", "🔄 Found an existing Python translation environment"))
+    print(console_text(f"当前 pdf2zh_next: {current}", f"Installed pdf2zh_next: {current}"))
+    print(console_text(
+        f"当前依赖: {format_versions(versions) or '未知'}",
+        f"Installed dependencies: {format_versions(versions) or 'unknown'}",
+    ))
+    print(console_text(
+        f"推荐测试基线: {format_versions(PDF2ZH_NEXT_BASELINE)}",
+        f"Tested versions: {format_versions(PDF2ZH_NEXT_BASELINE)}",
+    ))
+    print(console_text(
+        "默认配置会安装上述固定版本；已有的更高版本也可能被调整到测试基线。",
+        "The default update installs these exact versions. Newer packages may be downgraded.",
+    ))
     if has_thinking:
-        print("当前环境已支持 DeepSeek V4 思考控制；仍可检查其他兼容依赖更新。")
+        print(console_text(
+            "当前环境已支持 DeepSeek V4 思考控制；仍可检查其他兼容依赖更新。",
+            "DeepSeek V4 thinking controls are already available. Other dependencies may need updates.",
+        ))
     else:
-        print(f"Zotero PDF2zh v{server_version} 的 DeepSeek V4 思考控制需要新版运行时。")
-    print("更新会在当前 conda/uv 环境中直接安装依赖，不再创建 staging 或 backup 环境。")
-    print("\n[Y] 检查并更新（推荐）")
-    print("[N] 暂不更新")
+        print(console_text(
+            f"Zotero PDF2zh v{server_version} 的 DeepSeek V4 思考控制需要新版运行时。",
+            f"Zotero PDF2zh v{server_version} needs a newer runtime for DeepSeek V4 thinking controls.",
+        ))
+    print(console_text(
+        "更新会在当前 conda/uv 环境中直接安装依赖，不再创建 staging 或 backup 环境。",
+        "This updates your current conda or uv environment in place without creating a backup.",
+    ))
+    print(console_text("\n[Y] 检查并更新（推荐）", "\n[Y] Check and update (recommended)"))
+    print(console_text("[N] 暂不更新", "[N] Skip this update"))
     try:
-        answer = input("\n选择 [Y/n]: ").strip().lower()
+        answer = input(console_text("\n选择 [Y/n]: ", "\nChoose [Y/n] ")).strip().lower()
     except (EOFError, KeyboardInterrupt):
         answer = "n"
     if answer in {"", "y", "yes"}:
@@ -989,10 +1016,13 @@ def maybe_prompt_existing_user_update(
         )
         write_package_update_state(server_version, "success" if success else "failed")
         if not success:
-            print(
-                "⚠️ 本次更新未完成。"
-                "本版本不会再次自动询问，可稍后运行 python update_packages.py 重试。"
-            )
+            print(console_text(
+                "⚠️ 本次更新未完成。本版本不会再次自动询问，可稍后运行 python update_packages.py 重试。",
+                "⚠️ Update incomplete. This version will not ask again. Run python update_packages.py to retry.",
+            ))
     else:
         write_package_update_state(server_version, "declined")
-        print("👌 已保留当前翻译环境；本 Server 版本不会再次询问。")
+        print(console_text(
+            "👌 已保留当前翻译环境；本 Server 版本不会再次询问。",
+            "👌 Kept the current environment. This server version will not ask again.",
+        ))

@@ -3,6 +3,7 @@
 import importlib.util
 import os
 import sys
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -22,9 +23,36 @@ from utils.deepseek_thinking import prepare_deepseek_runtime_command
     "Requires the full pdf2zh_next dependency baseline (installed in CI)",
 )
 class DeepSeekBaselineIntegrationTest(unittest.TestCase):
+    def test_babeldoc_082_lazy_cache_stays_in_explicit_test_directory(self):
+        from importlib.metadata import version
+        if version("BabelDOC") != "0.8.2":
+            self.skipTest("requires BabelDOC 0.8.2 lazy cache")
+        with tempfile.TemporaryDirectory() as tmp:
+            code = """
+from pathlib import Path
+from unittest.mock import patch
+import sys
+folder = Path(sys.argv[1])
+with patch.object(Path, 'home', return_value=folder):
+    from babeldoc.translator import cache
+assert cache.db.database is None
+assert cache.db.is_closed()
+cache.set_cache_folder(folder / 'explicit-cache')
+entry = cache.TranslationCache('local-test', {})
+assert entry.get('source') is None
+entry.set('source', 'translated')
+assert entry.get('source') == 'translated'
+assert Path(cache.db.database).parent == folder / 'explicit-cache'
+if cache.db.database is not None and not cache.db.is_closed():
+    cache.db.close()
+"""
+            result = subprocess.run([sys.executable, '-c', code, tmp], capture_output=True,
+                                    text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_plugin_choices_reach_the_upstream_api_request(self):
-        # Upstream initializes its cache database while importing. Keep both
-        # packages' config/cache files out of the developer's real profile.
+        # Upstream versions initialize caches either on import or on first use.
+        # Keep both packages' config/cache files out of the real profile.
         profile = Path(self.enterContext(tempfile.TemporaryDirectory()))
         expanduser = Path.expanduser
         self.enterContext(patch.dict(os.environ))
@@ -45,8 +73,11 @@ class DeepSeekBaselineIntegrationTest(unittest.TestCase):
             from pdf2zh_next.translator.translator_impl.openai import OpenAITranslator
             from babeldoc.translator.cache import db
             from pdf2zh_next.translator.cache import db as next_db
-        self.addCleanup(db.close)
-        self.addCleanup(next_db.close)
+        def close_initialized(database):
+            if database.database is not None and not database.is_closed():
+                database.close()
+        self.addCleanup(close_initialized, db)
+        self.addCleanup(close_initialized, next_db)
 
         cases = (
             ({}, "disabled", None),

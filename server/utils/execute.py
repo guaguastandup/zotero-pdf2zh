@@ -12,12 +12,9 @@ from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.log_tee import log_raw_text
 from utils.logging_setup import get_logger, redact_command, redact_secrets
 from utils.table_runtime import prepare_table_runtime_command
+from utils.task_manager import TaskCancelledError, task_manager
 
 logger = get_logger("execute")
-
-
-class TaskCancelledError(Exception):
-    """Raised when a running translation subprocess is cancelled by the user."""
 
 
 def _terminate_process(process):
@@ -162,8 +159,6 @@ def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
 
 
 from utils.environment_lifecycle import managed_python_env
-from utils.task_manager import task_manager
-
 task_manager.set_log_hook(append_task_log)
 
 # 参考文献跳过状态标记(短 ASCII, 不受 rich 折行影响): table_runner 子进程
@@ -226,6 +221,7 @@ PDF2ZH_TQDM_RE = re.compile(r"\|\s*(\d+)/(\d+)\s+\[")
 # 首次运行下载字体/排版模型资产及提取术语表阶段识别（当 progress 仍为 0 时提供清晰中文状态）
 _ASSET_DOWNLOAD_RE = re.compile(
     r"(?:\bdownload(?:ing)?\b.*?(?:assets?|models?|fonts?|weights?|\.onnx|\.ttf|\.otf|huggingface|hf_hub))"
+    r"|(?:babeldoc\.assets\b.*?\bdownload(?:ing)?\b)"
     r"|(?:\bfetching\s+\d+\s+files\b)"
     r"|(?:huggingface\.co|\.onnx\b|NotoSans|SourceHan|GoNoto)",
     re.IGNORECASE,
@@ -503,7 +499,7 @@ def _parse_progress(text, task_id):
     if current_task.get("progress", 0) == 0:
         if _ASSET_DOWNLOAD_RE.search(clean):
             task_manager.report_stage(
-                "首次运行：正在下载字体与排版模型资源，请稍候...",
+                "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。",
                 task_id=task_id,
             )
         elif _GLOSSARY_EXTRACT_RE.search(clean):
@@ -772,7 +768,7 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
                     latest_step_row = row
                 elif locked_total is None and row >= latest_step_row:
                     if _ASSET_DOWNLOAD_RE.search(line):
-                        latest_step = "首次运行：正在下载字体与排版模型资源，请稍候..."
+                        latest_step = "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。"
                         latest_step_row = row
                     elif _GLOSSARY_EXTRACT_RE.search(line):
                         latest_step = "正在自动提取全文术语表..."

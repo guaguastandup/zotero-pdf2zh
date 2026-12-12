@@ -1,3 +1,4 @@
+import { errorDialogSummary } from "../src/modules/errorCatalog.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -29,6 +30,11 @@ function moduleSource(filename: string) {
     ).outputText;
 }
 const source = moduleSource("pdf2zhHelper.ts");
+const serverHealth = {
+    status: "ok",
+    version: "4.1.8",
+    message: "PDF2zh Server is running",
+};
 
 function harness(
     get: (url: string) => Promise<unknown>,
@@ -38,6 +44,8 @@ function harness(
     // glossary 参数同时充当「设置里已存的内容」(新流程) 与旧路径 pref 的值:
     // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
     const alerts: string[] = [];
+    const logs: unknown[][] = [];
+    let now = 0;
     const selectedItems = [1, 2, 3].map((id) => ({ id }));
     const localFile = { bytes: new Uint8Array(), removed: [] as string[] };
     const calls = { batch: 0, files: 0, posts: 0, health: 0 };
@@ -78,7 +86,10 @@ function harness(
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhTitleFormat": titleFormat,
         "./wenyiConfig": wenyi,
-        "./errorCatalog": { presentableError: (message: string) => message },
+        "./errorCatalog": {
+            errorDialogSummary,
+            presentableError: (message: string) => message,
+        },
         "./pdf2zhGlossary": {
             readGlossaryFile: async () => "source,target\nattention,注意力\n",
         },
@@ -128,9 +139,16 @@ function harness(
             return fetchImpl?.(options);
         },
         PathUtils: { filename: () => "paper.pdf" },
-        Zotero: { Promise: { delay: async () => {} } },
+        Date: { now: () => now },
+        Zotero: {
+            Promise: {
+                delay: async (ms: number) => {
+                    now += ms;
+                },
+            },
+        },
         ztoolkit: {
-            log: () => {},
+            log: (...args: unknown[]) => logs.push(args),
             getGlobal: (key: string) =>
                 key === "alert"
                     ? (message: string) => alerts.push(message)
@@ -153,6 +171,7 @@ function harness(
     helper.getOperationValidationError = () => null;
     const getActiveLLMApiConfig = helper.getActiveLLMApiConfig;
     helper.getActiveLLMApiConfig = () => null;
+    const handleResponse = helper.handleResponse.bind(helper);
     helper.handleResponse = async () => {};
     helper.prepareFileData = async () => {
         calls.files++;
@@ -161,7 +180,9 @@ function harness(
     return {
         helper,
         alerts,
+        logs,
         calls,
+        handleResponse,
         getActiveLLMApiConfig,
         validatePDFAttachment,
         selectedItems,
@@ -187,8 +208,7 @@ test("custom glossary is included in translation requests only on a supporting S
         async () => ({
             status: 200,
             data: {
-                status: "ok",
-                version: "4.1.8",
+                ...serverHealth,
                 supportsGlossaryUpload: true,
             },
         }),
@@ -216,7 +236,10 @@ test("custom glossary is included in translation requests only on a supporting S
     assert.ok(bodies.every((body) => !("glossaryCsv" in body)));
 
     const old = harness(
-        async () => ({ status: 200, data: { status: "ok", version: "4.1.7" } }),
+        async () => ({
+            status: 200,
+            data: { ...serverHealth, version: "4.1.7" },
+        }),
         undefined,
         "source,target\nattention,注意力\n",
     );
@@ -231,8 +254,7 @@ test("selecting a parent and its PDF submits the attachment once and keeps disti
         async () => ({
             status: 200,
             data: {
-                status: "ok",
-                version: "4.1.8",
+                ...serverHealth,
                 supportsGlossaryUpload: true,
             },
         }),
@@ -267,10 +289,62 @@ test("selecting a parent and its PDF submits the attachment once and keeps disti
     assert.equal(calls.posts, 2);
 });
 
+test("overlapping menu actions submit each queued attachment once, including through preflight", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+    let ready!: () => void;
+    const started = new Promise<void>((resolve) => {
+        ready = resolve;
+    });
+    let first = true;
+    const { helper, calls, selectedItems } = harness(
+        async () => {
+            if (first) {
+                first = false;
+                ready();
+                await gate;
+            }
+            return {
+                status: 200,
+                data: { ...serverHealth, supportsGlossaryUpload: true },
+            };
+        },
+        async () => ({
+            ok: true,
+            text: async () => '{"status":"success","fileList":["out.pdf"]}',
+        }),
+        "source,target\na,b",
+    );
+    selectedItems.splice(0, selectedItems.length, { id: 1 }, { id: 2 });
+    const firstRun = helper.processWorker("translate");
+    await started;
+    selectedItems.splice(0, selectedItems.length, { id: 2 }, { id: 3 });
+    await helper.processWorker("translate");
+    release();
+    await firstRun;
+    assert.equal(calls.posts, 3);
+    await helper.processWorker("translate");
+    assert.equal(calls.posts, 5, "allow explicit translation after completion");
+});
+
+test("failed preflight releases reservations for an explicit retry", async () => {
+    let offline = true;
+    const { helper, calls } = harness(async () => {
+        if (offline) throw new TypeError("NetworkError");
+        return { status: 200, data: serverHealth };
+    });
+    await helper.processWorker("translate");
+    offline = false;
+    await helper.processWorker("translate");
+    assert.equal(calls.batch, 1);
+});
+
 test("invalid translation output choices stop the whole batch before preflight, but cropping needs no translation output selection", async () => {
     const { helper, alerts, calls } = harness(async () => ({
         status: 200,
-        data: { status: "ok", version: "4.1.8" },
+        data: serverHealth,
     }));
     const config = {
         engine: "pdf2zh",
@@ -293,7 +367,7 @@ test("invalid translation output choices stop the whole batch before preflight, 
 test("pdf2zh BabelDOC can request a side-by-side comparison", async () => {
     const { helper, alerts, calls, selectedItems } = harness(async () => ({
         status: 200,
-        data: { status: "ok", version: "4.1.8" },
+        data: serverHealth,
     }));
     selectedItems.splice(0, selectedItems.length, { id: 1 });
     helper.getServerConfig = () => ({
@@ -398,7 +472,7 @@ test("an unrelated service cannot receive the selected PDFs", async () => {
 test("a healthy Server is checked only once before starting the batch", async () => {
     const { helper, calls, alerts } = harness(async () => ({
         status: 200,
-        data: { status: "ok", version: "4.1.7" },
+        data: { ...serverHealth, version: "4.1.7" },
     }));
     await helper.processWorker("translate");
     assert.equal(calls.health, 1);
@@ -498,21 +572,72 @@ test("one interrupted poll recovers without losing or resubmitting the task", as
     assert.equal(calls.posts, 0);
 });
 
+test("an accepted task missing from both lists stops after a grace period without resubmission", async () => {
+    let checks = 0;
+    const { helper, calls } = harness(
+        async (url) => {
+            if (url.endsWith("/tasks")) checks++;
+            return { status: 200, data: { tasks: [], history: [] } };
+        },
+        async () => ({
+            ok: true,
+            text: async () => '{"status":"accepted","taskId":"gone"}',
+        }),
+    );
+    await assert.rejects(
+        helper.sendRequest(
+            { fileName: "paper.pdf", base64: "fixture" },
+            helper.getServerConfig(),
+            "translate",
+        ),
+        /operation-error-task-missing/,
+    );
+    assert.equal(checks, 21);
+    assert.equal(calls.posts, 1);
+});
+
+test("an active task or a failed read breaks a streak of missing task records", async () => {
+    let checks = 0;
+    const { helper } = harness(async (url) => {
+        if (url.endsWith("/tasks")) {
+            checks++;
+            const tasks =
+                checks === 18 ? [{ taskId: "t", status: "running" }] : [];
+            return { status: 200, data: { tasks } };
+        }
+        if (checks === 35) throw new Error("NetworkError");
+        const history =
+            checks === 52
+                ? [{ taskId: "t", status: "success", fileList: ["done.pdf"] }]
+                : [];
+        return { status: 200, data: { history } };
+    });
+    const result = await helper.waitForAcceptedTask(
+        helper.getServerConfig(),
+        "t",
+    );
+    assert.equal(result.fileList[0], "done.pdf");
+});
+
 test("older Servers can still provide completed tasks through history", async () => {
+    let checks = 0;
     const { helper } = harness(async (url) =>
         url.endsWith("/tasks")
             ? { status: 404, data: {} }
             : {
                   status: 200,
                   data: {
-                      history: [
-                          {
-                              taskId: "task-1",
-                              finished: true,
-                              status: "success",
-                              fileList: ["done.pdf"],
-                          },
-                      ],
+                      history:
+                          ++checks <= 30
+                              ? []
+                              : [
+                                    {
+                                        taskId: "task-1",
+                                        finished: true,
+                                        status: "success",
+                                        fileList: ["done.pdf"],
+                                    },
+                                ],
                   },
               },
     );
@@ -521,6 +646,137 @@ test("older Servers can still provide completed tasks through history", async ()
         "task-1",
     );
     assert.equal(result.status, "success");
+});
+
+test("a cancelled POST is terminal even if the Server uses HTTP 499", async () => {
+    for (const status of [200, 499]) {
+        const { helper, calls } = harness(
+            async () => assert.fail("cancelled tasks must not poll"),
+            async () => ({
+                status,
+                ok: status === 200,
+                text: async () => '{"status":"cancelled","taskId":"t"}',
+            }),
+        );
+        const result = await helper.sendRequest(
+            { fileName: "paper.pdf", base64: "test" },
+            helper.getServerConfig(),
+            "translate",
+        );
+        assert.equal(result.status, "cancelled");
+        assert.equal(calls.posts, 1);
+    }
+});
+
+test("path-only and split history records preserve the actual result filenames and local fallback", async () => {
+    const { helper, handleResponse } = harness(async () => ({}));
+    const config = helper.getServerConfig();
+    const received: string[][] = [];
+    helper.fetchAndAttachPDF = async ({ fileName, localPath }: any) => {
+        received.push([fileName, localPath]);
+    };
+    const folder = "C:\\Output\\";
+    const first = "job-" + "1".repeat(32) + ".paper%2F.zh.mono.pdf";
+    const second = "paper.dual.pdf";
+    const record = {
+        taskId: "t",
+        status: "完成",
+        filePaths: [folder + first, "/out/" + second],
+    };
+    await handleResponse(helper.completedTaskPayload(record, "t"), {}, config);
+    await handleResponse(
+        helper.completedTaskPayload(
+            {
+                ...record,
+                fileList: [second, first, second],
+                result: { status: "success" },
+            },
+            "t",
+        ),
+        {},
+        config,
+    );
+    assert.deepEqual(received, [
+        [first, folder + first],
+        [second, "/out/" + second],
+        [second, "/out/" + second],
+        [first, folder + first],
+    ]);
+});
+
+test("download retries never repeat Zotero imports or try an unrelated local result", async () => {
+    const { helper, localFile } = harness(async () => ({}));
+    helper.RETRY_DELAY = 0;
+    let imports = 0;
+    let downloads = 0;
+    const bytes = new TextEncoder().encode("%PDF-1.7 test body\n%%EOF");
+    localFile.bytes = bytes;
+    helper.downloadTranslatedFile = async () => {
+        if (++downloads === 1) throw new Error("interrupted");
+        return bytes;
+    };
+    helper.writeTempPdf = async () => "/tmp/test.pdf";
+    helper.safeExists = async () => true;
+    helper.addAttachment = async () => {
+        imports++;
+        throw new Error("import result unknown");
+    };
+    await assert.rejects(
+        helper.fetchAndAttachPDF({
+            fileName: "result.pdf",
+            localPath: "/output/result.pdf",
+            config: helper.getServerConfig(),
+            options: {},
+            attachKeys: new Set(),
+        }),
+        /operation-error-import-file/,
+    );
+    assert.equal(imports, 1);
+    assert.equal(downloads, 2);
+    assert.deepEqual(localFile.removed, ["/tmp/test.pdf"]);
+    assert.equal(
+        helper.localPathCandidates("one.pdf", "/out/two.pdf").length,
+        0,
+    );
+});
+
+test("task logs omit provider URLs, credentials and complete task records", async () => {
+    const { helper, logs } = harness(
+        async () => ({
+            status: 200,
+            data: {
+                tasks: [
+                    {
+                        taskId: "test-id",
+                        status: "failed",
+                        error: "unavailable",
+                        config: { nested: "private-task-data" },
+                    },
+                ],
+            },
+        }),
+        async () => ({
+            ok: true,
+            text: async () => '{"status":"accepted","taskId":"test-id"}',
+        }),
+    );
+    helper.getActiveLLMApiConfig = () => ({
+        service: "openai",
+        apiUrl: "https://example.test/v1?key=sensitive-value",
+        apiKey: "secret-api-key",
+    });
+    await assert.rejects(
+        helper.sendRequest(
+            { fileName: "paper.pdf", base64: "fixture" },
+            helper.getServerConfig(),
+            "translate",
+        ),
+        /unavailable/,
+    );
+    assert.doesNotMatch(
+        JSON.stringify(logs),
+        /private-task-data|sensitive-value|secret-api-key/,
+    );
 });
 
 test("custom provider snapshots replace the selected configuration, including removed fields", () => {
@@ -719,7 +975,10 @@ test("multi-file batch suppresses modal alerts on single-file errors and keeps p
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhTitleFormat": titleFormat,
         "./wenyiConfig": wenyi,
-        "./errorCatalog": { presentableError: (m: string) => m },
+        "./errorCatalog": {
+            errorDialogSummary,
+            presentableError: (m: string) => m,
+        },
         "./pdf2zhGlossary": { readGlossaryFile: async () => "" },
         "./pdf2zhWenyiSupport": { supportsWenyi: () => true },
         "./pdf2zhTypes": {
@@ -741,7 +1000,7 @@ test("multi-file batch suppresses modal alerts on single-file errors and keeps p
             default: {
                 get: async () => ({
                     status: 200,
-                    data: { status: "ok", version: "4.1.8" },
+                    data: serverHealth,
                 }),
             },
         },
@@ -1095,4 +1354,19 @@ test("preference UI masks credentials, syncs active service, and opens Web Monit
     prefExports.openServerWebDashboard();
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /server-error-invalid-address-title/);
+});
+
+test("Server progress is localized without losing queue length or third-party status", () => {
+    const { helper } = harness(async () => ({}));
+    assert.equal(
+        helper.localizedStage(
+            "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。",
+        ),
+        "stage-download",
+    );
+    assert.equal(
+        helper.localizedStage("排队等待中（前方还有 12 个任务）..."),
+        'stage-queue {"count":"12"}',
+    );
+    assert.equal(helper.localizedStage("Parsing page 17"), "Parsing page 17");
 });

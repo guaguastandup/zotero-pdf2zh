@@ -137,6 +137,8 @@ class WenyiRuntimeTests(unittest.TestCase):
                         self.runtime.prepare()
                     self.assertIsNotNone(self.children[-1].poll())
         self.manager.get_python_and_env.return_value[1].pop("WENYI_BRIDGE_TEST_MODE")
+        # The successful retry must not inherit the artificial stall deadline.
+        self.runtime.startup_timeout = 3
         with self.fake_children():
             self.runtime.prepare()
             self.assertIsNone(self.children[0].poll())
@@ -242,7 +244,10 @@ class WenyiRunnerTests(unittest.TestCase):
     def test_old_installation_is_actionable_and_never_falls_back_to_saved_port(self):
         with (
             patch.dict(os.environ, {wenyi_runner.BRIDGE_ENV: "http://127.0.0.1:12345"}),
-            patch.dict(sys.modules, {"wenyi_core.pdf_bridge.connection": None}),
+            patch.dict(sys.modules, {
+                "wenyi_core.pdf_bridge.connection": None,
+                "wenyi_core.formats.pdf_bridge.connection": None,
+            }),
         ):
             with self.assertRaisesRegex(SystemExit, r"Update wenyi-cli.*--wenyi-python"):
                 wenyi_runner.main()

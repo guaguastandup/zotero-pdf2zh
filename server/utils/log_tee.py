@@ -14,6 +14,8 @@ import threading
 from datetime import datetime
 from typing import Optional
 
+from utils.logging_setup import redact_secrets
+
 _ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 _ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
 _ANSI_ESC_RE = re.compile(r"\x1b[@-Z\\-_]")
@@ -23,12 +25,6 @@ _ANSI_ESC_RE = re.compile(r"\x1b[@-Z\\-_]")
 _SECRET_PATTERNS = (
     (re.compile(r"\b(sk-[A-Za-z0-9_-]{4})[A-Za-z0-9_-]{8,}\b"), r"\1****"),
     (re.compile(r"\b(AIza[0-9A-Za-z_-]{4})[0-9A-Za-z_-]{10,}\b"), r"\1****"),
-    (
-        re.compile(
-            r"(?i)((?:api[_-]?key|token|secret|password)\s*[=:]\s*['\"]?)([^\s'\",;]{8,})"
-        ),
-        r"\1****",
-    ),
 )
 
 _ACTIVE_SINK: Optional["_RotatingLogSink"] = None
@@ -44,7 +40,7 @@ def sanitize_log_text(text: str) -> str:
     cleaned = _ANSI_ESC_RE.sub("", cleaned)
     for pattern, replacement in _SECRET_PATTERNS:
         cleaned = pattern.sub(replacement, cleaned)
-    return cleaned
+    return redact_secrets(cleaned)
 
 
 class _RotatingLogSink:
@@ -83,30 +79,24 @@ class _RotatingLogSink:
     def write_text(self, text: str) -> None:
         if not text:
             return
-        cleaned = sanitize_log_text(text)
-        if not cleaned:
-            return
         with self._lock:
             lines_to_emit = []
             # Normalize CRLF first, then handle in-place CR refreshes by
             # keeping only the latest segment before a newline.
-            normalized = cleaned.replace("\r\n", "\n")
-            for ch in normalized:
-                if ch == "\r":
-                    self._line_buf = ""
-                elif ch == "\n":
-                    line = self._line_buf.rstrip()
-                    self._line_buf = ""
-                    if line:
-                        # Avoid flooding log file with identical spinner lines.
-                        is_bar = "━" in line or "█" in line
-                        if is_bar and line == self._last_progress_line:
-                            continue
-                        if is_bar:
-                            self._last_progress_line = line
-                        lines_to_emit.append(line)
-                else:
-                    self._line_buf += ch
+            # A token and its key may arrive in separate writes. Redact the
+            # entire line once, including a CRLF split across two writes.
+            parts = (self._line_buf + text).split("\n")
+            self._line_buf = parts.pop()
+            for part in parts:
+                line = sanitize_log_text(part.removesuffix("\r").rsplit("\r", 1)[-1]).rstrip()
+                if not line:
+                    continue
+                is_bar = "━" in line or "█" in line
+                if is_bar and line == self._last_progress_line:
+                    continue
+                if is_bar:
+                    self._last_progress_line = line
+                lines_to_emit.append(line)
 
             if not lines_to_emit:
                 return

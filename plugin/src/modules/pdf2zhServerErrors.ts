@@ -173,7 +173,11 @@ export async function probeServerHealth(
         !data ||
         data.status !== "ok" ||
         typeof data.version !== "string" ||
-        !data.version.trim()
+        !data.version.trim() ||
+        // Even the original /health endpoint identified PDF2zh. The configured
+        // loopback port, like a fallback port, can belong to another app.
+        (isLocalServerUrl(serverUrl) &&
+            data.message !== "PDF2zh Server is running")
     ) {
         throw new ServerRequestError(
             "unexpected-response",
@@ -261,10 +265,7 @@ export async function discoverLocalServerHealth(
             candidates.map(async (port) => {
                 const candidateUrl = buildUrlWithPort(configuredUrl, port);
                 try {
-                    const health = await probeServerHealth(candidateUrl, probe);
-                    return health.message === "PDF2zh Server is running"
-                        ? health
-                        : null;
+                    return await probeServerHealth(candidateUrl, probe);
                 } catch {
                     return null;
                 }
@@ -346,7 +347,7 @@ export interface ActionableErrorDialogOptions {
     message: string;
     serverUrl?: string;
     copyText?: string;
-    locale?: string;
+    text: (key: string) => string;
     promptService?: {
         BUTTON_POS_0: number;
         BUTTON_POS_1: number;
@@ -374,13 +375,6 @@ export type ActionableErrorDialogAction =
     | "open-web"
     | "copy"
     | "fallback";
-
-function isChineseLocale(locale?: string): boolean {
-    const raw =
-        locale ??
-        (typeof Zotero !== "undefined" ? String(Zotero.locale || "") : "");
-    return raw.toLowerCase().startsWith("zh");
-}
 
 function validWebDoctorUrl(serverUrl?: string): string | null {
     if (!serverUrl || !serverUrl.trim()) return null;
@@ -450,7 +444,6 @@ function defaultAlert(message: string): void {
 export function showActionableErrorDialog(
     options: ActionableErrorDialogOptions,
 ): ActionableErrorDialogAction {
-    const zh = isChineseLocale(options.locale);
     const title = options.title || "Zotero PDF2zh";
     const doctorUrl = validWebDoctorUrl(options.serverUrl);
     const copyPayload = options.copyText ?? options.message;
@@ -466,9 +459,9 @@ export function showActionableErrorDialog(
         return "fallback";
     }
 
-    const closeLabel = zh ? "关闭" : "Close";
-    const copyLabel = zh ? "复制错误信息" : "Copy Error";
-    const openWebLabel = zh ? "打开网页日志与自检" : "Open Web Logs & Doctor";
+    const closeLabel = options.text("dialog-close");
+    const copyLabel = options.text("dialog-copy");
+    const openWebLabel = options.text("dialog-open");
 
     try {
         const parent =

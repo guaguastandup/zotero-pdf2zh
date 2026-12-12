@@ -4,7 +4,8 @@
   },
   "scripts": {
     "docs:dev": "vitepress dev",
-    "docs:build": "vitepress build",
-    "docs:preview": "vitepress preview"
+    "docs:build": "npm run docs:check && vitepress build",
+    "docs:preview": "vitepress preview",
+    "docs:check": "node .vitepress/check-locales.mjs"
   }
 }

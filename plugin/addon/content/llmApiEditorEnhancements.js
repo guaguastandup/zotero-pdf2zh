@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-globals */
-/* global Zotero, DEFAULT_SERVICES, bindInputSelectValue, currentData, document, fetch, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, updateDeepSeekReasoningEffortState, updateModelOptions, window */
+/* global t, Zotero, DEFAULT_SERVICES, bindInputSelectValue, currentData, document, fetch, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, updateDeepSeekReasoningEffortState, updateModelOptions, window */
 
 (() => {
     "use strict";
@@ -31,115 +31,6 @@
         "argos",
     ]);
 
-    const TEXT = {
-        zh: {
-            fetchModels: "获取模型列表",
-            fetching: "正在获取模型列表…",
-            fetched: (count) => `已获取 ${count} 个模型；默认模型仍保留`,
-            noModels: "接口返回成功，但没有识别到模型列表",
-            baseUrlRequired: "请先填写 Base URL",
-            apiKeyRequired: "该服务需要填写 API Key",
-            modelRequired: "请先选择或填写模型名称",
-            failed: (message) => `获取失败：${message}`,
-            testConn: "测试连接",
-            testingConn: "正在测试连接…",
-            testOk: (ms) => `✓ 连接正常 (${ms} ms)`,
-            testOkTrailingWarning: (ms) =>
-                `✓ 连接正常 (${ms} ms)；建议把 Base URL 末尾的 /chat/completions 去掉`,
-            testSkipped: "该服务无需在线探针，可直接保存后通过翻译验证",
-            testAuthFailed:
-                "认证失败 (401)：请核对 API Key 是否有效、是否对应当前服务商",
-            testQuotaFailed:
-                "余额或额度不足 (402)：请检查服务商控制台余额/免费额度",
-            testRateLimit:
-                "请求受限 (429)：请检查额度，或在设置中调低 QPS 后重试",
-            testModelNotFound: (m) =>
-                `模型不存在或无权限：请核对模型名 "${m}" 拼写`,
-            testOllamaMissingModel: (m) =>
-                `Ollama 已连接，但本地未拉取 "${m}"（请执行 ollama pull ${m}）`,
-            testOllamaOffline:
-                "无法连接本地 Ollama：请确认 Ollama 已启动且端口一致",
-            testHtmlEndpoint:
-                "Base URL 返回了网页而非 API：请检查地址（通常以 /v1 结尾）",
-            testInvalidUrl: "Base URL 必须以 http:// 或 https:// 开头",
-            testNetworkFailed: (detail) =>
-                `连接失败：${detail}（若开启了代理/VPN 请检查规则，仍可直接保存）`,
-            testAdvisoryHint:
-                "测试结果仅供参考，不会阻止保存配置；部分中转站不支持探针时可直接保存使用",
-            legacyChat:
-                "旧 deepseek-chat 已迁移为 deepseek-v4-flash；未设置思考模式时默认关闭，已有设置保持不变",
-            legacyReasoner:
-                "旧 deepseek-reasoner 已迁移为 deepseek-v4-flash；未设置思考模式时默认关闭，已有设置保持不变",
-            unsupported:
-                "当前服务可能没有兼容的模型列表接口；默认模型选项不会受影响",
-            disabled: "关闭",
-            enabled: "开启",
-            high: "高",
-            max: "最大",
-        },
-        en: {
-            fetchModels: "Fetch Model List",
-            fetching: "Fetching model list…",
-            fetched: (count) =>
-                `Fetched ${count} models; built-in defaults are still available`,
-            noModels: "The request succeeded, but no model list was recognized",
-            baseUrlRequired: "Enter a Base URL first",
-            apiKeyRequired: "An API Key is required for this service",
-            modelRequired: "Select or enter a model name first",
-            failed: (message) => `Fetch failed: ${message}`,
-            testConn: "Test Connection",
-            testingConn: "Testing connection…",
-            testOk: (ms) => `✓ Connected (${ms} ms)`,
-            testOkTrailingWarning: (ms) =>
-                `✓ Connected (${ms} ms); consider trimming /chat/completions from Base URL`,
-            testSkipped:
-                "Online probe is not required for this service; save and verify via translation",
-            testAuthFailed:
-                "Authentication failed (401): check your API Key and provider",
-            testQuotaFailed:
-                "Insufficient balance/quota (402): check billing in provider console",
-            testRateLimit:
-                "Rate limited (429): check quota or lower QPS in settings",
-            testModelNotFound: (m) =>
-                `Model not found or unauthorized: check spelling of "${m}"`,
-            testOllamaMissingModel: (m) =>
-                `Ollama is running, but "${m}" is not pulled locally (run ollama pull ${m})`,
-            testOllamaOffline:
-                "Could not connect to local Ollama: make sure Ollama is running",
-            testHtmlEndpoint:
-                "Base URL returned an HTML webpage instead of JSON API (usually ends with /v1)",
-            testInvalidUrl: "Base URL must start with http:// or https://",
-            testNetworkFailed: (detail) =>
-                `Test failed: ${detail} (advisory only; you can still save)`,
-            testAdvisoryHint:
-                "Connection test is advisory only and never blocks saving",
-            legacyChat:
-                "Legacy deepseek-chat migrated to deepseek-v4-flash; thinking defaults to disabled, preserving any saved choice",
-            legacyReasoner:
-                "Legacy deepseek-reasoner migrated to deepseek-v4-flash; thinking defaults to disabled, preserving any saved choice",
-            unsupported:
-                "This provider may not expose a compatible model-list endpoint; built-in defaults are unchanged",
-            disabled: "Disabled",
-            enabled: "Enabled",
-            high: "High",
-            max: "Max",
-        },
-    };
-
-    function languageKey() {
-        const lang = String(
-            document.documentElement.lang ||
-                (typeof navigator !== "undefined" && navigator.language) ||
-                "en",
-        ).toLowerCase();
-        return lang.startsWith("zh") ? "zh" : "en";
-    }
-
-    function text(key, ...args) {
-        const value = TEXT[languageKey()][key] ?? TEXT.en[key] ?? key;
-        return typeof value === "function" ? value(...args) : value;
-    }
-
     function normalizeBaseUrl(value) {
         return String(value || "")
             .trim()
@@ -152,7 +43,7 @@
         const base = normalizeBaseUrl(baseUrl || defaultBase);
 
         if (service === "deepseek") {
-            if (!apiKey) throw new Error(text("apiKeyRequired"));
+            if (!apiKey) throw new Error(t("apiKeyRequired"));
             return {
                 url: "https://api.deepseek.com/models",
                 headers: { Authorization: `Bearer ${apiKey}` },
@@ -160,7 +51,7 @@
         }
 
         if (service === "openai") {
-            if (!apiKey) throw new Error(text("apiKeyRequired"));
+            if (!apiKey) throw new Error(t("apiKeyRequired"));
             return {
                 url: `${base || "https://api.openai.com/v1"}/models`,
                 headers: { Authorization: `Bearer ${apiKey}` },
@@ -168,7 +59,7 @@
         }
 
         if (service === "gemini") {
-            if (!apiKey) throw new Error(text("apiKeyRequired"));
+            if (!apiKey) throw new Error(t("apiKeyRequired"));
             const geminiBase =
                 base || "https://generativelanguage.googleapis.com/v1beta";
             return {
@@ -182,7 +73,7 @@
             return { url: `${ollamaBase}/api/tags`, headers: {} };
         }
 
-        if (!base) throw new Error(text("baseUrlRequired"));
+        if (!base) throw new Error(t("baseUrlRequired"));
         return {
             url: base.endsWith("/models") ? base : `${base}/models`,
             headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
@@ -266,7 +157,7 @@
             lower.includes("余额不足") ||
             lower.includes("欠费")
         ) {
-            return text("testQuotaFailed");
+            return t("testQuotaFailed");
         }
         if (
             status === 401 ||
@@ -275,10 +166,10 @@
             lower.includes("incorrect api key") ||
             lower.includes("authentication_error")
         ) {
-            return text("testAuthFailed");
+            return t("testAuthFailed");
         }
         if (status === 429 || lower.includes("rate_limit_exceeded")) {
-            return text("testRateLimit");
+            return t("testRateLimit");
         }
         if (
             lower.includes("model_not_found") ||
@@ -287,16 +178,16 @@
             lower.includes("not supported for generatecontent") ||
             (status === 404 && service === "gemini" && Boolean(model))
         ) {
-            return text("testModelNotFound", model || service);
+            return t("testModelNotFound", model || service);
         }
         if (lower.includes("<!doctype html") || lower.includes("<html")) {
-            return text("testHtmlEndpoint");
+            return t("testHtmlEndpoint");
         }
         const compact = String(rawText || "")
             .replace(/\s+/g, " ")
             .trim()
             .slice(0, 90);
-        return text(
+        return t(
             "testNetworkFailed",
             status
                 ? `HTTP ${status}${compact ? " " + compact : ""}`
@@ -319,13 +210,13 @@
         const cleanService = String(service || "").trim();
         const lowerService = cleanService.toLowerCase();
         if (!cleanService) {
-            throw new Error(text("baseUrlRequired"));
+            throw new Error(t("baseUrlRequired"));
         }
         if (
             SKIPPED_PROBE_SERVICES.has(cleanService) ||
             SKIPPED_PROBE_SERVICES.has(lowerService)
         ) {
-            return { kind: "skipped", message: text("testSkipped") };
+            return { kind: "skipped", message: t("testSkipped") };
         }
 
         const started = Date.now();
@@ -337,7 +228,7 @@
             try {
                 res = await requestRaw("GET", `${base}/api/tags`);
             } catch {
-                return { kind: "error", message: text("testOllamaOffline") };
+                return { kind: "error", message: t("testOllamaOffline") };
             }
             if (res.status < 200 || res.status >= 300 || !res.json) {
                 return {
@@ -361,13 +252,13 @@
                 if (!hit) {
                     return {
                         kind: "error",
-                        message: text("testOllamaMissingModel", model),
+                        message: t("testOllamaMissingModel", model),
                     };
                 }
             }
             return {
                 kind: "ok",
-                message: text("testOk", Math.max(1, Date.now() - started)),
+                message: t("testOk", Math.max(1, Date.now() - started)),
             };
         }
 
@@ -380,7 +271,7 @@
             if (res.status >= 200 && res.status < 300) {
                 return {
                     kind: "ok",
-                    message: text("testOk", Math.max(1, Date.now() - started)),
+                    message: t("testOk", Math.max(1, Date.now() - started)),
                 };
             }
             return {
@@ -395,8 +286,7 @@
         }
 
         if (lowerService === "deepl") {
-            if (!apiKey)
-                return { kind: "error", message: text("apiKeyRequired") };
+            if (!apiKey) return { kind: "error", message: t("apiKeyRequired") };
             const host = apiKey.endsWith(":fx")
                 ? "https://api-free.deepl.com"
                 : "https://api.deepl.com";
@@ -407,7 +297,7 @@
             if (res.status === 200) {
                 return {
                     kind: "ok",
-                    message: text("testOk", Math.max(1, Date.now() - started)),
+                    message: t("testOk", Math.max(1, Date.now() - started)),
                 };
             }
             return {
@@ -422,8 +312,7 @@
         }
 
         if (lowerService === "gemini") {
-            if (!apiKey)
-                return { kind: "error", message: text("apiKeyRequired") };
+            if (!apiKey) return { kind: "error", message: t("apiKeyRequired") };
             const base = normalizeBaseUrl(
                 baseUrl || "https://generativelanguage.googleapis.com/v1beta",
             );
@@ -440,7 +329,7 @@
             if (res.status >= 200 && res.status < 300 && res.json) {
                 return {
                     kind: "ok",
-                    message: text("testOk", Math.max(1, Date.now() - started)),
+                    message: t("testOk", Math.max(1, Date.now() - started)),
                 };
             }
             return {
@@ -461,18 +350,18 @@
             "";
         const base = normalizeBaseUrl(baseUrl || defaultBase);
         if (!base) {
-            return { kind: "error", message: text("baseUrlRequired") };
+            return { kind: "error", message: t("baseUrlRequired") };
         }
         if (!/^https?:\/\//i.test(base)) {
-            return { kind: "error", message: text("testInvalidUrl") };
+            return { kind: "error", message: t("testInvalidUrl") };
         }
         if (!apiKey) {
-            return { kind: "error", message: text("apiKeyRequired") };
+            return { kind: "error", message: t("apiKeyRequired") };
         }
         const targetModel =
             model || DEFAULT_SERVICES[cleanService]?.models?.[0] || "";
         if (!targetModel) {
-            return { kind: "error", message: text("modelRequired") };
+            return { kind: "error", message: t("modelRequired") };
         }
 
         const hasTrailingCompletions = /\/chat\/completions$/i.test(base);
@@ -508,8 +397,8 @@
             return {
                 kind: "ok",
                 message: hasTrailingCompletions
-                    ? text("testOkTrailingWarning", elapsed)
-                    : text("testOk", elapsed),
+                    ? t("testOkTrailingWarning", elapsed)
+                    : t("testOk", elapsed),
             };
         }
         const errBody =
@@ -584,15 +473,15 @@
         testBtn.type = "button";
         testBtn.id = "test-connection-btn";
         testBtn.className = "btn btn-secondary btn-compact";
-        testBtn.textContent = text("testConn");
-        testBtn.title = text("testAdvisoryHint");
+        testBtn.textContent = t("testConn");
+        testBtn.title = t("testAdvisoryHint");
         left.insertBefore(testBtn, link);
 
         const button = document.createElement("button");
         button.type = "button";
         button.id = "fetch-models-btn";
         button.className = "btn btn-secondary btn-compact";
-        button.textContent = text("fetchModels");
+        button.textContent = t("fetchModels");
         left.insertBefore(button, link);
 
         const status = document.createElement("span");
@@ -640,7 +529,7 @@
             const apiKey = document.getElementById("apiKey").value.trim();
 
             testBtn.disabled = true;
-            setStatusFeedback(status, text("testingConn"), "info");
+            setStatusFeedback(status, t("testingConn"), "info");
             try {
                 const outcome = await runAdvisoryConnectionProbe({
                     service,
@@ -652,16 +541,16 @@
                     status,
                     outcome.message,
                     outcome.kind === "error" ? "error" : "ok",
-                    text("testAdvisoryHint"),
+                    t("testAdvisoryHint"),
                 );
             } catch (error) {
                 const detail =
                     error?.message || String(error || "Network error");
                 setStatusFeedback(
                     status,
-                    text("testNetworkFailed", detail),
+                    t("testNetworkFailed", detail),
                     "error",
-                    text("testAdvisoryHint"),
+                    t("testAdvisoryHint"),
                 );
             } finally {
                 testBtn.disabled = false;
@@ -674,7 +563,7 @@
             const apiKey = document.getElementById("apiKey").value.trim();
 
             button.disabled = true;
-            setStatusFeedback(status, text("fetching"), "info");
+            setStatusFeedback(status, t("fetching"), "info");
             try {
                 const spec = modelRequestSpec(service, baseUrl, apiKey);
                 const payload = await requestJson(spec.url, spec.headers);
@@ -684,7 +573,7 @@
                         (model) => !DEPRECATED_DEEPSEEK_MODELS.has(model),
                     );
                 }
-                if (!models.length) throw new Error(text("noModels"));
+                if (!models.length) throw new Error(t("noModels"));
 
                 if (!mergedServices[service]) {
                     mergedServices[service] = {
@@ -700,15 +589,15 @@
                     ...new Set([...defaults, ...existing, ...models.sort()]),
                 ];
                 updateModelOptions(service);
-                setStatusFeedback(status, text("fetched", models.length), "ok");
+                setStatusFeedback(status, t("fetched", models.length), "ok");
             } catch (error) {
                 const message =
                     error?.message || String(error || "Unknown error");
                 setStatusFeedback(
                     status,
-                    text("failed", message),
+                    t("failed", message),
                     "error",
-                    text("unsupported"),
+                    t("unsupported"),
                 );
             } finally {
                 button.disabled = false;
@@ -720,27 +609,6 @@
         const row = findExtraFieldRow(key);
         const select = row?.querySelector(".extra-value");
         if (select) select.value = value;
-    }
-
-    function localizeDeepSeekSelectLabels() {
-        const labels = {
-            disabled: text("disabled"),
-            enabled: text("enabled"),
-            high: text("high"),
-            max: text("max"),
-        };
-        for (const key of [
-            "deepseek_thinking_mode",
-            "deepseek_reasoning_effort",
-        ]) {
-            const select =
-                findExtraFieldRow(key)?.querySelector(".extra-value");
-            if (!select || select.tagName.toLowerCase() !== "select") continue;
-            for (const option of select.options) {
-                if (labels[option.value])
-                    option.textContent = labels[option.value];
-            }
-        }
     }
 
     function migrateLegacyDeepSeekModel() {
@@ -771,10 +639,7 @@
 
         const status = document.getElementById("fetch-models-status");
         if (status) {
-            status.textContent =
-                legacyModel === "deepseek-reasoner"
-                    ? text("legacyReasoner")
-                    : text("legacyChat");
+            status.textContent = t("legacyModel", legacyModel);
         }
     }
 
@@ -785,7 +650,6 @@
     document.addEventListener("DOMContentLoaded", () => {
         installModelFetchControls();
         migrateLegacyDeepSeekModel();
-        localizeDeepSeekSelectLabels();
         // Compatibility cleanup only: opening the editor must not reset a
         // saved mode just because this obsolete private marker is absent.
         removeExtraFieldRow("deepseek_thinking_explicit_opt_in");

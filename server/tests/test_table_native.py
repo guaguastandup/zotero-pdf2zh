@@ -1,4 +1,4 @@
-"""Synthetic ruled-cell tests for the 0.7.1 layout adapter; no model/API calls."""
+"""Synthetic ruled-cell tests for the validated native layout adapter; no model/API calls."""
 import unittest
 from types import SimpleNamespace
 import pymupdf
@@ -17,13 +17,13 @@ class NativeTableTests(unittest.TestCase):
         for x,y,text in ((60,125,'Treatment'),(210,125,'Outcome'),(60,175,'Control'),(210,175,'12.5')):
             self.page.insert_text((x,y),text)
 
-    def run_model(self, mode):
+    def run_model(self, mode, config=None):
         original = SimpleNamespace(names={0:'table'}, boxes=[SimpleNamespace(cls=0,xyxy=(50,100,350,200),conf=np.float64(1))])
         class Model:
             def handle_document(model, pages, *args):
                 yield pages[0], original
         model = NativeTableModel(Model(),mode)
-        result = list(model.handle_document([SimpleNamespace(page_number=0)],self.doc,None,None))[0][1]
+        result = list(model.handle_document([SimpleNamespace(page_number=0)],self.doc,config,None))[0][1]
         self.assertEqual(original.boxes[0].cls,0)
         return result
 
@@ -40,6 +40,61 @@ class NativeTableTests(unittest.TestCase):
     def test_ambiguous_text_outside_cells_keeps_original(self):
         self.page.insert_text((51,95),'Unassigned')
         self.assertIsNone(cell_layouts(self.page,(45,70,360,205)))
+
+    def test_invisible_ocr_text_keeps_table_native(self):
+        self.page.insert_text((60, 140), 'Invisible OCR text', render_mode=3)
+        self.assertIsNone(cell_layouts(self.page, (50, 100, 350, 200)))
+
+    def test_auto_ocr_detected_late_keeps_native_boxes(self):
+        result = self.run_model("fixed", SimpleNamespace(ocr_workaround=True))
+        self.assertEqual([result.names[b.cls] for b in result.boxes], ["table"])
+
+    def test_071_auto_ocr_flag_does_not_block_digital_tables(self):
+        from unittest.mock import patch
+        from pdf2zh_next import high_level
+        from utils.table_native import install_native_table_policy
+        for forced in (True, False):
+            config = SimpleNamespace(doc_layout_model=SimpleNamespace(),
+                                     ocr_workaround=forced, auto_enable_ocr_workaround=not forced)
+            with patch.object(high_level, "create_babeldoc_config", return_value=config):
+                restore = install_native_table_policy("fixed")
+                try:
+                    if forced:
+                        with self.assertRaisesRegex(ValueError, "OCR workaround"):
+                            high_level.create_babeldoc_config()
+                    else:
+                        self.assertIsInstance(high_level.create_babeldoc_config().doc_layout_model, NativeTableModel)
+                finally:
+                    restore()
+
+    def test_082_real_ocr_config_defaults_and_forced_mode(self):
+        from importlib.metadata import version
+        from unittest.mock import patch
+        if version('BabelDOC') != '0.8.2':
+            self.skipTest('requires BabelDOC 0.8.2 OCR modes')
+        import tempfile
+        from pathlib import Path
+        from pdf2zh_next import high_level
+        from babeldoc.format.pdf.translation_config import TranslationConfig
+        from utils.table_native import install_native_table_policy
+        with tempfile.TemporaryDirectory() as tmp:
+            for options, expected in [({}, 'auto'), ({'ocr_mode':'auto'}, 'auto'),
+                                      ({'auto_enable_ocr_workaround':True}, 'auto'),
+                                      ({'ocr_mode':'off'}, 'off'), ({'ocr_mode':'on'}, 'on'),
+                                      ({'ocr_workaround':True,'auto_enable_ocr_workaround':True}, 'on')]:
+                config = TranslationConfig(None, Path(tmp)/'sample.pdf', 'en', 'zh', SimpleNamespace(),
+                                           working_dir=Path(tmp)/'work', output_dir=Path(tmp)/'out', **options)
+                self.assertEqual(config.resolved_ocr_mode, expected)
+                with patch.object(high_level, 'create_babeldoc_config', return_value=config):
+                    restore = install_native_table_policy('fixed')
+                    try:
+                        if expected == 'on':
+                            with self.assertRaises(ValueError):
+                                high_level.create_babeldoc_config()
+                        else:
+                            self.assertIsInstance(high_level.create_babeldoc_config().doc_layout_model, NativeTableModel)
+                    finally:
+                        restore()
 
     def test_rotated_page_keeps_table(self):
         self.page.set_rotation(90)

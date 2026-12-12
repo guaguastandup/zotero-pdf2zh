@@ -1,4 +1,4 @@
-"""Preserve bibliography glyphs via BabelDOC 0.7.1's native reference layout.
+"""Preserve bibliography glyphs via BabelDOC 0.7.1/0.8.2's native reference layout.
 
 The Rust paragraph finder keeps non-text layout characters on the original page,
 so neither translation nor term extraction sees them. No PDF overlay, redaction,

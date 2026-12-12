@@ -1,6 +1,6 @@
 # Translation Environment Install & Update
 
-**v4.1.9** is released and its default environment pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions. Check the bundled configuration before updating an older installation.
+The current source targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. The published **4.2.0** package still uses BabelDOC 0.7.1; check your downloaded version. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
 
 Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
 
@@ -16,13 +16,13 @@ Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate 
 
 New users do not need to choose BabelDOC, PyMuPDF, or a specific `pdf2zh_next` version manually.
 
-On first actual use of `pdf2zh_next`, the Server:
+In managed mode, the current source prepares the default `pdf2zh_next` runtime in the background after startup. The first task waits for that same preparation:
 
 1. keeps an existing uv/conda environment, or creates the canonical one (uv preferred for a fresh install);
 2. probes PyPI, USTC, TUNA, Aliyun, and an optional custom index;
-3. installs `pdf2zh_next==2.10.2`, `BabelDOC==0.7.1`, `PyMuPDF==1.28.2`, and their dependencies in that environment;
+3. installs `pdf2zh_next==2.10.2`, `BabelDOC==0.8.2`, `PyMuPDF==1.28.2`, and their dependencies in that environment;
 4. validates dependency completeness and the CLI entry point;
-5. verifies DeepSeek V4 capability from the installed distribution without launching `pdf2zh_next --help`.
+5. verifies DeepSeek V4 capability from the installed distribution, then runs BabelDOC warmup to verify and complete the asset cache.
 
 These three key dependencies are pinned to the current test baseline. Future Zotero PDF2zh releases can validate and adjust these pins; other transitive dependencies still resolve according to upstream metadata.
 
@@ -169,13 +169,13 @@ Same as `python update_packages.py`: install into the current environment.
 
 ## What “latest” means
 
-The updater never uses `--no-deps` to bypass upstream dependency constraints.
+The updater does not use global `--no-deps`. Only the exact `pdf2zh_next 2.10.2 + BabelDOC 0.8.2` pair receives a compatibility override: it first installs the complete 2.10.2 / 0.7.1 dependencies, then installs 0.8.2 with its dependencies. Other dependency conflicts still fail validation.
 
 “Update” therefore means:
 
-> **install the fixed test combination supplied by the current Zotero PDF2zh release while respecting upstream dependency constraints.**
+> **install the fixed compatibility combination supplied by Zotero PDF2zh, with the one explicit version override above and normal checks for other dependencies.**
 
-The current baseline is `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. BabelDOC 0.7.1 requires `PyMuPDF>=1.26.7,<2`, so PyMuPDF is not independently upgraded to 2.x. This is not a complete dependency lock file; the package manager still resolves other transitive dependencies.
+The current baseline is `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`. BabelDOC 0.8.2 requires `PyMuPDF>=1.26.7,<2`, so PyMuPDF is not independently upgraded to 2.x. This is not a complete dependency lock file; the package manager still resolves other transitive dependencies.
 
 ## DeepSeek V4 thinking controls
 

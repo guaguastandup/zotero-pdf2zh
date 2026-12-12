@@ -10,7 +10,7 @@ the same entries. In-body citations (e.g., [1]) remain untouched.
 
 - Opt-in only. Off by default; old Server and old plugin requests stay native.
 - Validated pairs: pdf2zh-next **2.9.0** / BabelDOC **0.6.4** (Python IL hooks),
-  and pdf2zh-next **2.10.2** / BabelDOC **0.7.1** (native Rust layout adapter).
+  and pdf2zh-next **2.10.2** / BabelDOC **0.7.1 or 0.8.2** (native Rust layout adapter).
   Unknown pairs log a warning and use the native workflow.
 - Windows standalone EXE, pdf2zh 1.x and unrelated engines continue native
   behavior, without installing hooks.
@@ -29,7 +29,7 @@ the same entries. In-body citations (e.g., [1]) remain untouched.
   very short papers, intentionally preferring fail-open behavior.
 - Reference headings and appendix boundaries are not deleted from the source PDF.
 
-## BabelDOC 0.7.1 adapter
+## BabelDOC 0.7.1 / 0.8.2 adapter
 
 The Rust pipeline no longer exposes the old Python paragraph hooks. The adapter
 wraps `create_babeldoc_config` and its layout model, reads text and line bounds
@@ -73,7 +73,7 @@ No bundled modified BabelDOC installation files are used.
 
 ## Reproducible native-engine audit (#398)
 
-Use the validated 2.10.2/0.7.1 environment and already-downloaded BabelDOC assets:
+Use the matching 2.10.2/0.7.1 or 2.10.2/0.8.2 environment and its already-downloaded BabelDOC assets:
 
 ```sh
 python server/tests/manual_reference_audit.py paper.pdf \

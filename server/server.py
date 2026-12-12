@@ -5,12 +5,17 @@ import os
 from flask import Flask, request, jsonify, send_file, Response, g
 from werkzeug.serving import WSGIRequestHandler
 import base64
+import hashlib
 import subprocess
 import json, toml
 import shutil
 import tempfile
+import unicodedata
+import weakref
+from collections import deque
 from pathlib import Path
 from pypdf import PdfReader
+from utils.asset_warmup import AssetWarmup
 from utils.venv import VirtualEnvManager
 from utils.environment_lifecycle import (
     ENGINE_ENV_NAMES,
@@ -38,7 +43,7 @@ from datetime import datetime  # 用于记录任务开始/结束时间
 from utils.auto_update import check_for_updates, fetch_and_show_notices, perform_update_optimized
 from utils.update_interaction import source_update_requested, update_mode
 # 导入任务管理器（用于 index.html 前端进度显示）
-from utils.task_manager import TaskQueueCancelledError, task_manager
+from utils.task_manager import task_manager
 from utils.error_catalog import classify_error_blob, record_unknown_error
 from utils.doctor_service import run_server_doctor, task_diagnostic_report
 from utils.port_discovery import clear_port_discovery, resolve_server_port, write_port_discovery
@@ -56,14 +61,17 @@ from utils.execute import (
     get_task_log_lines,
     recent_engine_output,
 )
-from utils.log_tee import active_log_file, install_log_tee
+from utils.log_tee import active_log_file, install_log_tee, sanitize_log_text
 from utils.table_mode import TABLE_MODES, validate_table_runtime
 from utils.pdf2zh_font_retry import execute_legacy_pdf_with_font_fallback
 from utils.wenyi import WenyiAdapter
 from utils.wenyi_runtime import ManagedWenyiRuntime
 from utils.wenyi_paths import WenyiPaths
 from utils.logging_setup import (
+    console_text,
     get_logger,
+    redact_command,
+    redact_secrets,
     reset_request_id,
     set_request_id,
     setup_logging,
@@ -131,7 +139,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.2.0"
+__version__ = "4.3.0"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -207,6 +215,9 @@ class _QuietAccessHandler(WSGIRequestHandler):
 
 class _JobFiles:
     """Keep one translation's working files private, then publish stable names."""
+    _publish_lock = threading.Lock()
+    _active = weakref.WeakSet()
+
     def __init__(self, output_root, input_name):
         self.input_name = input_name
         self.output_root = Path(output_root).resolve()
@@ -214,19 +225,51 @@ class _JobFiles:
         self.directory = Path(tempfile.mkdtemp(prefix='.job-', dir=self.output_root))
         self._published = {}
         self.results_published = False
+        self._prefix = f'job-{uuid.uuid4().hex}.'
+        self._overlap = False
+        self._claimed = set()
+        self._input_key = self._name_key(input_name)
+        with self._publish_lock:
+            # A plugin can fetch either result long after both workers finish.
+            # Give both overlapping jobs independent filenames from the start.
+            for other in self._active:
+                if other.output_root != self.output_root:
+                    continue
+                if other._input_key == self._input_key:
+                    other._overlap = self._overlap = True
+                else:
+                    self._claimed.update(self._name_key(Path(p).name) for p in other._published.values())
+            self._active.add(self)
 
-    def publish(self, paths):
+    @staticmethod
+    def _name_key(name):
+        return unicodedata.normalize('NFC', name).casefold()
+
+    def publish(self, paths, *, recovery=False):
+        # A failed job must never replace a successful result, even when two
+        # jobs with the same title reach this point at the same time.
+        with self._publish_lock:
+            return self._publish_locked(paths, recovery)
+
+    def _publish_locked(self, paths, recovery):
         published = []
+        pending = {}
         root = self.output_root.resolve()
+        uploaded = self.directory / self.input_name
         for raw in paths:
+            if Path(raw).is_symlink():
+                raise ValueError('任务结果不能是符号链接。')
             source = Path(raw).resolve()
             if source.parent != self.directory.resolve():
                 raise ValueError('任务结果文件不在本次任务目录中。')
             if source in self._published:
                 published.append(self._published[source])
                 continue
-            # Same product name replaces the previous file. The hidden job
-            # directory still keeps concurrent translations from mixing.
+            if not source.is_file() or not source.stat().st_size:
+                raise RuntimeError(f'任务结果文件为空或缺失：{source.name}')
+            if uploaded.exists() and source.samefile(uploaded):
+                raise ValueError('不能将原始上传文件作为任务结果。')
+            # Serial jobs retain the historical stable product name.
             leaf = source.name
             if len(leaf.encode('utf-8')) > 255:
                 leaf = leaf.encode('utf-8')[-255:].decode('utf-8', errors='ignore')
@@ -235,21 +278,40 @@ class _JobFiles:
             destination = root / leaf
             if destination.parent != root:
                 raise ValueError('任务结果文件名无效。')
+            key = self._name_key(leaf)
+            reserved = re.match(r'^job-[0-9a-f]{32}\.', key)
+            if (self._overlap or key in self._claimed
+                    or ((recovery or reserved) and os.path.lexists(destination))):
+                tail = leaf.encode('utf-8')[-(255 - len(self._prefix)):].decode('utf-8', errors='ignore')
+                destination = root / (self._prefix + tail)
+            pending[source] = destination
+            published.append(str(destination))
+        # Validate the entire batch before replacing any previous result.
+        for source, destination in pending.items():
             os.replace(source, destination)
             self._published[source] = str(destination)
-            published.append(str(destination))
+            # Different inputs (e.g. LR and TB duals) can produce one compare
+            # name. Prevent overlapping workers from reusing this exact path.
+            key = self._name_key(destination.name)
+            for other in self._active:
+                if other is not self and not other._overlap and other.output_root == root:
+                    other._claimed.add(key)
         return published
 
     def preserve_outputs(self, save_glossary=False):
         # Keep generated PDFs for recovery even when later post-processing
         # fails. Never publish the uploaded source as a translated result.
+        uploaded = self.directory / self.input_name
         paths = [path for path in self.directory.iterdir()
-                 if path.is_file() and path.name != self.input_name
+                 if not path.is_symlink() and path.is_file() and path.stat().st_size
+                 and path.name != self.input_name and not (uploaded.exists() and path.samefile(uploaded))
                  and (path.suffix.lower() == '.pdf'
                       or (save_glossary and path.name.endswith('.glossary.csv')))]
-        self.publish(paths)
+        self.publish(paths, recovery=True)
 
     def cleanup(self):
+        with self._publish_lock:
+            self._active.discard(self)
         try:
             shutil.rmtree(self.directory)
         except FileNotFoundError:
@@ -260,6 +322,7 @@ class PDFTranslator:
 
     def __init__(self, args):
         self._args = args
+        self.asset_warmup = AssetWarmup()
         self.app = Flask(__name__)
         max_jobs = getattr(args, 'max_concurrent_jobs', None)
         if max_jobs is None:
@@ -438,7 +501,7 @@ class PDFTranslator:
             return jsonify({'status': 'error', 'message': '找不到该任务，请查看翻译历史。'}), 404
         cancelled = task_manager.cancel_task(task_id, message='用户已取消此任务。')
         return jsonify({'status': 'success' if cancelled else 'error',
-                        'message': '已取消' if cancelled else '任务已结束, 无法取消'}), 200 if cancelled else 409
+                        'message': '已取消' if cancelled else '任务正在保存结果或已结束，无法取消。'}), 200 if cancelled else 409
 
     def get_tasks(self):
         return jsonify({'status': 'success', 'tasks': task_manager.get_active_tasks_list()})
@@ -453,6 +516,7 @@ class PDFTranslator:
                               if item.get('taskId') == task_id), None)
         report = task_diagnostic_report(task or history_match or {'taskId': task_id}, lines,
                                        server_version=__version__,
+                                       lang=request.args.get('lang', 'zh'),
                                        log_path=active_log_file() or os.path.join(root_path, 'logs', 'server.log'))
         return jsonify({
             'status': 'success',
@@ -514,6 +578,7 @@ class PDFTranslator:
             config_folder=config_folder,
             recent_failures=recent_failures,
             task_log_reader=get_task_log_lines,
+            lang=request.args.get('lang', 'zh'),
         )
         return jsonify(report), 200
 
@@ -559,8 +624,8 @@ class PDFTranslator:
         return '', 404
 
     ##################################################################
-    @staticmethod
-    def _safe_upload_filename(raw_name):
+    @classmethod
+    def _safe_upload_filename(cls, raw_name):
         if not isinstance(raw_name, str):
             raise ValueError("Invalid PDF filename")
         name = raw_name.strip()
@@ -572,9 +637,21 @@ class PDFTranslator:
             or os.path.basename(name) != name
         ):
             raise ValueError("Invalid PDF filename")
-        if not name.lower().endswith('.pdf'):
+        lower_name = name.lower()
+        if not lower_name.endswith('.pdf'):
             raise ValueError("Only PDF uploads are accepted")
-        return name
+        # Engines write derived files before publish(), so leave room here for
+        # their language, layout, glossary and job-ID suffixes or prefixes.
+        limit = 255 - 64
+        encoded = name.encode('utf-8')
+        if len(encoded) <= limit:
+            return name
+        # Preserve the product type when a translated PDF is uploaded for
+        # cropping. Distinguish papers that share the same long title prefix.
+        ending = next((s for s, _ in cls._PRODUCT_SUFFIXES if lower_name.endswith(s)), '.pdf')
+        tail = '-' + hashlib.sha256(encoded).hexdigest()[:12] + name[-len(ending):]
+        prefix = encoded[:limit - len(tail.encode('utf-8'))].decode('utf-8', errors='ignore')
+        return prefix.rstrip() + tail
 
     def process_request(self, task_id=None):
         data = request.get_json(silent=True)
@@ -624,34 +701,31 @@ class PDFTranslator:
 
         return input_path, config
 
-    def _existing_output_files(self, paths):
-        existing = []
-        for path in paths or []:
-            if path and os.path.exists(path):
-                existing.append(os.path.abspath(path))
-        return existing
-
     @staticmethod
-    def _cleanup_job_files(config, cancelled=False):
+    def _cleanup_job_files(config, *, recover_outputs=False):
         workspace = getattr(config, 'job_files', None)
         if workspace is not None:
             try:
-                if not cancelled and not workspace.results_published:
+                if recover_outputs and not workspace.results_published:
                     workspace.preserve_outputs(getattr(config, 'save_auto_extracted_glossary', False))
                 workspace.cleanup()
-            except OSError as exc:
+            except (OSError, RuntimeError, ValueError) as exc:
                 print(f"⚠️ 保存或清理任务文件失败，目录保留在 {workspace.directory}: {exc}")
 
     def _success_files_payload(self, paths, config=None):
-        existing = self._existing_output_files(paths)
+        existing = [os.path.abspath(path) for path in paths or []]
         workspace = getattr(config, 'job_files', None)
         if workspace is not None:
-            existing = workspace.publish(existing)
             # Saving the extracted glossary is a separate user choice. Keep
             # those CSVs on disk even though Zotero only imports PDF results.
+            glossary = []
             if getattr(config, 'save_auto_extracted_glossary', False):
-                workspace.publish(workspace.directory.glob('*.glossary.csv'))
+                glossary = [p for p in workspace.directory.glob('*.glossary.csv')
+                            if p.is_file() and not p.is_symlink() and p.stat().st_size]
+            existing = workspace.publish([*existing, *glossary])[:len(existing)]
             workspace.results_published = bool(existing)
+        elif existing:
+            self._require_output_files(existing)
         return {
             'status': 'success',
             'fileList': [os.path.basename(p) for p in existing],
@@ -744,9 +818,10 @@ class PDFTranslator:
     def _start_accepted_job(self, task_id, task_info, worker, context, config=None):
         def run_worker():
             started_at = time.monotonic()
+            recover_outputs = False
             with task_log_context(task_id):
                 logger.info(
-                    "▶️ 任务开始 | endpoint=%s engine=%s service=%s file=%s",
+                    console_text("▶️ 任务开始", "▶️ Task started") + " | endpoint=%s engine=%s service=%s file=%s",
                     context,
                     task_info.get('engine'),
                     task_info.get('service'),
@@ -765,23 +840,29 @@ class PDFTranslator:
                     status = (result or {}).get('status', 'done') if isinstance(result, dict) else 'done'
                     files = (result or {}).get('fileList', []) if isinstance(result, dict) else []
                     logger.info(
-                        "🏁 任务结束 | endpoint=%s status=%s files=%d elapsed=%.2fs",
+                        console_text("🏁 任务结束", "🏁 Task finished") + " | endpoint=%s status=%s files=%d elapsed=%.2fs",
                         context,
                         status,
                         len(files),
                         elapsed,
                     )
                     return result
+                except TaskCancelledError:
+                    raise
                 except Exception:
+                    # Reserve failure recovery before it moves any files.
+                    # If cancellation won, skip recovery in the finally block.
+                    task_manager.begin_finalization(task_id)
+                    recover_outputs = True
                     elapsed = time.monotonic() - started_at
                     logger.warning(
-                        "❌ 任务异常 | endpoint=%s elapsed=%.2fs",
+                        console_text("❌ 任务异常", "❌ Task error") + " | endpoint=%s elapsed=%.2fs",
                         context,
                         elapsed,
                     )
                     raise
                 finally:
-                    self._cleanup_job_files(config, cancelled=task_manager.is_cancelled(task_id))
+                    self._cleanup_job_files(config, recover_outputs=recover_outputs)
         # 新插件：POST 立刻 accepted，翻完后按 taskId 取结果，避免 Windows 长连接被掐。
         # 旧插件：阻塞到完成，再返回 {status: success, fileList, ...}。
         if task_info.get('engine') == 'wenyi':
@@ -793,7 +874,7 @@ class PDFTranslator:
             def run():
                 try:
                     run_worker()
-                except (TaskCancelledError, TaskQueueCancelledError):
+                except TaskCancelledError:
                     logger.info("🛑 任务已取消: %s", task_id)
                     task_manager.complete_task(task_id, 'cancelled', message='用户已取消此任务。')
                 except Exception as exc:
@@ -831,7 +912,7 @@ class PDFTranslator:
                     'message': payload.get('message') or 'Server 未返回任务结果。请查看任务日志。',
                 }), 500
             return jsonify(payload), 200
-        except (TaskCancelledError, TaskQueueCancelledError):
+        except TaskCancelledError:
             logger.info("🛑 任务已取消: %s", task_id)
             task_manager.complete_task(task_id, 'cancelled', message='用户已取消此任务。')
             return jsonify({'status': 'cancelled', 'message': '用户已取消此任务。'}), 499
@@ -848,6 +929,7 @@ class PDFTranslator:
             clear_engine_tail(task_id)
 
     def _complete_job_files(self, task_id, paths, message, config=None):
+        task_manager.begin_finalization(task_id)
         payload = self._success_files_payload(paths, config)
         warnings = (task_manager.get_task(task_id) or {}).get('warnings')
         if warnings:
@@ -891,7 +973,7 @@ class PDFTranslator:
                             continue
                     except ValueError:
                         continue
-                    if not os.path.isfile(full):
+                    if os.path.islink(full) or not os.path.isfile(full):
                         continue
                     files.append({
                         'fileName': name,
@@ -916,8 +998,8 @@ class PDFTranslator:
             # Flask/Werkzeug has already decoded the route parameter once.
             # Decoding again would reinterpret literal names such as "%2F.pdf"
             # and break cross-platform downloads.
-            filename = os.path.basename(filename or '')
-            if not filename or filename in {'.', '..'}:
+            if (not filename or filename in {'.', '..'} or '/' in filename or '\\' in filename
+                    or '\0' in filename or os.path.basename(filename) != filename):
                 return jsonify({'status': 'error', 'message': 'Invalid path'}), 400
             base = os.path.abspath(output_folder)
             full = os.path.abspath(os.path.join(output_folder, filename))
@@ -925,7 +1007,7 @@ class PDFTranslator:
             if os.path.commonpath([base, full]) != base:
                 return jsonify({'status': 'error', 'message': 'Invalid path'}), 400
 
-            if os.path.exists(full):
+            if not os.path.islink(full) and os.path.isfile(full):
                 # 如果 preview=true，则以内联方式返回（用于浏览器内预览）
                 is_preview = request.args.get('preview') == 'true'
                 return send_file(full, as_attachment=not is_preview)
@@ -985,6 +1067,7 @@ class PDFTranslator:
             try:
                 fileList = self.wenyi.translate(
                     input_path, config, task_id, wenyi_progress, cancel_event=config.cancel_event,
+                    before_publish=lambda: task_manager.begin_finalization(task_id),
                 )
             finally:
                 _line.finish()
@@ -1111,11 +1194,18 @@ class PDFTranslator:
 
     @staticmethod
     def _raw_error_blob(exc, task_id=None):
-        blob = ''
-        if isinstance(exc, subprocess.CalledProcessError) and getattr(exc, 'stderr', None):
-            stderr = exc.stderr
-            blob = stderr.decode('utf-8', errors='replace') if isinstance(stderr, bytes) else str(stderr)
-        blob = blob or str(exc)
+        if isinstance(exc, subprocess.CalledProcessError):
+            # Some launchers merge stderr into stdout. Never use the full command
+            # (including local paths and arguments) as the user-facing error.
+            streams = []
+            for stream in (exc.output, exc.stderr):
+                if isinstance(stream, bytes):
+                    stream = stream.decode('utf-8', errors='replace')
+                if stream and stream not in streams:
+                    streams.append(stream)
+            blob = '\n'.join(streams).strip() or f'Engine exit code {exc.returncode}'
+        else:
+            blob = str(exc)
         if task_id:
             tail = recent_engine_output(30, task_id=task_id)
             if tail:
@@ -1134,6 +1224,7 @@ class PDFTranslator:
         prefix = f"{context} Error" if context else "Error"
         logger.error("⚠️ %s: %s", prefix, exc, exc_info=(type(exc), exc, exc.__traceback__))
         info = self._derive_error_info(exc)
+        info['message'] = sanitize_log_text(info['message'])
         if task_id:
             append_task_log(task_id, f"[失败] {info['message']}")
             import traceback
@@ -1174,14 +1265,10 @@ class PDFTranslator:
         return payload
 
     def _derive_error_info(self, exc):
-        parts = []
-        if isinstance(exc, subprocess.CalledProcessError) and getattr(exc, 'stderr', None):
-            stderr = exc.stderr
-            parts.append(stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr)
-        formatted = ''.join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-        if formatted:
-            parts.append(formatted)
-        blob = '\n'.join(part for part in parts if part)
+        if isinstance(exc, subprocess.CalledProcessError):
+            blob = self._raw_error_blob(exc)
+        else:
+            blob = ''.join(traceback.format_exception(type(exc), exc, exc.__traceback__))
 
         ve_msg = self._extract_value_error(blob)
         if ve_msg:
@@ -1201,9 +1288,11 @@ class PDFTranslator:
             for ln in reversed(lines):
                 if not ln:
                     continue
-                if ln.startswith(('Traceback', 'File ')):
+                if ln.lstrip().startswith(('Traceback', 'File ', 'subprocess.CalledProcessError:')):
                     continue
                 return ln
+            if isinstance(exc, subprocess.CalledProcessError):
+                return f'Engine exit code {exc.returncode}'
             return str(exc).strip() or exc.__class__.__name__
 
         fallback_message = _tail_readable(blob) if blob else (str(exc).strip() or exc.__class__.__name__)
@@ -1665,8 +1754,8 @@ class PDFTranslator:
         # A font-subset failure can be retried once; unrelated failures (API,
         # networking, environment) must NOT rerun paid translation requests.
         execute_legacy_pdf_with_font_fallback(
-            cmd, execute_with_progress, task_id, args,
-            self.env_manager if args.enable_venv else None,
+            cmd, execute_with_progress, task_id, self._args,
+            self.env_manager if self._args.enable_venv else None,
         )
         fileName = os.path.splitext(os.path.basename(input_path))[0]
         if config.babeldoc:
@@ -1693,11 +1782,85 @@ class PDFTranslator:
             with temporary_glossary(getattr(config, 'glossary_csv', None)) as glossary_path:
                 return self._translate_pdf_next(input_path, config, task_id, glossary_path, runtime_config)
 
+    def _uses_winexe(self):
+        return getattr(self._args, 'enable_winexe', False) and os.path.exists(getattr(self._args, 'winexe_path', '') or '')
+
+    def _prepare_next_assets(self, task_id=None):
+        if not self._args.enable_venv or self._uses_winexe():
+            return
+        self.asset_warmup.check_cancelled(task_id)
+        python, env = self.env_manager.get_python_and_env(pdf2zh_next)
+        self.asset_warmup.prepare(python, env, task_id=task_id)
+
+    def _warmup_default_engine(self):
+        try:
+            self._prepare_next_assets()
+        except TaskCancelledError:
+            pass
+        except Exception as exc:
+            logger.warning(console_text(
+                "首次翻译资源尚未就绪，Server 仍可使用；下次翻译将重新检查: %s",
+                "First-use resources are not ready. The server will check again on the next translation. Details: %s",
+            ), exc)
+
+    def _run_winexe(self, cmd, cwd, env, task_id, attach_console):
+        """Stream both console modes through the same cancellable child lifecycle."""
+        task_manager.check_cancelled(task_id)
+        logger.info("[winexe] mode=%s cwd=%s cmd=%s",
+                    "attach-console" if attach_console else "silent", cwd, redact_command(cmd))
+        tail = deque(maxlen=120)
+        stop_event = threading.Event()
+        monitor = None
+        with subprocess.Popen(
+            cmd, shell=False, cwd=cwd, env=env,
+            creationflags=0 if attach_console else CREATE_NO_WINDOW,
+            stdout=None if attach_console else subprocess.PIPE,
+            stderr=subprocess.PIPE if attach_console else subprocess.STDOUT,
+            text=True, encoding=None if attach_console else 'utf-8', errors='replace', bufsize=1,
+        ) as process:
+            stopper = lambda: _terminate_process(process)
+            try:
+                if task_id and not task_manager.set_stopper(task_id, stopper):
+                    raise TaskCancelledError('用户已取消此任务。')
+                if attach_console and sys.platform == 'win32' and task_id:
+                    monitor = threading.Thread(
+                        target=_monitor_windows_console_translate_progress,
+                        args=(task_id, stop_event), daemon=True,
+                    )
+                    monitor.start()
+                stream = process.stderr if attach_console else process.stdout
+                for line in stream:
+                    if attach_console:
+                        sys.stderr.write(line)
+                        sys.stderr.flush()
+                    tail.append(line)
+                    _record_engine_text(line, task_id)
+                    _parse_progress(line, task_id)
+                return_code = process.wait()
+            except BaseException:
+                _terminate_process(process)
+                raise
+            finally:
+                stop_event.set()
+                if monitor is not None and monitor.ident is not None:
+                    monitor.join(timeout=1.5)
+                task_manager.clear_stopper(task_id, stopper)
+        task_manager.check_cancelled(task_id)
+        if return_code:
+            detail = redact_secrets(''.join(tail))
+            value_error = self._extract_value_error(detail)
+            if value_error:
+                raise ValueError(value_error)
+            raise RuntimeError(f"pdf2zh.exe 执行失败，退出码: {return_code}\n{detail}")
+
     def _translate_pdf_next(self, input_path, config, task_id, glossary_path, runtime_config):
+        self._prepare_next_assets(task_id)
+        args = self._args
+        uses_exe = self._uses_winexe()
         job_output = getattr(config, 'output_dir', output_folder)
         validate_table_runtime(
             config.table_mode, engine=pdf2zh_next,
-            winexe=args.enable_winexe and os.path.exists(args.winexe_path),
+            winexe=uses_exe,
         )
 
         cmd = [
@@ -1745,12 +1908,12 @@ class PDFTranslator:
         if config.table_mode is not None:
             cmd.extend(['--zotero-table-mode', config.table_mode])
         if config.math_compatibility:
-            if args.enable_winexe and os.path.exists(args.winexe_path):
+            if uses_exe:
                 print('⚠️ 数学兼容模式需要 Python 引擎；Windows 独立 EXE 本次使用原生翻译。')
             else:
                 cmd.append('--zotero-math-compat')
         if config.skip_references:
-            if args.enable_winexe and os.path.exists(args.winexe_path):
+            if uses_exe:
                 print('⚠️ 参考文献跳过需要 Python 引擎；Windows 独立 EXE 本次使用原生翻译。')
             else:
                 cmd.append('--zotero-reference-skip')
@@ -1759,121 +1922,25 @@ class PDFTranslator:
             cmd.append('--ignore-cache')
         if config.ocr:
             cmd.append('--ocr-workaround')
-        if config.auto_ocr:
+        elif config.auto_ocr:
             cmd.append('--auto-enable-ocr-workaround')
+        elif config.skip_scanned_detection:
+            cmd.append('--skip-scanned-detection')
         if config.font_family and config.font_family in ['serif', 'sans-serif', 'script']:
             cmd.extend(['--primary-font-family', config.font_family])
         if config.pool_size and config.pool_size > 1:
             cmd.extend(['--pool-max-worker', str(config.pool_size)])
 
-        if args.enable_winexe and os.path.exists(args.winexe_path):
+        if uses_exe:
             cmd = [f"{args.winexe_path}"] + cmd[1:]  # Windows可执行文件
             # 将所有是路径的字段, 改为os.path.normpath
             cmd = [os.path.normpath(arg) if os.path.isfile(arg) or os.path.isdir(arg) else arg for arg in cmd]
             # 设置工作目录为 exe 所在目录，确保相对路径解析正确
             exe_dir = os.path.dirname(args.winexe_path)
 
-            # 打印开关状态
-            print(f"🔧 [winexe] winexe_attach_console={args.winexe_attach_console}")
-
-            if args.winexe_attach_console:
-
-                # 附着父控制台模式
-                print("🚀 [winexe] mode=attach-console")
-                print(f"📁 [winexe] cwd={exe_dir}")
-
-                # 隐藏敏感信息后的命令显示
-                safe_cmd = []
-                for i, arg in enumerate(cmd):
-                    if i > 0 and any(sensitive in cmd[i-1].lower() for sensitive in ['key', 'token', 'secret', 'password']):
-                        safe_cmd.append('***')
-                    else:
-                        safe_cmd.append(arg)
-                print(f"⚡ [winexe] cmd={' '.join(safe_cmd)}")
-
-                # Do not launch a separate ``--help`` process just to probe
-                # console visibility.  Some standalone pdf2zh executables do
-                # substantial initialization even for help output.  The real
-                # translation process below is the only process needed here;
-                # DeepSeek capability validation remains handled separately.
-                # 执行主命令 - 附着父控制台
-                print("🔍 [winexe] 开始执行（预期在当前终端显示实时日志）...")
-                if task_id and task_manager.is_cancelled(task_id):
-                    raise TaskCancelledError('用户已取消此任务。')
-                process = subprocess.Popen(
-                    cmd,
-                    shell=False,
-                    cwd=exe_dir,
-                    env={**os.environ, **watermark_env},
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    bufsize=1,
-                )
-                stopper = lambda: _terminate_process(process)
-
-                stderr_lines = []
-                win_stop_event = threading.Event()
-                win_monitor = None
-                if sys.platform == 'win32' and task_id:
-                    win_monitor = threading.Thread(
-                        target=_monitor_windows_console_translate_progress,
-                        args=(task_id, win_stop_event),
-                        daemon=True,
-                    )
-                    win_monitor.start()
-                try:
-                    if task_id and not task_manager.set_stopper(task_id, stopper):
-                        raise TaskCancelledError('用户已取消此任务。')
-                    if process.stderr:
-                        for line in process.stderr:
-                            stderr_lines.append(line)
-                            sys.stderr.write(line)
-                            sys.stderr.flush()
-                            _record_engine_text(line, task_id)
-                            _parse_progress(line, task_id)
-                        process.stderr.close()
-                    return_code = process.wait()
-                finally:
-                    win_stop_event.set()
-                    if win_monitor is not None:
-                        win_monitor.join(timeout=1.5)
-                    if task_id:
-                        task_manager.clear_stopper(task_id, stopper)
-                if task_id and task_manager.is_cancelled(task_id):
-                    raise TaskCancelledError('用户已取消此任务。')
-                if return_code != 0:
-                    stderr_text = ''.join(stderr_lines)
-                    value_error = self._extract_value_error(stderr_text)
-                    if value_error:
-                        raise ValueError(value_error)
-                    print(f"❌ pdf2zh.exe 执行失败，退出码: {return_code}")
-                    raise RuntimeError(f"pdf2zh.exe 执行失败，退出码: {return_code}")
-
-            else:
-                # 回退模式：静默模式（旧行为）
-                print("🔇 [winexe] mode=silent")
-                r = subprocess.run(
-                    cmd,
-                    shell=False,
-                    cwd=exe_dir,
-                    env={**os.environ, **watermark_env},
-                    creationflags=CREATE_NO_WINDOW,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    encoding="utf-8"
-                )
-                if r.stdout:
-                    _record_engine_text(r.stdout, task_id)
-                    _parse_progress(r.stdout, task_id)
-                if r.stderr:
-                    _record_engine_text(r.stderr, task_id)
-                    _parse_progress(r.stderr, task_id)
-                if r.returncode != 0:
-                    value_error = self._extract_value_error(r.stderr or '')
-                    if value_error:
-                        raise ValueError(value_error)
-                    raise RuntimeError(f"pdf2zh.exe 退出码 {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}")
+            self._run_winexe(
+                cmd, exe_dir, {**os.environ, **watermark_env}, task_id, args.winexe_attach_console,
+            )
         else:
             manager = self.env_manager if args.enable_venv else None
             execute_with_progress(cmd, task_id, args, manager, watermark_env)
@@ -1902,10 +1969,13 @@ class PDFTranslator:
         return existing
 
     def run(self, host, port, debug=False):
-        print(f"🌐 Server将启动在: http://{host}:{port}")
-        print(f"📊 翻译进度监控页面: http://localhost:{port}/")
-        print(f"💡 健康检查端点: http://localhost:{port}/health")
-        logger.info("🚀 Zotero PDF2zh Server %s 监听 http://%s:%s", __version__, host, port)
+        print(console_text(f"🌐 Server将启动在: http://{host}:{port}", f"🌐 Server address: http://{host}:{port}"))
+        print(console_text(f"📊 翻译进度监控页面: http://localhost:{port}/", f"📊 Translation monitor: http://localhost:{port}/"))
+        print(console_text(f"💡 健康检查端点: http://localhost:{port}/health", f"💡 Health check: http://localhost:{port}/health"))
+        logger.info(console_text(
+            "🚀 Zotero PDF2zh Server %s 监听 http://%s:%s",
+            "🚀 Zotero PDF2zh Server %s listening on http://%s:%s",
+        ), __version__, host, port)
 
         def announce_ready():
             deadline = time.time() + 15
@@ -1916,7 +1986,11 @@ class PDFTranslator:
                         # Flask 先打印 Running on，再进入服务循环。稍等一下，
                         # 让这行出现在它下面。
                         time.sleep(0.2)
-                        print("\n✅ Server 已就绪，可以在 Zotero 里开始翻译了。翻译期间请不要关闭此窗口。\n")
+                        print(console_text(
+                            "\n✅ Server 已就绪，可以在 Zotero 里开始翻译了。翻译期间请不要关闭此窗口。\n",
+                            "\n✅ Server ready. Start translating in Zotero and keep this window open.\n",
+                        ))
+                        self._warmup_default_engine()
                         return
                 except OSError:
                     time.sleep(0.05)
@@ -1932,8 +2006,12 @@ class PDFTranslator:
                 request_handler=_QuietAccessHandler,
             )
         finally:
-            logger.info("🛑 Zotero PDF2zh Server 正在关闭，清理运行时资源...")
+            logger.info(console_text(
+                "🛑 Zotero PDF2zh Server 正在关闭，清理运行时资源...",
+                "🛑 Shutting down Zotero PDF2zh Server and releasing resources…",
+            ))
             clear_port_discovery()
+            self.asset_warmup.close()
             self.wenyi.close()
 
 def prepare_path():
@@ -2008,30 +2086,33 @@ if __name__ == '__main__':
                     raise ValueError
                 explicit_port = True
             except (OSError, ValueError):
-                parser.error('请检查 launcher-port.txt 是否可读，并在其中填写一个 1 到 65535 的端口号。')
+                parser.error(console_text(
+                    '请检查 launcher-port.txt 是否可读，并在其中填写一个 1 到 65535 的端口号。',
+                    "Make sure launcher-port.txt is readable and contains a port number between 1 and 65535.",
+                ))
     # 1.5 旁路镜像 stdout/stderr 写入按大小轮转的 logs/server.log（零改动保留终端原有观感）
     log_file_path = install_log_tee(os.path.join(root_path, 'logs'))
 
     # 2. 日志位置。项目入口、群号和提问方式由后面的「交流 / 项目通知」统一打印。
     if log_file_path:
-        print(f"\n📝 运行日志自动保存至: {log_file_path}\n")
+        print(console_text(f"\n📝 运行日志自动保存至: {log_file_path}\n", f"\n📝 Server log: {log_file_path}\n"))
 
     # 3. 打印启动参数
-    logger.info("🚀 启动参数: %s", args)
-    logger.info("🏠 当前版本: %s | 路径: %s", __version__, root_path)
+    logger.info(console_text("🚀 启动参数: %s", "🚀 Server options: %s"), args)
+    logger.info(console_text("🏠 当前版本: %s | 路径: %s", "🏠 Version: %s | Path: %s"), __version__, root_path)
     if log_file_path:
-        logger.info("📝 日志文件: %s (level=%s)", log_file_path, args.log_level)
+        logger.info(console_text("📝 日志文件: %s (level=%s)", "📝 Log file: %s (level=%s)"), log_file_path, args.log_level)
     if structured_log_path:
-        logger.info("📝 结构化日志: %s", structured_log_path)
+        logger.info(console_text("📝 结构化日志: %s", "📝 Structured log: %s"), structured_log_path)
 
     # 4. 环境检查（端口、目录权限、Python版本、虚拟环境）
-    print("🔍 开始环境检查...")
+    print(console_text("🔍 开始环境检查...", "🔍 Checking the environment…"))
     all_checks_passed = True
 
     # 4.1 端口检查（默认 8890 被其他程序占用时自动切换到空闲端口，并同步给 Zotero 插件）
-    print("\n--- 网络端口检查 ---")
+    print(console_text("\n--- 网络端口检查 ---", "\n--- Network port ---"))
     port = args.port
-    print(f"🔍 检查端口 {port} 是否可用...")
+    print(console_text(f"🔍 检查端口 {port} 是否可用...", f"🔍 Checking port {port}…"))
     port_action, resolved_port, existing_version = resolve_server_port(
         port,
         explicit_port=explicit_port,
@@ -2040,77 +2121,107 @@ if __name__ == '__main__':
         probe_fn=local_server_version,
     )
     if port_action == 'reuse':
-        print(f"✅ PDF2zh Server {existing_version} 已在 http://127.0.0.1:{resolved_port} 运行，可以打开 Zotero。")
+        print(console_text(
+            f"✅ PDF2zh Server {existing_version} 已在 http://127.0.0.1:{resolved_port} 运行，可以打开 Zotero。",
+            f"✅ PDF2zh Server {existing_version} is already running at http://127.0.0.1:{resolved_port}. You can open Zotero.",
+        ))
         sys.exit(0)
     elif port_action == 'bind':
-        print(f"✅ 端口 {resolved_port} 可用")
+        print(console_text(f"✅ 端口 {resolved_port} 可用", f"✅ Port {resolved_port} is available."))
     elif port_action in ('fallback', 'ephemeral'):
         args.port = resolved_port
-        print(f"⚠️ 默认端口 {port} 已被其他程序占用，已自动切换至空闲端口 {args.port}。")
-        print("💡 Zotero 插件在连接本机 Server 时会自动探测并同步新端口，无需手动修改设置。")
+        print(console_text(
+            f"⚠️ 默认端口 {port} 已被其他程序占用，已自动切换至空闲端口 {args.port}。",
+            f"⚠️ Port {port} is busy. Switching to {args.port}.",
+        ))
+        print(console_text(
+            "💡 Zotero 插件在连接本机 Server 时会自动探测并同步新端口，无需手动修改设置。",
+            "💡 The local Zotero plugin will detect the new port automatically.",
+        ))
     else:
         if args.reuse_running:
-            print(f"❌ 端口 {port} 已被占用，未能确认是 PDF2zh。可在 server.py 旁的 launcher-port.txt 写入空闲端口，或在 Zotero 设置中同步新端口。")
+            print(console_text(
+                f"❌ 端口 {port} 已被占用，未能确认是 PDF2zh。可在 server.py 旁的 launcher-port.txt 写入空闲端口，或在 Zotero 设置中同步新端口。",
+                f"❌ Port {port} is busy. Could not identify a PDF2zh server there. Set a free port in launcher-port.txt next to server.py and check the address in Zotero.",
+            ))
             sys.exit(1)
-        print(f"❌ 端口 {port} 已被占用！")
-        print("\n💡 解决方案:")
-        print("   1. 不指定 --port 启动即可自动切换空闲端口（推荐）")
-        print("   2. 或指定其他端口启动: python server.py --port XXXX")
-        print(f"   3. 或停止占用端口 {port} 的其他程序")
+        print(console_text(f"❌ 端口 {port} 已被占用！", f"❌ Port {port} is busy."))
+        print(console_text("\n💡 解决方案:", "\n💡 Try one of these options"))
+        print(console_text("   1. 不指定 --port 启动即可自动切换空闲端口（推荐）", "   1. Start without --port for automatic port selection."))
+        print(console_text(
+            "   2. 或指定其他端口启动: python server.py --port XXXX",
+            "   2. Start on another port with python server.py --port XXXX.",
+        ))
+        print(console_text(f"   3. 或停止占用端口 {port} 的其他程序", f"   3. If appropriate, close the program using port {port}."))
         all_checks_passed = False
 
     # 4.2 目录权限检查
-    print("\n--- 目录权限检查 ---")
+    print(console_text("\n--- 目录权限检查 ---", "\n--- Folder permissions ---"))
     required_dirs = [
-        ('translated', '翻译输出目录'),
-        ('config', '配置文件目录')
+        ('translated', console_text('翻译输出目录', "Output folder")),
+        ('config', console_text('配置文件目录', "Configuration folder"))
     ]
 
     for dir_name, description in required_dirs:
         dir_path = os.path.join(root_path, dir_name)
         if not os.path.exists(dir_path):
-            print(f"⚠️  {description} ({dir_name}) 不存在，尝试创建...")
+            print(console_text(
+                f"⚠️  {description} ({dir_name}) 不存在，尝试创建...",
+                f"⚠️ {description} ({dir_name}) is missing. Creating it…",
+            ))
             try:
                 os.makedirs(dir_path, exist_ok=True)
-                print(f"✅ {description} 创建成功: {dir_path}")
+                print(console_text(f"✅ {description} 创建成功: {dir_path}", f"✅ {description} created at {dir_path}"))
             except Exception as e:
-                print(f"❌ 无法创建 {description}: {e}")
-                print(f"\n💡 解决方案:")
-                print(f"   1. 手动创建 {dir_name} 文件夹")
-                print(f"   2. 检查当前用户是否有创建目录的权限")
-                print(f"   3. 尝试以管理员身份运行（Windows: 右键'以管理员身份运行'）")
+                print(console_text(f"❌ 无法创建 {description}: {e}", f"❌ Could not create {description}: {e}"))
+                print(console_text(f"\n💡 解决方案:", "\n💡 Try these steps"))
+                print(console_text(f"   1. 手动创建 {dir_name} 文件夹", f"   1. Create the {dir_name} folder."))
+                print(console_text(f"   2. 检查当前用户是否有创建目录的权限", "   2. Check that you have permission to create folders."))
+                print(console_text(
+                    "   3. 将 Server 解压到当前用户可写的目录。",
+                    "   3. Extract the server to a folder you can write to.",
+                ))
                 all_checks_passed = False
         else:
             # 检查写入权限
             if not os.access(dir_path, os.W_OK):
-                print(f"❌ {description} ({dir_name}) 没有写入权限！")
-                print(f"\n💡 解决方案:")
-                print(f"   1. 检查 {dir_name} 文件夹的权限设置")
-                print(f"   2. 在Windows中: 右键文件夹 -> 属性 -> 安全 -> 编辑权限")
-                print(f"   3. 在Linux/Mac中: chmod 755 {dir_path}")
+                print(console_text(f"❌ {description} ({dir_name}) 没有写入权限！", f"❌ {description} ({dir_name}) is not writable."))
+                print(console_text(f"\n💡 解决方案:", "\n💡 Try these steps"))
+                print(console_text(f"   1. 检查 {dir_name} 文件夹的权限设置", f"   1. Check permissions for {dir_name}."))
+                print(console_text(
+                    f"   2. 在Windows中: 右键文件夹 -> 属性 -> 安全 -> 编辑权限",
+                    "   2. Windows: right-click the folder and check Properties → Security.",
+                ))
+                print(console_text(
+                    f"   3. 在 Linux 或 macOS 中检查 {dir_path} 的写入权限。",
+                    f"   3. On Linux or macOS, check write access for {dir_path}.",
+                ))
                 all_checks_passed = False
             else:
-                print(f"✅ {description} ({dir_name}) 权限正常")
+                print(console_text(f"✅ {description} ({dir_name}) 权限正常", f"✅ {description} ({dir_name}) is writable."))
 
     # 4.3 Python版本检查
-    print("\n--- Python环境检查 ---")
-    print(f"🐍 Python版本: {sys.version}")
+    print(console_text("\n--- Python环境检查 ---", "\n--- Python ---"))
+    print(console_text(f"🐍 Python版本: {sys.version}", f"🐍 Python version: {sys.version}"))
     major, minor = sys.version_info[:2]
     if major < 3 or (major == 3 and minor < 8):
-        print(f"❌ Python版本过低！需要 Python 3.8 或更高版本")
-        print(f"💡 解决方案:")
-        print(f"   1. 安装 Python 3.8 或更高版本")
-        print(f"   2. 从 python.org 下载最新版 Python")
+        print(console_text(f"❌ Python版本过低！需要 Python 3.8 或更高版本", "❌ This Python version is too old."))
+        print(console_text(f"💡 解决方案:", "💡 Try these steps"))
+        print(console_text(f"   1. 安装 Python 3.8 或更高版本", "   1. Use the launcher to prepare Python 3.12."))
+        print(console_text(f"   2. 从 python.org 下载最新版 Python", "   2. Alternatively, install Python 3.12 from python.org."))
         all_checks_passed = False
     else:
-        print(f"✅ Python版本符合要求")
+        print(console_text(f"✅ Python版本符合要求", "✅ Python version check passed."))
 
     # 4.4 虚拟环境检查
     if args.enable_venv:
-        print("\n--- 虚拟环境检查 ---")
-        print(f"🔧 环境管理模式: {args.env_tool}")
+        print(console_text("\n--- 虚拟环境检查 ---", "\n--- Virtual environments ---"))
+        print(console_text(f"🔧 环境管理模式: {args.env_tool}", f"🔧 Environment manager: {args.env_tool}"))
         if args.env_tool == 'auto':
-            print("💡 auto: 优先沿用已有 uv/conda；没有已有环境时优先创建 uv。")
+            print(console_text(
+                "💡 auto: 优先沿用已有 uv/conda；没有已有环境时优先创建 uv。",
+                "💡 Auto mode reuses an existing uv or conda environment and prefers uv for new installations.",
+            ))
 
         found = []
         for engine_name in venv_name:
@@ -2128,38 +2239,47 @@ if __name__ == '__main__':
                         versions.get("pdf2zh-next")
                     ):
                         print(
-                            "   ⚠️ pdf2zh_next 低于 2.9.0，DeepSeek V4 思考控制可能不可用。"
+                            console_text(
+                                "   ⚠️ pdf2zh_next 低于 2.9.0，DeepSeek V4 思考控制可能不可用。",
+                                "   ⚠️ With pdf2zh_next below 2.9.0, DeepSeek V4 thinking controls may not work.",
+                            )
                         )
                 except Exception as exc:
-                    print(f"   ⚠️ 无法读取包版本: {exc}")
+                    print(console_text(f"   ⚠️ 无法读取包版本: {exc}", f"   ⚠️ Could not read package versions: {exc}"))
             else:
-                print(f"ℹ️ {engine_name}: 暂无托管环境，首次使用时将自动创建。")
+                print(console_text(f"ℹ️ {engine_name}: 暂未检测到托管环境。", f"ℹ️ {engine_name}: No managed environment detected yet."))
         if not found:
-            print("💡 尚未创建翻译环境；Server 本身可以先正常启动。")
+            print(console_text(
+                "💡 尚未创建翻译环境；Server 本身可以先正常启动。",
+                "💡 The server can start before translation environments are installed.",
+            ))
 
     # 检查总结
     print("\n" + "="*60)
     if all_checks_passed:
-        print("✅ 所有检查通过！Server准备启动...")
+        print(console_text("✅ 所有检查通过！Server准备启动...", "✅ Checks passed. Starting the server…"))
     else:
-        print("❌ 部分检查未通过，可能影响Server正常运行")
-        print("\n⚠️  您可以选择:")
-        print("   1. 根据上述提示修复问题后重新启动")
-        print("   2. 忽略警告继续运行（可能遇到错误）")
+        print(console_text("❌ 部分检查未通过，可能影响Server正常运行", "❌ Some checks failed. The server may not work as expected."))
+        print(console_text("\n⚠️  您可以选择:", "\n⚠️ Options"))
+        print(console_text("   1. 根据上述提示修复问题后重新启动", "   1. Resolve the issues above and restart."))
+        print(console_text("   2. 忽略警告继续运行（可能遇到错误）", "   2. Continue despite these warnings. Some operations may fail."))
 
         if not sys.stdin or not sys.stdin.isatty():
-            print("非交互启动自检失败，请修复上方问题后重试。")
+            print(console_text(
+                "非交互启动自检失败，请修复上方问题后重试。",
+                "Non-interactive startup failed. Resolve the issues above and try again.",
+            ))
             sys.exit(1)
         try:
-            user_input = input("\n是否继续启动？(y/n): ").strip().lower()
+            user_input = input(console_text("\n是否继续启动？(y/n): ", "\nContinue startup? (y/n) ")).strip().lower()
         except (EOFError, KeyboardInterrupt):
             sys.exit(1)
         if user_input != 'y':
-            print("👋 已取消启动，请修复问题后重试")
+            print(console_text("👋 已取消启动，请修复问题后重试", "👋 Startup cancelled. Resolve the issues above and try again."))
             sys.exit(0)
 
     print("="*60 + "\n")
-    print("💡 请保持此窗口开启，翻译期间请勿关闭\n")
+    print(console_text("💡 请保持此窗口开启，翻译期间请勿关闭\n", "💡 Keep this window open while translating.\n"))
 
     # 5. 拉取仓库通知（失败则跳过，不影响启动）
     try:
@@ -2169,15 +2289,18 @@ if __name__ == '__main__':
 
     # 6. 启动时自动检查 Server 源码更新
     if update_mode() != 'off':
-        print("🔍 开始检查 Server 更新...")
+        print(console_text("🔍 开始检查 Server 更新...", "🔍 Checking for server updates…"))
         update_info = check_for_updates(__version__, args.update_source)
         if update_info:
             local_v, remote_v = update_info
-            print(f"🎉 发现新版本！当前版本: {local_v}, 最新版本: {remote_v}")
+            print(console_text(
+                f"🎉 发现新版本！当前版本: {local_v}, 最新版本: {remote_v}",
+                f"🎉 Server update available: {local_v} → {remote_v}",
+            ))
             if source_update_requested():
                 perform_update_optimized(root_path, __version__, expected_version=remote_v, update_source=args.update_source)
             else:
-                print("👌 继续使用当前 Server 版本。")
+                print(console_text("👌 继续使用当前 Server 版本。", "👌 Keeping the current server version."))
 
     # 7. 配置迁移 + 正常启动。VirtualEnvManager 会在这里对已有用户
     #    每个 Server 版本最多询问一次是否安全更新翻译环境。

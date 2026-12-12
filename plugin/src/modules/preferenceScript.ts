@@ -1,4 +1,4 @@
-import { titlePrefixOf } from "./pdf2zhTitleFormat";
+import { normalizeRenameStyle, titlePrefixOf } from "./pdf2zhTitleFormat";
 import { config } from "../../package.json";
 import { setPref, getPref } from "../utils/prefs";
 import {
@@ -23,53 +23,6 @@ import {
     readLocalPortDiscoveryFile,
     showActionableErrorDialog,
 } from "./pdf2zhServerErrors";
-
-const PREF_UI_TEXT = {
-    zh: {
-        invalidFont: "文件类型无效，请选择 .ttf、.otf、.woff 或 .woff2 文件。",
-        colService: "服务",
-        colModel: "模型",
-        colApiUrl: "API URL",
-        colApiKey: "API Key",
-        colActivate: "激活",
-        colExtraData: "额外参数",
-        connectionTitle: "Server 连接检查",
-        checking: "正在检查 Server 连接...",
-        successLine: (version: string) => `✓ 连接成功！Server 版本: ${version}`,
-        successAlert: (url: string, version: string, syncedFrom?: string) =>
-            `✓ 连接成功！\n\nServer 地址: ${url}` +
-            (syncedFrom ? `（已自动从 ${syncedFrom} 同步新端口）` : "") +
-            `\nServer 版本: ${version}\n状态: 正常运行`,
-    },
-    en: {
-        invalidFont:
-            "Invalid file type. Select a .ttf, .otf, .woff, or .woff2 file.",
-        colService: "Service",
-        colModel: "Model",
-        colApiUrl: "API URL",
-        colApiKey: "API Key",
-        colActivate: "Active",
-        colExtraData: "Extra Parameters",
-        connectionTitle: "Server Connection Check",
-        checking: "Checking Server connection...",
-        successLine: (version: string) =>
-            `✓ Connected. Server version: ${version}`,
-        successAlert: (url: string, version: string, syncedFrom?: string) =>
-            `✓ Connected successfully.\n\nServer: ${url}` +
-            (syncedFrom ? ` (auto-synced from ${syncedFrom})` : "") +
-            `\nVersion: ${version}\nStatus: Running`,
-    },
-} as const;
-
-function preferenceUiLanguage(): "zh" | "en" {
-    const locale = String(Zotero.locale || "en-US").toLowerCase();
-    return locale.startsWith("zh") ? "zh" : "en";
-}
-
-function prefText(key: keyof (typeof PREF_UI_TEXT)["en"], ...args: any[]) {
-    const value: any = (PREF_UI_TEXT as any)[preferenceUiLanguage()][key];
-    return typeof value === "function" ? value(...args) : value;
-}
 
 export function maskApiKeyForDisplay(apiKey?: string): string {
     const trimmed = String(apiKey ?? "").trim();
@@ -111,8 +64,17 @@ function bindPrefEvents() {
     if (!window) return;
     const doc = window.document;
     if (!doc) return;
-    for (const link of doc.querySelectorAll(".pdf2zh-notice-link")) {
-        if (!link) continue;
+    for (const node of doc.querySelectorAll(".pdf2zh-notice-link")) {
+        const link = node as Element;
+        if (
+            link.getAttribute("href") === "https://zotero-pdf2zh.github.io/" &&
+            !/^zh/i.test(Zotero.locale || "")
+        ) {
+            const url =
+                "https://zotero-pdf2zh.github.io/en/guide/settings-reference.html";
+            link.setAttribute("href", url);
+            link.textContent = url;
+        }
         link.addEventListener("click", (event) => {
             event.preventDefault();
             const url = (event.currentTarget as Element | null)?.getAttribute(
@@ -149,6 +111,16 @@ function bindPrefEvents() {
         translateTableCheckbox.addEventListener("command", syncTableOptions);
         translateTableCheckbox.addEventListener("change", syncTableOptions);
     }
+    const locale = typeof Zotero !== "undefined" ? Zotero.locale : "en-US";
+    let languages: Intl.DisplayNames | undefined;
+    try {
+        languages = new Intl.DisplayNames([locale || "en-US"], {
+            type: "language",
+            fallback: "none",
+        });
+    } catch {
+        // Some older hosts lack DisplayNames or expose a non-BCP47 locale.
+    }
     for (const id of ["sourceLangSelect", "targetLangSelect"] as const) {
         const menu = doc.querySelector<XUL.MenuList>(
             `#zotero-prefpane-${config.addonRef}-${id}`,
@@ -161,7 +133,14 @@ function bindPrefEvents() {
         const pref = id === "sourceLangSelect" ? "sourceLang" : "targetLang";
         const current = String(getPref(pref) ?? "");
         for (const [label, value] of Object.entries(lang_map)) {
-            menu.appendItem(label, value);
+            // Labels follow Zotero. The engine still receives its original code.
+            let display = label;
+            try {
+                display = languages?.of(value) || label;
+            } catch {
+                // Engine-specific language codes may be outside BCP 47.
+            }
+            menu.appendItem(display, value);
         }
         for (let index = 0; index < menu.itemCount; index++) {
             if (menu.getItemAtIndex(index).value === current) {
@@ -269,7 +248,7 @@ function bindPrefEvents() {
                     .slice(file.name.lastIndexOf("."))
                     .toLowerCase();
                 if (!validExtensions.includes(extension)) {
-                    alert(prefText("invalidFont"));
+                    alert(getString("settings-invalidFont"));
                     setPref("fontFile", "");
 
                     ztoolkit.log("Selected font file1:", file);
@@ -506,20 +485,32 @@ export async function initTableUI() {
             columns: [
                 {
                     dataKey: "service",
-                    label: prefText("colService"),
+                    label: getString("settings-colService"),
                     width: 150,
                 },
-                { dataKey: "model", label: prefText("colModel"), width: 200 },
-                { dataKey: "apiUrl", label: prefText("colApiUrl"), width: 140 },
-                { dataKey: "apiKey", label: prefText("colApiKey"), width: 100 },
+                {
+                    dataKey: "model",
+                    label: getString("settings-colModel"),
+                    width: 200,
+                },
+                {
+                    dataKey: "apiUrl",
+                    label: getString("settings-colApiUrl"),
+                    width: 140,
+                },
+                {
+                    dataKey: "apiKey",
+                    label: getString("settings-colApiKey"),
+                    width: 100,
+                },
                 {
                     dataKey: "activate",
-                    label: prefText("colActivate"),
+                    label: getString("settings-colActivate"),
                     width: 80,
                 },
                 {
                     dataKey: "extraData",
-                    label: prefText("colExtraData"),
+                    label: getString("settings-colExtraData"),
                     width: 200,
                 },
             ],
@@ -625,6 +616,7 @@ async function openLLMApiEditDialog(key?: string) {
     // 创建窗口参数
     const windowArgs: {
         _initPromise: any;
+        getString: typeof getString;
         Zotero: typeof Zotero;
         serverUrl: string;
         data: {
@@ -650,6 +642,7 @@ async function openLLMApiEditDialog(key?: string) {
         };
     } = {
         _initPromise: Zotero.Promise.defer(),
+        getString,
         Zotero,
         serverUrl: (getPref("new_serverip")?.toString() || "")
             .trim()
@@ -1057,7 +1050,8 @@ function initializeEngineConfig() {
 }
 
 // 附件标题格式切换处理函数 (#310)
-function handleRenameStyleChange(style: string) {
+function handleRenameStyleChange(value: string) {
+    const style = normalizeRenameStyle(value);
     const { window } = addon.data.prefs ?? {};
     if (!window) return;
     const example = window.document.querySelector<HTMLElement>(
@@ -1079,7 +1073,7 @@ function handleRenameStyleChange(style: string) {
     );
     example?.setAttribute(
         "data-l10n-id",
-        `${config.addonRef}-pref-rename-example-${style || "shortTitle"}`,
+        `${config.addonRef}-pref-rename-example-${style}`,
     );
     const showPrefixLength =
         style === "titlePrefix" || style === "shortTitleOrPrefix";
@@ -1334,8 +1328,8 @@ async function clearSavedServerCredential(service?: string) {
             `[llm-api-clear] ${normalizedService} cleared:`,
             response.data?.cleared,
         );
-    } catch (error) {
-        ztoolkit.log("[llm-api-clear] failed:", normalizedService, error);
+    } catch {
+        ztoolkit.log("[llm-api-clear] failed:", normalizedService);
     }
 }
 
@@ -1371,6 +1365,7 @@ export function openServerWebDashboard() {
                 "connection-test",
             ) ?? errorMessage(error);
         showActionableErrorDialog({
+            text: getString,
             message,
             fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
             openUrl: (url) => Zotero.launchURL(url),
@@ -1385,10 +1380,10 @@ async function checkServerConnection() {
     const serverUrl = getPref("new_serverip")?.toString() || "";
 
     const progressWindow = new ztoolkit.ProgressWindow(
-        prefText("connectionTitle"),
+        getString("settings-connectionTitle"),
         { closeOnClick: false, closeTime: -1 },
     ).createLine({
-        text: prefText("checking"),
+        text: getString("settings-checking"),
         type: "default",
         progress: 50,
     });
@@ -1417,31 +1412,36 @@ async function checkServerConnection() {
             syncPrefServerUrlInput(result.serverUrl);
         }
         const version = result.version;
-        ztoolkit.log("Server connection succeeded:", result);
+        ztoolkit.log("Server connection succeeded:", version);
         progressWindow.changeLine({
-            text: prefText("successLine", version),
+            text: getString("settings-successLine", { args: { version } }),
             type: "success",
             progress: 100,
         });
         setTimeout(() => {
             progressWindow.close();
             ztoolkit.getGlobal("alert")(
-                prefText(
-                    "successAlert",
+                [
+                    getString("settings-successLine", { args: { version } }),
                     result.serverUrl,
-                    version,
-                    result.autoSynced ? result.previousServerUrl : undefined,
-                ),
+                    result.autoSynced
+                        ? getString("settings-synced", {
+                              args: { url: result.previousServerUrl },
+                          })
+                        : "",
+                ]
+                    .filter(Boolean)
+                    .join("\n"),
             );
         }, 1000);
     } catch (error) {
-        ztoolkit.log("Server connection failed:", error);
         const message =
             formatServerRequestError(
                 error,
                 (key, args) => getString(key, { args }),
                 "connection-test",
             ) ?? errorMessage(error);
+        ztoolkit.log("Server connection failed:", message);
 
         progressWindow.changeLine({
             text: message.split("\n", 1)[0],
@@ -1451,6 +1451,7 @@ async function checkServerConnection() {
         setTimeout(() => {
             progressWindow.close();
             showActionableErrorDialog({
+                text: getString,
                 message,
                 serverUrl,
                 fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),

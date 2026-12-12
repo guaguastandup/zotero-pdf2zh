@@ -1,186 +1,38 @@
 # Homebrew 部署
 
-使用 Homebrew 在 macOS/Linux 上部署 Zotero PDF2zh 服务。
+macOS 和 Linux 用户可以通过[社区维护的 Homebrew 包](https://github.com/NightWatcher314/zotero-pdf2zh-server)安装 Server。Zotero 插件仍需单独安装。社区包的更新进度可能与本项目不同，如果要使用 Wenyi 或新版 BabelDOC 选项，请先核对 [Formula 版本](https://github.com/NightWatcher314/homebrew-formula)。需要同一发行版的插件和 Server 时，见[安装指南](./installation.md)。
 
-::: tip Homebrew 优势
-- 包管理自动化，安装和更新更方便
-- 自动处理依赖关系
-- 适合熟悉 Homebrew 的用户
-:::
+## 安装与首次启动
 
-::: warning 注意
-此部署方式由社区贡献者维护，非官方维护。
-:::
+先安装 [Homebrew](https://brew.sh/)，然后按社区维护者为原版 Zotero PDF2zh 提供的方式安装。
 
----
-
-## 前置要求
-
-确保已安装 Homebrew：
-
-```bash
+```sh
 brew --version
+brew tap NightWatcher314/formula
+brew info zotero-pdf2zh
+brew install zotero-pdf2zh
+zotero-pdf2zh --port 47700
 ```
 
-### 安装 Homebrew
+首次启动请保持终端打开，等待依赖和资源准备。这里指定的端口是 **47700**。在 Zotero 的 PDF2zh 设置中手动填写 `http://127.0.0.1:47700`，点击「检查连接」。如果使用了其他端口，以终端输出的监听地址为准。访问该地址下的 `/health` 核对实际运行版本，然后[选择翻译服务](./configuration.md)，用一页 PDF 试译。
 
-**macOS:**
+## 后台运行
 
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
+macOS 用户等翻译任务结束后，按 Ctrl+C 停止前台进程，再启动后台服务并重新核对地址。下列命令依次用于启动、查看服务状态和读取最近 50 行日志。
 
-**Linux:**
-
-```bash
-/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
-```
-
----
-
-## 安装服务
-
-```bash
-brew install zotero-pdf2zh-server
-```
-
-此命令会自动：
-- 安装 Python 依赖
-- 配置服务环境
-- 设置可执行命令
-
----
-
-## 启动服务
-
-安装完成后，有两种启动方式：
-
-### 方式一：直接命令启动
-
-```bash
-zotero-pdf2zh-server
-```
-
-### 方式二：作为服务启动
-
-```bash
-# 启动服务
-brew services start zotero-pdf2zh-server
-
-# 查看服务状态
+```sh
+brew services start zotero-pdf2zh
 brew services list
-
-# 停止服务
-brew services stop zotero-pdf2zh-server
+tail -n 50 "$(brew --prefix)/var/log/zotero-pdf2zh.log"
 ```
 
-服务默认运行在 `http://127.0.0.1:8890`
+Linux 用户如需后台运行，可使用 systemd 等系统服务管理工具。若遇到端口冲突，先检查是否已经启动过同一个 Server。启动或依赖准备失败时，请对照后台日志和前台运行的第一条具体错误。
 
----
+## 更新与卸载
 
-## 配置端口
+先等待任务完成，备份需要保留的配置和译文。使用 macOS 后台服务时先运行 `brew services stop zotero-pdf2zh`。
 
-如果需要修改端口：
+- **更新**时运行 `brew upgrade zotero-pdf2zh`，重启服务并核对版本与连接。
+- **卸载**时运行 `brew uninstall zotero-pdf2zh`。
 
-```bash
-zotero-pdf2zh-server --port=9999
-```
-
----
-
-## 查看日志
-
-```bash
-# 实时查看日志
-brew services log zotero-pdf2zh-server --tail -f
-
-# 查看所有日志
-brew services log zotero-pdf2zh-server
-```
-
----
-
-## 更新服务
-
-```bash
-brew upgrade zotero-pdf2zh-server
-```
-
----
-
-## 卸载
-
-```bash
-# 停止服务
-brew services stop zotero-pdf2zh-server
-
-# 卸载
-brew uninstall zotero-pdf2zh-server
-
-# 清理配置（可选）
-rm -rf ~/Library/Application\ Support/zotero-pdf2zh-server
-```
-
----
-
-## 配置 Zotero 插件
-
-1. 打开 Zotero 设置，选择「Zotero PDF2zh」
-
-2. 设置 **Python Server IP**: `http://127.0.0.1:8890`
-
-3. 选择 **翻译引擎**: `pdf2zh` 或 `pdf2zh_next`
-
-4. 配置 **LLM API**（详见 [配置说明](/zh/guide/configuration)）
-
----
-
-## 项目信息
-
-- **仓库地址**: [NightWatcher314/zotero-pdf2zh-server](https://github.com/NightWatcher314/zotero-pdf2zh-server)
-- **贡献者**: [@NightWatcher314](https://github.com/NightWatcher314)
-
----
-
-## 对比其他部署方式
-
-| 方式 | 优点 | 缺点 | 适用场景 |
-|------|------|------|----------|
-| **Homebrew** | 自动化管理，更新方便 | 仅限 macOS/Linux | 熟悉 Homebrew 的用户 |
-| **Docker** | 环境隔离，可移植性强 | 需要 Docker 环境 | 需要频繁切换环境 |
-| **源码安装** | 灵活，可定制 | 需要手动管理依赖 | 开发者和高级用户 |
-
----
-
-## 故障排除
-
-### 服务启动失败
-
-```bash
-# 查看详细日志
-brew services log zotero-pdf2zh-server --tail -f
-```
-
-### 端口被占用
-
-```bash
-# 查看 8890 端口占用
-lsof -i :8890
-
-# 使用其他端口启动
-zotero-pdf2zh-server --port=9999
-```
-
-### 依赖问题
-
-```bash
-# 重新安装
-brew reinstall zotero-pdf2zh-server
-```
-
----
-
-## 下一步
-
-- [配置说明](/zh/guide/configuration) - 插件和服务配置
-- [常见问题](/zh/guide/faq/) - 遇到问题？
+反馈安装包问题时，可将 `brew info zotero-pdf2zh` 的输出和已脱敏的相关日志提交给[社区维护者](https://github.com/NightWatcher314/zotero-pdf2zh-server/issues)。

@@ -454,7 +454,10 @@ test("language menus select the saved code once and keep an unknown code unchang
                         prefs[key] = value;
                     },
                 },
-                "./pdf2zhTitleFormat": { titlePrefixOf: () => "" },
+                "./pdf2zhTitleFormat": {
+                    titlePrefixOf: () => "",
+                    normalizeRenameStyle: () => "shortTitleOrPrefix",
+                },
                 "./wenyiConfig": {
                     wenyiExportOptions,
                     wenyiPipelineOptions,
@@ -509,7 +512,10 @@ test("language menus select the saved code once and keep an unknown code unchang
                         );
                     },
                 },
-                "./pdf2zhTitleFormat": { titlePrefixOf: () => "" },
+                "./pdf2zhTitleFormat": {
+                    titlePrefixOf: () => "",
+                    normalizeRenameStyle: () => "shortTitleOrPrefix",
+                },
                 "./wenyiConfig": {
                     wenyiExportOptions,
                     wenyiPipelineOptions,

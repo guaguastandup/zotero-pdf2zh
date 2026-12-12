@@ -16,7 +16,11 @@ UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop', 'Start-Server-
 LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
 ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
-REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/index.html'} | {
+REQUIRED = {
+    'server/server.py', 'server/requirements.txt', 'server/index.html',
+    'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py',
+    'server/utils/config_migration.py',
+} | {
     'server/config/' + name for name in EXAMPLES} | {'server/' + name for name in LAUNCHERS}
 
 

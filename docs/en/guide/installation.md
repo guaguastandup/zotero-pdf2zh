@@ -1,8 +1,8 @@
 # Installation Guide
 
-**v4.1.9** is released and its default environment pins `pdf2zh_next 2.10.2 + BabelDOC 0.7.1 + PyMuPDF 1.28.2`. Run `python manage_packages.py status` in the Server directory to see the installed versions.
+The current source targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. The published **4.2.0** package still uses BabelDOC 0.7.1; check your downloaded version. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
 
-This guide applies to Zotero PDF2zh **v4.1.9**. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
+This guide describes the current source; release packages use their bundled configuration. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
 
 ::: tip Before You Begin
 Recommended:
@@ -14,6 +14,8 @@ Recommended:
 ::: warning Windows Conda users
 Use **v4.1.1** or later. v4.1.0 looked for Conda Python at `<env>\\Scripts\\python.exe` and could treat a healthy environment as broken. The correct path is `<env>\\python.exe` at the environment root.
 :::
+
+By default, the current source prepares the managed `pdf2zh_next` environment and checks its assets in the background after startup. The first translation with this engine waits for the assets. Warmup requires no PDF or translation API call. Keep the Server window open. The Server stays accessible if warmup fails.
 
 ## 1. Download the Server
 
@@ -105,13 +107,13 @@ python server.py --host 0.0.0.0
 
 New users do not need to run `pip install pdf2zh_next` first.
 
-On the first real `pdf2zh_next` translation, the Server automatically:
+The published 4.2.0 package may wait until the first translation to prepare the environment. The Server skips automatic warmup when using the standalone Windows EXE or when managed environments are disabled. For a new managed environment, the Server takes the following steps.
 
-1. chooses the environment manager (uv for a fresh setup);
-2. probes PyPI, USTC, TUNA, Aliyun and optional custom indexes;
-3. finds or creates the canonical environment;
-4. installs the configured engine baseline (pdf2zh_next 2.10.2, BabelDOC 0.7.1 and PyMuPDF 1.28.2 on main);
-5. validates dependencies and DeepSeek V4 capability.
+1. Selects the environment manager (uv for a fresh setup).
+2. Finds or creates the managed environment.
+3. Checks PyPI, USTC, TUNA, Aliyun and any custom index.
+4. Installs the engine and dependencies specified by the Server package.
+5. Validates dependencies and DeepSeek V4 thinking support. The current source also warms up BabelDOC assets.
 
 If installation fails, retry later with `python update_packages.py`.
 

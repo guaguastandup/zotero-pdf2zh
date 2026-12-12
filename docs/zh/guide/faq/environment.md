@@ -198,20 +198,17 @@ Windows DLL 的处理方法只适用于 Windows。macOS 用户请先确认具体
 
 ### macOS/Linux
 
-1. **添加执行权限**
-   ```shell
-   chmod +x install-with-uv.sh
-   chmod +x install-with-conda.sh
-   ```
+在完整解压的 `server/` 目录中打开终端，按系统为启动入口添加执行权限。
 
-2. **使用 sudo（如果必要）**
-   ```shell
-   sudo pip install -r requirements.txt
-   ```
+```shell
+# macOS
+chmod +x ./Start-Server-macOS.command
 
-::: warning 警告
-使用 sudo 需要谨慎，建议先尝试不使用 sudo 的方式。
-:::
+# Linux 桌面
+chmod +x ./Start-Server-Linux.desktop
+```
+
+如果 Linux 文件管理器仍不允许启动，可在该目录运行 `sh ./Start-Server.command`。如果报错指向依赖安装或缓存目录，请检查当前用户的写权限，按[安装指南](../installation.md)使用托管环境。
 
 ---
 
@@ -229,9 +226,9 @@ Windows DLL 的处理方法只适用于 Windows。macOS 用户请先确认具体
 
 ### 解决方案
 
-1. **使用默认镜像**
-   - 项目默认使用中科大镜像源
-   - 如果有问题，可以尝试关闭镜像：
+1. **先区分下载阶段**
+   - 双击 `Start-Server` 后，如果 Server 依赖安装失败，启动器会依次尝试清华、中科大和官方 PyPI 源。
+   - Server 已启动、安装翻译引擎时，默认会自动选择可用的依赖源。若要关闭引擎安装镜像，请在已安装 Server 依赖的 Python 环境中运行：
      ```shell
      python server.py --enable_mirror=False
      ```
@@ -245,8 +242,6 @@ Windows DLL 的处理方法只适用于 Windows。macOS 用户请先确认具体
    python server.py --mirror_source="https://mirrors.aliyun.com/pypi/simple/"
    ```
 
-3. **使用预热脚本时的镜像选项**
-   ```shell
-   # 不使用镜像
-   ./install-with-uv.sh --no-mirror
-   ```
+3. **检查资源下载**
+
+   如果日志显示 BabelDOC 正在下载字体或模型，切换 PyPI 镜像不会改变资源下载地址。请参考[网络问题](./network.md)。

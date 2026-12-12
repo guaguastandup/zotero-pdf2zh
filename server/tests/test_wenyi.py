@@ -4,9 +4,11 @@ import base64
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from contextlib import redirect_stdout
@@ -213,6 +215,22 @@ class WenyiTests(unittest.TestCase):
                         self.assertEqual(
                             float(pages[0].mediabox.width), 600 if edition == "dual" else 300
                         )
+
+    def test_cancel_during_second_copy_publishes_neither_edition(self):
+        cancelled = threading.Event()
+        original = shutil.copyfile
+
+        def cancel_after_copy(source, destination):
+            original(source, destination)
+            if Path(source).name.endswith('mono-bi.pdf'):
+                cancelled.set()
+
+        with patch.object(shutil, 'copyfile', side_effect=cancel_after_copy):
+            with self.assertRaisesRegex(RuntimeError, 'cancelled'):
+                self.adapter.translate(self.source, self.make_config(mono=True, dual=True),
+                                       self.task_id, lambda _: None, cancel_event=cancelled)
+        self.assertTrue(cancelled.is_set())
+        self.assertEqual(list(self.adapter.output_root.iterdir()), [])
 
     def test_invalid_bilingual_receipts_publish_neither_edition(self):
         for mode in ("missing-dual", "duplicate-output", "unexpected-output", "bad-dual-hash"):

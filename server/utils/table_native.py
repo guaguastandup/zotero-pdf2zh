@@ -1,4 +1,4 @@
-"""BabelDOC 0.7.1 table policy at the Python-to-Rust layout boundary.
+"""BabelDOC 0.7.1/0.8.2 table policy at the Python-to-Rust layout boundary.
 
 Only detected cells with a complete text assignment are promoted to text layouts.
 Ambiguous, rotated and cropped tables remain protected. Installed engines and
@@ -21,6 +21,10 @@ def cell_layouts(native, bounds):
     for block in native.get_text('dict', clip=region).get('blocks', []):
         if any(tuple(line.get('dir', (1, 0))) != (1, 0) for line in block.get('lines', [])):
             return None
+    # Invisible OCR/duplicate text must retain native paragraph classification.
+    if any(span.get('type') == 3 and (pymupdf.Rect(span['bbox']) & region).get_area() > 0
+           for span in native.get_texttrace()):
+        return None
     finder = native.find_tables(clip=region, strategy="lines_strict")
     tables = list(finder.tables)
     inferred = not tables
@@ -78,6 +82,11 @@ class NativeTableModel:
     def handle_document(self, pages, mupdf_doc, translate_config, save_debug_image):
         import numpy as np
         for page, original in self.model.handle_document(pages, mupdf_doc, translate_config, save_debug_image):
+            # Automatic OCR may become active only after scan detection.
+            # Never split text cells using coordinates from an OCR overlay.
+            if getattr(translate_config, "ocr_workaround", False):
+                yield page, original
+                continue
             native = mupdf_doc[page.page_number]
             result = copy.copy(original)
             result.names = dict(original.names) if isinstance(original.names, dict) else dict(enumerate(original.names))
@@ -126,7 +135,10 @@ def install_native_table_policy(mode):
 
     def create(*args, **kwargs):
         config = native(*args, **kwargs)
-        if config.ocr_workaround or config.auto_enable_ocr_workaround:
+        ocr_mode = getattr(config, "resolved_ocr_mode", None)
+        # 0.7.1 exposes two booleans. Auto detection is not forced OCR.
+        ocr_blocked = ocr_mode == "on" if ocr_mode is not None else config.ocr_workaround
+        if ocr_blocked:
             raise ValueError('Enhanced table modes cannot be combined with the OCR workaround')
         config.translate_table_text = False
         config.doc_layout_model = NativeTableModel(config.doc_layout_model, mode)

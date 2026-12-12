@@ -1,0 +1,53 @@
+"""Exercise the shipped monitor script with server error codes and a minimal browser shell."""
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import unittest
+
+from utils.error_catalog import ERROR_RULES
+
+
+class MonitorLocaleTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for the Web Monitor")
+    def test_labels_progress_and_diagnosis_survive_a_language_change(self):
+        index = Path(__file__).resolve().parents[1] / "index.html"
+        check = r"""
+const assert = require("node:assert/strict");
+const html = require("node:fs").readFileSync(process.argv[1], "utf8");
+const elements = {};
+const context = require("node:vm").createContext({
+  navigator: { language: "fr-FR" },
+  localStorage: { getItem() { return null; } },
+  setInterval() {}, setTimeout() {}, Audio: class { play() { return Promise.resolve(); } },
+  window: { addEventListener() {} },
+  document: { getElementById(id) { return elements[id] ??= { style: {}, addEventListener() {} }; } },
+});
+const run = code => require("node:vm").runInContext(code, context);
+run(html.split("<script>")[1].split("</script>")[0]);
+assert.equal(run("currentLang"), "en");
+assert.deepEqual([...run("Object.keys(I18N.zh)")].sort(), [...run("Object.keys(I18N.en)")].sort());
+for (const [, key] of html.matchAll(/data-i18n(?:-title)?="([\w]+)"/g)) {
+  assert.ok(run("I18N.en." + key), key);
+}
+assert.deepEqual([...run("Object.keys(EN_DIAGNOSIS)")].sort(), JSON.parse(process.argv[2]).sort());
+context.task = {active: true, taskId: "id", status:"running", modelName:"siliconflowfree (免费服务)",
+  message: "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。"};
+run("updateTasks([task])");
+assert.match(elements.tasksContainer.innerHTML, /Keep the Server window open/);
+assert.doesNotMatch(elements.tasksContainer.innerHTML, /[\u3400-\u9fff]/);
+context.failed = {fileName: "User's paper.pdf", status: "failed", error: "KeyError: 'OPENAI_API_KEY'",
+  result: {errorCode:"API_KEY_MISSING", userMessage:"缺少密钥", hint:"请配置密钥"}};
+run("displayHistory([failed])");
+assert.match(elements.historyList.innerHTML, /LLM API Configuration/);
+assert.doesNotMatch(elements.historyList.innerHTML, /缺少密钥/);
+assert.match(run("buildErrorSummary(failed)"), /OPENAI_API_KEY/);
+run("currentLang = 'zh'; updateTasks([task]); displayHistory([failed])");
+assert.match(elements.tasksContainer.innerHTML, /正在下载首次翻译/);
+assert.match(elements.historyList.innerHTML, /缺少密钥/);
+"""
+        result = subprocess.run(
+            ["node", "-e", check, str(index), json.dumps([rule["code"] for rule in ERROR_RULES])],
+            capture_output=True, encoding="utf-8", errors="replace", timeout=15,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)

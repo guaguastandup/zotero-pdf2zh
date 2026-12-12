@@ -2,7 +2,7 @@ name: CI
 
 on:
     push:
-        branches: [main]
+        branches: [main, 'release/**']
     pull_request:
 
 permissions:
@@ -23,14 +23,9 @@ jobs:
             - name: Install Server validation deps
               run: |
                   python -m pip install --upgrade pip
-                  python - <<'PY'
-                  import json
-                  from pathlib import Path
-                  config = json.loads(Path('server/config/venv.json.example').read_text())
-                  Path('/tmp/pdf2zh-next-requirements.txt').write_text('\n'.join(config['pdf2zh_next']['uv']['packages']) + '\n')
-                  PY
-                  python -m pip install -r server/requirements.txt -r /tmp/pdf2zh-next-requirements.txt
-                  python -m pip check
+                  python -m pip install -r server/requirements.txt
+                  python server/utils/dependency_compat.py install
+                  python server/utils/dependency_compat.py check
 
             - name: Compile Server sources
               run: python -m compileall -q server

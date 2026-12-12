@@ -1,3 +1,4 @@
+import { editorText, messages, locales } from "./pluginMessages.mts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -38,22 +39,79 @@ for (const name of [
     "REASONING_EFFORT_VALUES",
     "PDF2ZH_NEXT_SERVICE_ALIASES",
     "PDF2ZH_NEXT_EXTRA_FIELDS",
-    "UI_TEXT",
+    "DEEPSEEK_THINKING_FIELDS",
 ]) {
     vm.runInContext(`var ${name} = ${definition(name)};`, context);
 }
 
-test("API editor translations cover both languages and literal lookups", () => {
-    const messages = context.UI_TEXT;
-    assert.deepEqual(
-        Object.keys(messages.zh).sort(),
-        Object.keys(messages.en).sort(),
+test("all locales include the same messages, variables, select arms and menu attributes", () => {
+    for (const locale of ["en-US", "zh-CN", "fr-FR", "ja-JP", "ko-KR"])
+        assert.ok(locales.includes(locale));
+    const pane = fs.readFileSync(
+        new URL("../addon/content/preferences.xhtml", import.meta.url),
+        "utf8",
     );
-    for (const match of source.matchAll(/\bt\("([^"]+)"\)/g)) {
-        assert.ok(
-            messages.zh[match[1]],
-            `Missing editor translation: ${match[1]}`,
-        );
+    for (const file of ["addon", "preferences"]) {
+        const reference = messages("en-US", file);
+        const shape = (text: string) =>
+            [...new Set(text.match(/\$\w+|\.\w+\s*=|\*?\[\w+\]/g))].sort();
+        for (const locale of locales) {
+            const actual = messages(locale, file);
+            assert.deepEqual(
+                [...actual.keys()].sort(),
+                [...reference.keys()].sort(),
+                locale + " " + file,
+            );
+            for (const [key, value] of actual) {
+                assert.deepEqual(
+                    shape(value),
+                    shape(reference.get(key)!),
+                    locale + " " + key,
+                );
+            }
+            if (file === "preferences")
+                for (const [, key] of pane.matchAll(
+                    /\bdata-l10n-id="([^"]+)"/g,
+                )) {
+                    assert.ok(actual.has(key), locale + " " + key);
+                }
+        }
+    }
+});
+
+test("API editor and connection tests share Fluent messages in all languages", () => {
+    const probes = fs.readFileSync(
+        new URL(
+            "../addon/content/llmApiEditorEnhancements.js",
+            import.meta.url,
+        ),
+        "utf8",
+    );
+    for (const locale of locales) {
+        const t = editorText(locale);
+        for (const [, key] of (source + "\n" + probes).matchAll(
+            /\bt\(\s*"([^"]+)"/g,
+        ))
+            assert.ok(t(key));
+        for (const { titleKey, values } of Object.values(
+            context.DEEPSEEK_THINKING_FIELDS,
+        ) as any[]) {
+            assert.ok(t(titleKey));
+            for (const option of values) assert.ok(t(option));
+        }
+        for (const key of [
+            "customServiceChoice",
+            "getApiKey",
+            "openModelList",
+            "showApiKey",
+            "hideApiKey",
+            "editTitle",
+            "addTitle",
+            "cannotDelete",
+        ])
+            assert.ok(t(key));
+        assert.match(t("testModelNotFound", "my-model"), /my-model/);
+        assert.match(t("testQuotaFailed"), /402/);
     }
 });
 
@@ -72,15 +130,14 @@ test("editor preset extra fields and service aliases exist in the Server map", (
         );
         for (const field of fields as {
             key: string;
-            zh: string;
-            en: string;
+            labelKey: string;
         }[]) {
             assert.ok(
                 nextMap.includes(`"${field.key}"`),
                 `Unmapped field: ${field.key}`,
             );
             assert.ok(
-                field.zh && field.en,
+                messages("en-US").has("editor-" + field.labelKey),
                 `Missing field label: ${field.key}`,
             );
         }

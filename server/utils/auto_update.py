@@ -11,6 +11,7 @@ import urllib.request
 import zipfile
 
 from packaging.version import InvalidVersion, Version
+from utils.logging_setup import console_text
 
 
 OWNER = "guaguastandup"
@@ -76,7 +77,7 @@ def _download_first(urls, destination, label):
     last_error = None
     for url in urls:
         try:
-            print(f"  - 尝试下载 {label}: {url}")
+            print(console_text(f"  - 尝试下载 {label}: {url}", f"  - Downloading {label}: {url}"))
             payload, content_type = _http_get(url)
             if _payload_is_html(payload, content_type):
                 raise RuntimeError("下载内容是 HTML（可能是 Gitee 安全验证页）")
@@ -84,11 +85,11 @@ def _download_first(urls, destination, label):
                 handle.write(payload)
             if not _looks_like_zip(destination):
                 raise RuntimeError("下载内容不是 zip")
-            print(f"  - ✅ {label} 下载完成")
+            print(console_text(f"  - ✅ {label} 下载完成", f"  - ✅ Downloaded {label}"))
             return url
         except Exception as exc:
             last_error = exc
-            print(f"  - ⚠️ 下载失败，尝试下一来源: {exc}")
+            print(console_text(f"  - ⚠️ 下载失败，尝试下一来源: {exc}", f"  - ⚠️ Download failed. Trying the next source: {exc}"))
             if os.path.exists(destination):
                 os.remove(destination)
     raise RuntimeError(f"无法下载 {label}: {last_error}")
@@ -137,12 +138,12 @@ def smart_file_sync(source_dir, target_dir, stats, backup_dir, updated_files, ne
                 shutil.copy2(source_file, target_file)
                 stats["updated"] += 1
                 updated_files.append(rel_file_path)
-                print(f"    ✓ 更新: {rel_file_path}")
+                print(console_text(f"    ✓ 更新: {rel_file_path}", f"    ✓ Updated: {rel_file_path}"))
             else:
                 shutil.copy2(source_file, target_file)
                 stats["new"] += 1
                 new_files.append(rel_file_path)
-                print(f"    + 新增: {rel_file_path}")
+                print(console_text(f"    + 新增: {rel_file_path}", f"    + Added: {rel_file_path}"))
 
 
 def count_preserved_files(source_dir, target_dir, stats, exclude_dirs=None):
@@ -201,7 +202,7 @@ def _server_download_urls(owner, repo, expected_version, update_source):
 
 
 def perform_update_optimized(root_path, local_version, expected_version=None, update_source="github"):
-    print("🚀 [自动更新] 开始安全同步 Server 源码...")
+    print(console_text("🚀 [自动更新] 开始安全同步 Server 源码...", "🚀 Updating Server files…"))
     owner, repo = OWNER, REPO
     project_root = os.path.dirname(root_path)
     exclude_directories = [
@@ -232,9 +233,9 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
             xpi_path = os.path.join(project_root, xpi_filename)
             try:
                 _download_first(xpi_urls, xpi_path, "插件 XPI")
-                print(f"  - 📦 插件文件已保存: {xpi_path}")
+                print(console_text(f"  - 📦 插件文件已保存: {xpi_path}", f"  - 📦 Plugin saved to {xpi_path}"))
             except Exception as exc:
-                print(f"  - ⚠️ 插件下载失败，不影响 Server 更新: {exc}")
+                print(console_text(f"  - ⚠️ 插件下载失败，不影响 Server 更新: {exc}", f"  - ⚠️ Plugin download failed. Continuing the Server update: {exc}"))
 
         _download_first(
             _server_download_urls(owner, repo, expected_version, update_source),
@@ -256,7 +257,7 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
                 raise RuntimeError(
                     f"下载的 Server 版本不匹配: expected={expected_version}, got={downloaded_version}"
                 )
-            print(f"  - ✅ 已验证 Server 版本: {downloaded_version or 'unknown'}")
+            print(console_text(f"  - ✅ 已验证 Server 版本: {downloaded_version or 'unknown'}", f"  - ✅ Verified Server version: {downloaded_version or 'unknown'}"))
             # zipfile.extractall does not restore Unix executable bits.
             if os.name != "nt":
                 for name in ("Start-Server.command", "Start-Server.desktop"):
@@ -279,17 +280,17 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
                 exclude_dirs=exclude_directories,
             )
 
-        print("\n📊 同步统计:", stats)
+        print(console_text("\n📊 同步统计:", "\n📊 Update summary:"), stats)
         shutil.rmtree(backup_path, ignore_errors=True)
         if os.path.exists(archive_path):
             os.remove(archive_path)
-        print("✅ Server 更新完成。请重新启动 server.py。")
+        print(console_text("✅ Server 更新完成。请重新启动 server.py。", "✅ Update complete. Restart the Server."))
         raise SystemExit(0)
     except SystemExit:
         raise
     except Exception as exc:
-        print(f"\n❌ 更新失败: {exc}")
-        print("  - 正在从备份回滚...")
+        print(console_text(f"\n❌ 更新失败: {exc}", f"\n❌ Update failed: {exc}"))
+        print(console_text("  - 正在从备份回滚...", "  - Restoring the previous version from backup…"))
         try:
             for rel_path in updated_files:
                 backup_file = os.path.join(backup_path, rel_path)
@@ -301,10 +302,10 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
                 target_file = os.path.join(root_path, rel_path)
                 if os.path.exists(target_file):
                     os.remove(target_file)
-            print("  - ✅ 已回滚到更新前状态。")
+            print(console_text("  - ✅ 已回滚到更新前状态。", "  - ✅ Previous version restored."))
         except Exception as rollback_error:
-            print(f"  - ❌ 自动回滚失败: {rollback_error}")
-            print(f"  - 💾 备份保留在: {backup_path}")
+            print(console_text(f"  - ❌ 自动回滚失败: {rollback_error}", f"  - ❌ Could not restore the backup: {rollback_error}"))
+            print(console_text(f"  - 💾 备份保留在: {backup_path}", f"  - 💾 Backup saved at {backup_path}"))
         raise SystemExit(1)
     finally:
         if os.path.exists(archive_path):
@@ -381,13 +382,14 @@ def _select_notices(data, local_version):
 
 
 def _print_notices(notices):
-    print("📢 项目通知")
+    print(console_text("📢 项目通知", "📢 Project announcements"))
     for notice in notices:
         level = str(notice.get("level") or "info").strip().lower()
         prefix = {"error": "❌", "warn": "⚠️", "warning": "⚠️"}.get(level, "ℹ️")
-        title = str(notice.get("title") or "").strip() or "通知"
-        title = title.replace("预计 9 月", "预计 12 月")
+        title = str(notice.get("title") or "").strip() or console_text("通知", "Announcement")
+        title = console_text(title, notice.get("title_en") or title)
         message = notice.get("message") or ""
+        message = console_text(message, notice.get("message_en") or message)
         if isinstance(message, list):
             message = "\n".join(str(line) for line in message)
         print(f"{prefix} {title}")
@@ -399,20 +401,21 @@ def _print_notices(notices):
 def _print_community(community):
     if not isinstance(community, dict) or not community:
         return False
-    print("👥 交流")
-    print("   QQ群号和入群口令请到 GitHub / Gitee 仓库主页查看")
-    ask = str(community.get("ask") or "").strip()
+    print(console_text("👥 交流", "👥 Community"))
+    print(console_text("   QQ群号和入群口令请到 GitHub / Gitee 仓库主页查看",
+                       "   See the project page on GitHub or Gitee for community links."))
+    ask = console_text(community.get("ask"), community.get("ask_en")) or ""
     if ask:
         print(f"   {ask}")
     github = str(community.get("github") or "").strip()
     gitee = str(community.get("gitee") or "").strip()
-    docs = str(community.get("docs") or "").strip()
+    docs = console_text(community.get("docs"), community.get("docs_en") or community.get("docs"))
     if github:
         print(f"   GitHub: {github}")
     if gitee:
         print(f"   Gitee:  {gitee}")
     if docs:
-        print(f"   文档:   {docs}")
+        print(console_text(f"   文档:   {docs}", f"   Docs:   {docs}"))
     print()
     return True
 
@@ -448,22 +451,21 @@ def fetch_and_show_notices(local_version, update_source="gitee"):
     try:
         payload, _source = _load_notice_payload(update_source)
         if not isinstance(payload, dict):
-            print("📢 项目通知暂时获取不到，已跳过。\n")
+            print(console_text("📢 项目通知暂时获取不到，已跳过。\n", "📢 Project announcements unavailable.\n"))
             return
         _print_community(payload.get("community"))
         notices = _select_notices(payload, local_version)
         if notices:
             _print_notices(notices)
     except Exception:
-        print("📢 项目通知检查失败，已跳过。\n")
+        print(console_text("📢 项目通知检查失败，已跳过。\n", "📢 Could not check for project announcements.\n"))
 
 
 def check_for_updates(local_version, update_source="github"):
-    print("🔍 [自动更新] 正在检查 Server 更新...")
-    print("   将同时尝试 GitHub 与 Gitee，优先使用配置的更新源。")
+    print(console_text("   优先使用配置的更新源检查 GitHub 与 Gitee。", "   Checking GitHub and Gitee, preferred source first."))
     local_release = _parse_version(local_version)
     if local_release is None:
-        print("⚠️ [自动更新] 当前 Server 版本无法解析，已跳过。")
+        print(console_text("⚠️ [自动更新] 当前 Server 版本无法解析，已跳过。", "⚠️ Cannot parse Server version. Skipping the update."))
         return None
     found = []
     for source in _source_order(update_source):
@@ -472,14 +474,15 @@ def check_for_updates(local_version, update_source="github"):
             print(f"  - {source}: {version}")
             found.append((source, version))
         except Exception as exc:
-            print(f"  - ⚠️ {source} 检查失败: {exc}")
+            print(console_text(f"  - ⚠️ {source} 检查失败: {exc}", f"  - ⚠️ Failed to check {source}: {exc}"))
     if not found:
-        print("⚠️ [自动更新] 所有更新源都无法确定远程版本，已跳过。\n")
+        print(console_text("⚠️ [自动更新] 所有更新源都无法确定远程版本，已跳过。\n", "⚠️ No update source responded with a version.\n"))
         return None
     source, remote_version = max(found, key=lambda item: Version(item[1]))
     if Version(remote_version) > local_release:
         if source != _source_order(update_source)[0]:
-            print(f"💡 配置源没有更新的版本，将使用 {source} 上的 {remote_version}。")
+            print(console_text(f"💡 配置源没有更新的版本，将使用 {source} 上的 {remote_version}。",
+                               f"💡 A newer version ({remote_version}) is available from {source}."))
         return local_version, remote_version
-    print("✅ [自动更新] 您的 Server 已是最新版本。\n")
+    print(console_text("✅ [自动更新] 您的 Server 已是最新版本。\n", "✅ The server is up to date.\n"))
     return None
