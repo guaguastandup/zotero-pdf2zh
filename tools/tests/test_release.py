@@ -9,7 +9,7 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from package_server import REQUIRED
+from package_server import DOCKER_FILES, REQUIRED, build, repository_archives
 
 
 class ReleaseTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class ReleaseTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         subprocess.run(['git', 'init', '-q', '-b', 'test-branch', str(self.root)], check=True)
-        for name in REQUIRED:
+        for name in (*REQUIRED, *DOCKER_FILES):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('fixture')
@@ -31,7 +31,13 @@ class ReleaseTests(unittest.TestCase):
         self.env = {**os.environ, 'PATH': str(self.bin) + os.pathsep + os.environ['PATH'],
                     'GIT_AUTHOR_NAME': 'Fixture', 'GIT_AUTHOR_EMAIL': 'fixture@example.invalid',
                     'GIT_COMMITTER_NAME': 'Fixture', 'GIT_COMMITTER_EMAIL': 'fixture@example.invalid'}
-        self.git('add', 'server', 'tools')
+        self.git('add', 'server', 'tools', *DOCKER_FILES)
+        archive = self.root / 'dist/server.zip'
+        build(self.root, archive)
+        repository_archives(self.root, archive, refresh=True)
+        self.git('add', 'server.zip', 'docker.zip')
+        # Preparation must create its own dist/ output from this checkout.
+        shutil.rmtree(archive.parent)
         self.git('commit', '-qm', 'initial')
 
     def git(self, *args):
@@ -50,6 +56,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.git('rev-parse', 'HEAD'), head)
         self.assertEqual(private.read_text(), 'private sentinel')
         self.assertTrue((self.root / 'dist/server.zip').exists())
+
+    def test_tag_build_accepts_current_archives_and_rejects_stale_mirror(self):
+        self.env['GITHUB_REF_TYPE'] = 'tag'
+        result = self.release()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        (self.root / 'docker/Dockerfile').write_text('changed')
+        result = self.release()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('docker.zip differs at docker/Dockerfile', result.stderr)
 
     def test_commit_includes_new_explicit_source_in_archive(self):
         import zipfile
