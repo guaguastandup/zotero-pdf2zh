@@ -381,12 +381,23 @@
             payload.thinking = { type: "disabled" };
         }
 
-        const res = await requestRaw(
-            "POST",
-            endpoint,
-            { Authorization: `Bearer ${apiKey}` },
-            payload,
-        );
+        const headers = { Authorization: `Bearer ${apiKey}` };
+        let res = await requestRaw("POST", endpoint, headers, payload);
+        const error = res.json?.error ?? res.json;
+        const errorMessage = error?.message ?? res.rawText;
+        if (
+            res.status === 400 &&
+            ((error?.code === "unsupported_parameter" &&
+                error.param === "max_tokens") ||
+                /unsupported parameter:\s*['"`]?max_tokens\b|\bmax_tokens['"`]?\s+(?:is\s+)?(?:not supported|unsupported)|\buse\s+['"`]?max_completion_tokens['"`]?\s+instead\b/i.test(
+                    errorMessage,
+                ))
+        ) {
+            delete payload.max_tokens;
+            // Reasoning tokens count toward this cap and may leave no visible text.
+            payload.max_completion_tokens = 16;
+            res = await requestRaw("POST", endpoint, headers, payload);
+        }
         const elapsed = Math.max(1, Date.now() - started);
         if (
             res.status >= 200 &&
