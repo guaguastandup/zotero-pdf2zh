@@ -19,6 +19,7 @@ async function probe(
     model: string,
     responses: [number, object][],
     baseUrl = "https://api.openai.com/v1",
+    service = "openai",
 ) {
     const requests: object[] = [];
     const window = {
@@ -29,6 +30,7 @@ async function probe(
     };
     runInNewContext(source, {
         window,
+        t: (...args: unknown[]) => args.join(" "),
         document: {
             documentElement: { lang: "en" },
             addEventListener: () => {},
@@ -53,7 +55,7 @@ async function probe(
         },
     });
     const result = await window.__pdf2zhRunAdvisoryConnectionProbe({
-        service: "openai",
+        service,
         apiKey: "test-key",
         baseUrl,
         model,
@@ -136,4 +138,32 @@ test("a failed retry is reported after two requests", async () => {
     assert.equal(result.kind, "error");
     assert.match(result.message, /Invalid max_completion_tokens value/);
     assert.equal(requests.length, 2);
+});
+
+test("authentication and rate-limit failures never trigger fallback", async () => {
+    for (const status of [401, 403, 429]) {
+        const { result, requests } = await probe("o3", [[status, unsupported]]);
+        assert.equal(result.kind, "error");
+        assert.equal(requests.length, 1);
+    }
+});
+
+test("DeepSeek probe keeps thinking disabled across fallback", async () => {
+    const url = "https://api.deepseek.com/v1";
+    const model = "deepseek-v4-flash";
+    const { result, requests } = await probe(
+        model,
+        [
+            [400, unsupported],
+            [200, completion],
+        ],
+        url,
+        "deepseek",
+    );
+    assert.equal(result.kind, "ok");
+    const thinking = { type: "disabled" };
+    assert.deepEqual(requests, [
+        chatRequest(url, model, { max_tokens: 1, thinking }),
+        chatRequest(url, model, { max_completion_tokens: 16, thinking }),
+    ]);
 });
