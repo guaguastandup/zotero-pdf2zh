@@ -111,13 +111,15 @@ and dependency requirements from PyPI or the selected mirror. Both the resolver
 preflight and installation use `--upgrade`, including when repairing an environment.
 No GitHub version lookup or plugin PR is needed for each new package release.
 
-Normal use reuses an installed environment when its declared packages are present,
-without checking for or installing updates. The package manager resolves dependencies;
-the Server does not add Wenyi runtime imports, entry-point probes or PDF2zh-specific
-checks such as `bitstring`. Startup failures are reported by the CLI/bridge when used.
-Existing managed configuration pins are removed during Server configuration migration,
-while user-added packages are preserved. Manually configured external CLI/bridge
-installations are not changed automatically.
+Normal use reuses an installed environment when its declared packages are present
+and `wenyi-cli` and `wenyi-core` are at least 1.9.0, the plugin's minimum, without
+checking for or installing updates. An older installation is upgraded through the
+repair flow. The package manager resolves dependencies; the Server does not add
+Wenyi runtime imports, entry-point probes or PDF2zh-specific checks such as
+`bitstring`. Startup failures are reported by the CLI/bridge when used. Server
+configuration migration replaces managed Wenyi entries with the current minimum
+versions and removes old pins, while user-added packages are preserved. Manually
+configured external CLI/bridge installations are not changed automatically.
 
 Mirrors can lag behind PyPI. To prefer the official index:
 
@@ -125,7 +127,7 @@ Mirrors can lag behind PyPI. To prefer the official index:
 python update_packages.py --engine wenyi --index-url https://pypi.org/simple
 ```
 
-Restart after maintenance. See [Wenyi setup](./configuration.md#wenyi-engine-first-version).
+Restart after maintenance. See the [Wenyi guide](./wenyi.md).
 
 ## Advanced diagnostics
 

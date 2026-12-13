@@ -244,10 +244,7 @@ class WenyiRunnerTests(unittest.TestCase):
     def test_old_installation_is_actionable_and_never_falls_back_to_saved_port(self):
         with (
             patch.dict(os.environ, {wenyi_runner.BRIDGE_ENV: "http://127.0.0.1:12345"}),
-            patch.dict(sys.modules, {
-                "wenyi_core.pdf_bridge.connection": None,
-                "wenyi_core.formats.pdf_bridge.connection": None,
-            }),
+            patch.dict(sys.modules, {"wenyi_core.formats.pdf_bridge.connection": None}),
         ):
             with self.assertRaisesRegex(SystemExit, r"Update wenyi-cli.*--wenyi-python"):
                 wenyi_runner.main()

@@ -17,7 +17,8 @@ def configure_cache() -> None:
     cache.mkdir(parents=True, exist_ok=True)
     import babeldoc.const as const
 
-    # BabelDOC 0.7.1 exposes cache paths through these constants, not an env var.
+    # BabelDOC exposes cache paths through these constants, not an env var; the
+    # bridge's own Desktop launcher sets them the same way.
     # Unlike the Desktop offline pack, this cache may download missing resources.
     const.CACHE_FOLDER = cache
     const.TIKTOKEN_CACHE_FOLDER = cache / "tiktoken"
