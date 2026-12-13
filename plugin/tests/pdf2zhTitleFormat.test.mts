@@ -149,10 +149,17 @@ test("custom template renders placeholders and falls back when empty", () => {
     );
 });
 
-test("normalizeRenameStyle rejects unknown values to shortTitle", () => {
+test("missing styles prefer short titles with a prefix fallback and respect explicit choices", () => {
+    assert.equal(normalizeRenameStyle("shortTitle"), "shortTitle");
     assert.equal(normalizeRenameStyle("titlePrefix"), "titlePrefix");
-    assert.equal(normalizeRenameStyle("bogus"), "shortTitle");
-    assert.equal(normalizeRenameStyle(undefined), "shortTitle");
+    assert.equal(normalizeRenameStyle("bogus"), "shortTitleOrPrefix");
+    assert.equal(normalizeRenameStyle(undefined), "shortTitleOrPrefix");
+    assert.equal(
+        buildAttachmentTitle(
+            baseInput({ style: "", shortTitle: "", prefixLength: 2 }),
+        ),
+        "A Survey…-siliconflowfree-mono",
+    );
 });
 
 test("extractYear handles ISO, Chinese and English month formats", () => {

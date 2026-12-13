@@ -28,6 +28,29 @@ test("multiple instances require explicit choice", async () => {
         /Multiple PDF2zh/,
     );
 });
+test("unrelated local health endpoints cannot capture a translation", async () => {
+    for (const message of [undefined, "Unrelated service"]) {
+        const result = await discover("http://localhost:8890", async (url) =>
+            url.includes(":8890/")
+                ? {
+                      status: 200,
+                      data: { status: "ok", version: "1.2", message },
+                  }
+                : get([8893])(url),
+        );
+        assert.equal(result.serverUrl, "http://localhost:8893");
+        assert.equal(result.autoSynced, true);
+    }
+});
+test("a configured remote proxy can still return minimal health data", async () => {
+    const remote = "https://example.test/translation";
+    const result = await discover(remote, async () => ({
+        status: 200,
+        data: { status: "ok", version: "4.1.7" },
+    }));
+    assert.equal(result.serverUrl, remote);
+    assert.equal(result.autoSynced, false);
+});
 test("remote, TLS, paths and credentials are not rewritten", async () => {
     for (const url of [
         "https://localhost:8890",

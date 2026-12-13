@@ -13,6 +13,11 @@ from unittest.mock import patch
 import tiktoken
 from wenyi_core.llm.providers.fake import FakeClient
 
+try:
+    from wenyi_core.text import tokens
+except ModuleNotFoundError:
+    from wenyi_core.ingest import tokens
+
 
 def respond(messages, _tier, _json_mode):
     count = len(re.findall(r"^\[\d+\]", messages[-1]["content"], re.MULTILINE))
@@ -53,6 +58,6 @@ with (
         "wenyi_core.pipeline.run.runtime.build_client",
         lambda config: OfflineClient(handler=respond, config=config.llm),
     ),
-    patch("wenyi_core.ingest.tokens._encoding", return_value=encoding),
+    patch.object(tokens, "_encoding", return_value=encoding),
 ):
     runpy.run_path(runner, run_name="__main__")

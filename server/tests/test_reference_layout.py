@@ -55,11 +55,11 @@ def fixture():
 class NativeReferenceLayoutTests(unittest.TestCase):
     def test_policy_survives_worker_startup(self):
         try:
-            available = reference_skip.policy_supported() and version('BabelDOC') == '0.7.1'
+            available = reference_skip.policy_supported() and version('BabelDOC') in ('0.7.1', '0.8.2')
         except PackageNotFoundError:
             available = False
         if not available:
-            self.skipTest('requires pdf2zh-next 2.10.2 / BabelDOC 0.7.1')
+            self.skipTest('requires pdf2zh-next 2.10.2 / BabelDOC 0.7.1 or 0.8.2')
         for method in multiprocessing.get_all_start_methods():
             with self.subTest(method=method):
                 result = subprocess.run([sys.executable, str(Path(__file__).parent /
@@ -67,7 +67,8 @@ class NativeReferenceLayoutTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_validated_runtime_pairs_only(self):
-        for engine, babel, expected in [('2.9.0', '0.6.4', True), ('2.10.2', '0.7.1', True),
+        for engine, babel, expected in [('2.9.0', '0.6.4', True), ('2.10.2', '0.7.1', True), ('2.10.2', '0.8.2', True),
+                                        ('2.10.3', '0.8.2', False), ('2.10.2', '0.8.3', False),
                                         ('2.10.2', '0.6.4', False), ('2.10.3', '0.7.1', False)]:
             with self.subTest(engine=engine, babel=babel), patch.object(
                 reference_skip, 'version', side_effect=lambda name: engine if name == 'pdf2zh-next' else babel

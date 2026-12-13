@@ -97,6 +97,19 @@ export interface JobProgressUpdate {
     endpoint: string;
     current: number;
     total: number;
+    taskId?: string;
+    effects?: Partial<
+        Record<
+            "references" | "math" | "tables",
+            {
+                status: string;
+                count?: number;
+                preserved?: number;
+                fonts?: number;
+                rules?: number;
+            }
+        >
+    >;
     percent?: number;
     detail?: string;
     error?: string;

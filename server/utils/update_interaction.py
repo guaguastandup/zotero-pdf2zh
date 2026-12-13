@@ -4,6 +4,8 @@ import os
 import sys
 from pathlib import Path
 
+from utils.logging_setup import console_text
+
 
 def is_container():
     return (
@@ -32,14 +34,23 @@ def source_update_requested():
     if update_mode() == 'off':
         return False
     if is_container():
-        print('Docker 中不交互更新源码。请在宿主机 docker 目录运行 sh update.sh（Windows: .\\update.ps1）。')
-        print('docker2 或自定义部署请按对应 Compose 配置重新构建并启动服务。')
+        print(console_text(
+            'Docker 中不交互更新源码。请在宿主机 docker 目录运行 sh update.sh（Windows: .\\update.ps1）。',
+            'On the Docker host, run sh update.sh in the docker directory (Windows: .\\update.ps1).',
+        ))
+        print(console_text(
+            'docker2 或自定义部署请按对应 Compose 配置重新构建并启动服务。',
+            'For docker2 or custom deployments, rebuild and restart with your Compose configuration.',
+        ))
         return False
     if not can_prompt_for_update():
-        print('已保留当前版本；需要更新时请使用对应安装方式的更新命令。')
+        print(console_text(
+            '已保留当前版本。需要更新时请使用对应安装方式的更新命令。',
+            'Keeping the current version. Use the update command for your installation method when ready.',
+        ))
         return False
     try:
-        return input('是否要立即更新? (y/n): ').strip().lower() in ('y', 'yes')
+        return input(console_text('是否要立即更新? (y/n): ', 'Update now? (y/n): ')).strip().lower() in ('y', 'yes')
     except (EOFError, KeyboardInterrupt):
-        print('\n已取消更新。')
+        print(console_text('\n已取消更新。', '\nUpdate canceled.'))
         return False

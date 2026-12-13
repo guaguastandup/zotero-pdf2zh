@@ -45,7 +45,8 @@ class BabelDOCTablePolicyTests(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        cls.cache.db.close()
+        if cls.cache.db.database is not None and not cls.cache.db.is_closed():
+            cls.cache.db.close()
         cls.cache_dir.cleanup()
 
     def char(self, text, x=10, y=10):

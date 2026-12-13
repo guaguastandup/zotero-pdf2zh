@@ -91,10 +91,10 @@ class WenyiEnvironmentTests(unittest.TestCase):
                         self.assertTrue(success)
                         self.assertEqual(selected, tool)
                         validate.assert_called_once()
-                        self.assertEqual(run.call_count, 1)
+                        self.assertEqual(run.call_count, 3 if engine == "pdf2zh_next" else 1)
                         if engine == "wenyi":
                             health.assert_not_called()
-                        install = run.call_args.args[0]
+                        install = run.call_args_list[0].args[0]
                         self.assertNotIn("--dry-run", install)
                         for command in (install,):
                             self.assertEqual("--upgrade" in command, engine == "wenyi")

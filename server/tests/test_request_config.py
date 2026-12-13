@@ -7,6 +7,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from threading import Barrier
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import toml
@@ -138,7 +139,6 @@ class RequestConfigTest(unittest.TestCase):
     def test_both_engines_write_a_side_by_side_pdf(self):
         import pymupdf
         import server
-        from types import SimpleNamespace
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
         translator.cropper = server.Cropper()
         folder = Path(self.directory)
@@ -210,15 +210,71 @@ class RequestConfigTest(unittest.TestCase):
         self.assertFalse(any(path.name.startswith('job-') for path in output.iterdir() if path.is_file()))
         self.assertTrue(workspace.directory.is_dir())
 
+    def test_legacy_translation_uses_instance_settings_when_server_is_imported(self):
+        import server
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator._args = SimpleNamespace(enable_venv=True)
+        translator.env_manager = object()
+        config = self.config('pdf2zh')
+        config.output_dir = self.directory
+        path = self.source('pdf2zh')
+        outputs = [Path(self.directory, f'paper-{kind}.pdf') for kind in ('mono', 'dual')]
+
+        def execute(command, runner, task_id, options, manager):
+            self.assertIs(options, translator._args)
+            self.assertIs(manager, translator.env_manager)
+            for output in outputs:
+                output.write_bytes(b'%PDF-test')
+
+        with patch.object(server, 'config_path', {'pdf2zh': str(path)}), \
+                patch.object(server, 'execute_legacy_pdf_with_font_fallback', side_effect=execute):
+            result = translator.translate_pdf('paper.pdf', config)
+        self.assertEqual(result, [str(output) for output in outputs])
+
+    def test_next_ocr_mode_is_unambiguous_and_preserves_saved_settings(self):
+        import server
+        source = self.source('pdf2zh_next')
+        saved = {'ocr_workaround': False, 'auto_enable_ocr_workaround': True,
+                 'skip_scanned_detection': False}
+        source.write_text(toml.dumps({'pdf': saved}))
+        original = source.read_bytes()
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator._args = SimpleNamespace(enable_venv=False)
+        for request, flag in [
+            ({'ocr': 'true', 'autoOcr': 'true'}, '--ocr-workaround'),
+            ({'autoOcr': True}, '--auto-enable-ocr-workaround'),
+            ({'autoOcr': 'false'}, '--skip-scanned-detection'),
+            ({'ocr': True, 'autoOcr': False}, '--ocr-workaround'),
+            ({}, None),
+        ]:
+            with self.subTest(request=request):
+                config = Config(dict(engine='pdf2zh_next', service='google', next_service='google',
+                                     noDual=True, **request))
+                config.output_dir = self.directory
+                def execute(command, *_):
+                    flags = [s for s in command if s in ('--ocr-workaround',
+                             '--auto-enable-ocr-workaround', '--skip-scanned-detection')]
+                    self.assertEqual(flags, [flag] if flag else [])
+                    runtime = toml.load(command[command.index('--config-file') + 1])['pdf']
+                    expected = {k: flag == '--' + k.replace('_', '-') for k in saved} if flag else saved
+                    self.assertEqual({k: runtime[k] for k in saved}, expected)
+                    Path(self.directory, 'paper.no_watermark.zh-CN.mono.pdf').write_bytes(b'%PDF-test')
+                with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
+                        patch.object(server, 'execute_with_progress', side_effect=execute):
+                    translator.translate_pdf_next('paper.pdf', config)
+                self.assertEqual(source.read_bytes(), original)
+
     def test_normal_translation_entry_uses_private_config_until_engine_returns(self):
         import server
-        from types import SimpleNamespace
         path = self.source('pdf2zh_next')
         config = self.config()
         config.no_dual = True
         captured = []
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator._args = SimpleNamespace(enable_venv=False)
         def execute(command, task_id, options, manager, child_env):
+            self.assertIs(options, translator._args)
+            self.assertIsNone(manager)
             self.assertNotIn("--watermark-output-mode", command)
             self.assertEqual(child_env["PDF2ZH_WATERMARK_OUTPUT_MODE"], "no_watermark")
             runtime = command[command.index('--config-file') + 1]
@@ -228,7 +284,6 @@ class RequestConfigTest(unittest.TestCase):
             Path(self.directory, 'paper.no_watermark.zh-CN.mono.pdf').write_bytes(b'%PDF-test')
         with patch.object(server, 'config_path', {'pdf2zh_next': str(path)}), \
                 patch.object(server, 'output_folder', self.directory), \
-                patch.object(server, 'args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
                 patch.object(server, 'execute_with_progress', side_effect=execute):
             result = translator.translate_pdf_next('paper.pdf', config)
         self.assertTrue(result)
@@ -237,8 +292,8 @@ class RequestConfigTest(unittest.TestCase):
 
     def test_watermark_preference_can_be_ignored_without_losing_job_outputs(self):
         import server
-        from types import SimpleNamespace
         translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator._args = SimpleNamespace(enable_winexe=False, enable_venv=False)
         source = self.source('pdf2zh_next')
         with source.open('a') as stream:
             stream.write('\n[pdf]\nwatermark_output_mode = "both"\n')
@@ -259,7 +314,6 @@ class RequestConfigTest(unittest.TestCase):
                     for name in names:
                         Path(job, name).write_bytes(b'%PDF-test')
                 with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
-                        patch.object(server, 'args', SimpleNamespace(enable_winexe=False, enable_venv=False), create=True), \
                         patch.object(server, 'execute_with_progress', side_effect=execute) as run:
                     result = translator.translate_pdf_next('paper.pdf', config)
                 self.assertEqual(result, [str(Path(job, name)) for name in names])

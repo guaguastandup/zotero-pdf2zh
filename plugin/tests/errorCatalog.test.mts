@@ -1,12 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-// classifyErrorFromText 读取全局 Zotero.locale；测试环境注入 zh-CN。
+// 测试通过 Zotero.locale 选择 Fluent 词条；测试环境注入 zh-CN。
 (globalThis as Record<string, unknown>).Zotero = { locale: "zh-CN" };
 
-const { classifyErrorFromText, presentableError } = await import(
-    "../src/modules/errorCatalog.ts"
-);
+import * as catalog from "../src/modules/errorCatalog.ts";
+import { messages, locales } from "./pluginMessages.mts";
+const bundles = new Map(locales.map((locale) => [locale, messages(locale)]));
+function text(key: string) {
+    const value = bundles.get((globalThis as any).Zotero.locale)?.get(key);
+    assert.ok(value, key);
+    return value;
+}
+const classifyErrorFromText = (message: string) =>
+    catalog.classifyErrorFromText(message, text);
+const presentableError = (message: string, data?: unknown) =>
+    catalog.presentableError(message, data, text);
+const errorDialogSummary = (message: string) =>
+    catalog.errorDialogSummary(message, text);
 
 test("scanned PDF errors classify with actionable hint", () => {
     for (const text of [
@@ -214,4 +225,115 @@ test("unknown error attaches server errorFingerprint for closed-loop diagnostics
     });
     assert.ok(out.includes("#a1b2c3d4"));
     assert.ok(out.includes("SomeNovelEngineError: unexpected token"));
+});
+
+test("missing provider key gives configuration guidance and concise dialog", () => {
+    const raw = "KeyError: 'OPENAI_API_KEY'";
+    const full = presentableError(raw);
+    const summary = errorDialogSummary(full);
+    assert.equal(classifyErrorFromText(raw).errorCode, "API_KEY_MISSING");
+    assert.ok(summary.includes("未收到"));
+    assert.ok(summary.includes("激活"));
+    assert.ok(!summary.includes("KeyError"));
+    assert.ok(full.includes(raw));
+    assert.equal(
+        classifyErrorFromText("KeyError: 'title'").errorCode,
+        "UNKNOWN_ERROR",
+    );
+    assert.equal(
+        classifyErrorFromText("OPENAI_API_KEY is configured").errorCode,
+        "UNKNOWN_ERROR",
+    );
+});
+
+test("unknown process exit does not pretend to know the cause", () => {
+    const raw =
+        "subprocess.CalledProcessError: Command ['pdf2zh.exe'] returned non-zero exit status 1.";
+    const full = presentableError(raw, { errorFingerprint: "1234abcd" });
+    const summary = errorDialogSummary(full);
+    assert.ok(summary.includes("不足以确定原因"));
+    assert.ok(summary.includes("脱敏日志"));
+    assert.ok(!summary.includes("pdf2zh.exe"));
+    assert.ok(full.includes(raw));
+    assert.ok(full.includes("1234abcd"));
+});
+
+test("an exit code without a command line still gets a localized summary", () => {
+    const full = presentableError("Engine exit code 7", {
+        errorType: "CalledProcessError",
+    });
+    assert.ok(errorDialogSummary(full).includes("不足以确定原因"));
+    assert.ok(full.includes("Engine exit code 7"));
+});
+
+test("asset preparation failures are distinct from running download retries", () => {
+    const raw =
+        "httpx.ConnectTimeout: timed out\nBabelDOC assets 资源准备未完成，请检查本次任务日志后重试。";
+    assert.equal(
+        classifyErrorFromText(raw).errorCode,
+        "ASSET_PREPARATION_FAILED",
+    );
+    assert.equal(
+        classifyErrorFromText(
+            "BabelDOC assets 资源准备超时，请检查网络后重试。",
+        ).errorCode,
+        "ASSET_PREPARATION_FAILED",
+    );
+    for (const progress of [
+        "WARNING:babeldoc.assets.assets:Download file failed, retrying in 1.0 seconds... (Attempt 1/3)",
+        "BabelDOC assets 资源准备已完成。",
+        "BabelDOC assets download in progress",
+    ]) {
+        assert.equal(
+            classifyErrorFromText(progress).errorCode,
+            "UNKNOWN_ERROR",
+        );
+    }
+    const globals = globalThis as Record<string, unknown>;
+    const original = globals.Zotero;
+    globals.Zotero = { locale: "en-US" };
+    try {
+        const message = presentableError(raw, {
+            errorCode: "ASSET_PREPARATION_FAILED",
+        });
+        assert.match(
+            message,
+            /^Resources required for the first translation are not ready/,
+        );
+        assert.match(message, /Technical details:/);
+    } finally {
+        globals.Zotero = original;
+    }
+});
+
+test("all engine errors and unknown Chinese diagnostics have localized summaries", () => {
+    const user = (globalThis as any).Zotero;
+    const initial = user.locale;
+    try {
+        for (const locale of locales) {
+            user.locale = locale;
+            for (const [key, label] of bundles.get(locale)!) {
+                if (!/^engine-[A-Z_]+-title$/.test(key)) continue;
+                const full = presentableError("provider failure", {
+                    errorCode: key.split("-")[1],
+                    userMessage: "服务端消息",
+                });
+                assert.equal(errorDialogSummary(full).split("\n")[0], label);
+                assert.ok(full.includes("provider failure"));
+                assert.ok(
+                    !errorDialogSummary(full).includes("provider failure"),
+                );
+            }
+            if (locale !== "zh-CN") {
+                const full = presentableError("错误原因未知", {
+                    errorFingerprint: "12345678",
+                });
+                assert.equal(errorDialogSummary(full), text("engine-unknown"));
+                assert.match(full, /错误原因未知/);
+                assert.match(full, /#12345678/);
+            }
+        }
+    } finally {
+        user.locale = initial;
+    }
 });

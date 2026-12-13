@@ -12,12 +12,9 @@ from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.log_tee import log_raw_text
 from utils.logging_setup import get_logger, redact_command, redact_secrets
 from utils.table_runtime import prepare_table_runtime_command
+from utils.task_manager import TaskCancelledError, task_manager
 
 logger = get_logger("execute")
-
-
-class TaskCancelledError(Exception):
-    """Raised when a running translation subprocess is cancelled by the user."""
 
 
 def _terminate_process(process):
@@ -162,8 +159,6 @@ def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
 
 
 from utils.environment_lifecycle import managed_python_env
-from utils.task_manager import task_manager
-
 task_manager.set_log_hook(append_task_log)
 
 # 参考文献跳过状态标记(短 ASCII, 不受 rich 折行影响): table_runner 子进程
@@ -190,7 +185,8 @@ def _report_reference_skip_status(task_id, marker):
         text = _REF_SKIP_MESSAGES[kind]
     task = task_manager.get_task(task_id) or {}
     warnings = [w for w in (task.get("warnings") or []) if w != text]
-    warnings.append(text)
+    if kind != "ok":
+        warnings.append(text)
     task_manager.update_task(task_id, {
         "status": "running",
         "message": text,
@@ -226,6 +222,7 @@ PDF2ZH_TQDM_RE = re.compile(r"\|\s*(\d+)/(\d+)\s+\[")
 # 首次运行下载字体/排版模型资产及提取术语表阶段识别（当 progress 仍为 0 时提供清晰中文状态）
 _ASSET_DOWNLOAD_RE = re.compile(
     r"(?:\bdownload(?:ing)?\b.*?(?:assets?|models?|fonts?|weights?|\.onnx|\.ttf|\.otf|huggingface|hf_hub))"
+    r"|(?:babeldoc\.assets\b.*?\bdownload(?:ing)?\b)"
     r"|(?:\bfetching\s+\d+\s+files\b)"
     r"|(?:huggingface\.co|\.onnx\b|NotoSans|SourceHan|GoNoto)",
     re.IGNORECASE,
@@ -419,6 +416,11 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         else:
             _execute_with_inherit(final_cmd, final_env, task_id, cols)
 
+def _engine_message(curr, total):
+    # Reserve 95-99 for layout, cropping, joining and finalization.
+    return "正在生成译文文件..." if curr >= total else f"translate {curr}/{total}"
+
+
 def _parse_progress(text, task_id):
     """Parse progress info from text and update task_manager."""
     if task_id is None:
@@ -426,10 +428,8 @@ def _parse_progress(text, task_id):
 
     clean = ANSI_ESCAPE.sub("", text)
 
-    marker = _REF_SKIP_MARKER_RE.search(clean)
-    if marker:
+    for marker in _REF_SKIP_MARKER_RE.finditer(clean):
         _report_reference_skip_status(task_id, marker)
-        return
     if _TABLE_SKIP_MARKER_RE.search(clean):
         text = "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译"
         task = task_manager.get_task(task_id) or {}
@@ -440,7 +440,6 @@ def _parse_progress(text, task_id):
             "message": text,
             "warnings": warnings,
         })
-        return
 
     # 【新增调试日志】把每次 PTY 读取到的"大块头"文本极其原貌（包括 \r 和 \n）打出来
     # _debug_progress_log("MAC_PTY_READ", raw_chunk=repr(clean))
@@ -451,11 +450,11 @@ def _parse_progress(text, task_id):
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
-            pct = int((curr / total) * 100)
+            pct = min(94, int((curr / total) * 100))
             task_manager.update_task(task_id, {
                 "progress": pct,
                 "status": "running",
-                "message": f"translate {curr}/{total}",
+                "message": _engine_message(curr, total),
             })
             # 【新增调试日志】记录 Main 正则抓到了什么
             # _debug_progress_log("MATCH_MAIN", curr=curr, total=total, pct=pct)
@@ -479,9 +478,9 @@ def _parse_progress(text, task_id):
         curr, total = int(tqdm_matches[-1][0]), int(tqdm_matches[-1][1])
         if total > 0:
             task_manager.update_task(task_id, {
-                "progress": int((curr / total) * 100),
+                "progress": min(94, int((curr / total) * 100)),
                 "status": "running",
-                "message": f"translate {curr}/{total}",
+                "message": _engine_message(curr, total),
             })
             return
 
@@ -490,7 +489,7 @@ def _parse_progress(text, task_id):
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
-            pct = int((curr / total) * 100)
+            pct = min(94, int((curr / total) * 100))
             task_manager.update_task(task_id, {
                 "progress": pct,
                 "status": "running",
@@ -503,7 +502,7 @@ def _parse_progress(text, task_id):
     if current_task.get("progress", 0) == 0:
         if _ASSET_DOWNLOAD_RE.search(clean):
             task_manager.report_stage(
-                "首次运行：正在下载字体与排版模型资源，请稍候...",
+                "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。",
                 task_id=task_id,
             )
         elif _GLOSSARY_EXTRACT_RE.search(clean):
@@ -772,7 +771,7 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
                     latest_step_row = row
                 elif locked_total is None and row >= latest_step_row:
                     if _ASSET_DOWNLOAD_RE.search(line):
-                        latest_step = "首次运行：正在下载字体与排版模型资源，请稍候..."
+                        latest_step = "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。"
                         latest_step_row = row
                     elif _GLOSSARY_EXTRACT_RE.search(line):
                         latest_step = "正在自动提取全文术语表..."
@@ -814,8 +813,8 @@ def _monitor_windows_console_translate_progress(task_id, stop_event):
                     if last_curr is None or curr != last_curr:
                         last_curr = curr
                         # Keep 100% for final completion update only.
-                        pct = 99 if curr >= total else int((curr / total) * 100)
-                        progress_msg = f"translate {curr}/{total}"
+                        pct = min(94, int((curr / total) * 100))
+                        progress_msg = _engine_message(curr, total)
                         task_manager.update_task(task_id, {
                             "progress": pct,
                             "status": "running",

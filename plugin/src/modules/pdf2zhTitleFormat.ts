@@ -3,6 +3,7 @@
  *
  * 纯函数实现, 不依赖 Zotero 运行时, 便于单测:
  * - shortTitle: 短标题-服务-类型 (历史默认, 输出与旧逻辑逐字一致)
+ * - shortTitleOrPrefix: 默认优先使用短标题，缺失时取完整标题的前 N 个词
  * - titlePrefix: 标题前N个词-年份-服务-类型 (#310 设想格式)
  * - fullTitle: 完整标题-服务-类型
  * - custom: 自定义模板, 占位符 {title} {titlePrefix} {shortTitle} {year} {service} {type}
@@ -51,7 +52,7 @@ export interface TitleFormatInput {
 export function normalizeRenameStyle(value: unknown): RenameStyle {
     return RENAME_STYLES.includes(value as RenameStyle)
         ? (value as RenameStyle)
-        : "shortTitle";
+        : "shortTitleOrPrefix";
 }
 
 /** 从 Zotero 条目的日期字段提取四位年份, 兼容 ISO/中文/英文月份写法。 */

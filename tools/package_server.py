@@ -16,7 +16,11 @@ UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop', 'Start-Server-
 LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
 ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
-REQUIRED = {'server/server.py', 'server/requirements.txt', 'server/index.html'} | {
+REQUIRED = {
+    'server/server.py', 'server/requirements.txt', 'server/index.html',
+    'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py',
+    'server/utils/config_migration.py', 'server/utils/hook_report.py',
+} | {
     'server/config/' + name for name in EXAMPLES} | {'server/' + name for name in LAUNCHERS}
 
 
@@ -78,8 +82,62 @@ def build(root, output):
     return files
 
 
+DOCKER_FILES = ('.dockerignore', 'docker/Dockerfile', 'docker/docker-compose.yaml',
+                'docker/README.md', 'docker/update.sh', 'docker/update.ps1')
+
+
+def _verify_copy(reference, candidate):
+    """ZIP timestamps and compression vary between macOS and GitHub runners."""
+    with zipfile.ZipFile(reference) as expected, zipfile.ZipFile(candidate) as actual:
+        if sorted(expected.namelist()) != sorted(actual.namelist()):
+            raise ValueError(f'{candidate} contents differ from the release build')
+        for name in expected.namelist():
+            if (expected.getinfo(name).external_attr != actual.getinfo(name).external_attr
+                    or expected.read(name) != actual.read(name)):
+                raise ValueError(f'{candidate} differs at {name}')
+
+
+def repository_archives(root, server_zip, *, refresh=False):
+    """Prepare or verify the two download paths used outside GitHub Releases."""
+    root, server_zip = Path(root).resolve(), Path(server_zip).resolve()
+    if server_zip in (root / 'server.zip', root / 'docker.zip'):
+        raise ValueError('Build into dist/ before refreshing repository archives')
+    with tempfile.TemporaryDirectory(dir=server_zip.parent) as tmp:
+        docker_zip = Path(tmp) / 'docker.zip'
+        # Compose builds from the parent directory. Include only the packaged
+        # Server and the exact deployment inputs, never mounted runtime folders.
+        with zipfile.ZipFile(docker_zip, 'w', zipfile.ZIP_DEFLATED) as out:
+            with zipfile.ZipFile(server_zip) as server:
+                for info in server.infolist():
+                    out.writestr(info, server.read(info))
+            for name in DOCKER_FILES:
+                path = root / name
+                if path.is_symlink() or path.parent.is_symlink():
+                    raise ValueError('Symlinks are not distributable: ' + name)
+                info = zipfile.ZipInfo(name)
+                info.create_system = 3
+                info.external_attr = (0o100755 if name.endswith('.sh') else 0o100644) << 16
+                out.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+        for source, target in [(server_zip, root / 'server.zip'), (docker_zip, root / 'docker.zip')]:
+            if refresh:
+                with tempfile.NamedTemporaryFile(dir=root, delete=False) as f:
+                    f.write(source.read_bytes())
+                try:
+                    os.chmod(f.name, 0o644)
+                    os.replace(f.name, target)
+                finally:
+                    Path(f.name).unlink(missing_ok=True)
+            _verify_copy(source, target)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=ROOT / 'dist/server.zip')
+    parser.add_argument('--refresh-mirrors', action='store_true',
+                        help='Also refresh the repository server.zip and docker.zip from release inputs')
     args = parser.parse_args()
+    if args.refresh_mirrors and args.output.resolve() != ROOT / 'dist/server.zip':
+        parser.error('--refresh-mirrors uses the default dist/server.zip')
     build(ROOT, args.output.resolve())
+    if args.refresh_mirrors:
+        repository_archives(ROOT, args.output, refresh=True)

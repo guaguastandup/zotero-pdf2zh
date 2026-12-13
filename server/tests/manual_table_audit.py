@@ -59,8 +59,8 @@ def main():
             from utils.table_native import NativeTableModel
             from utils.reference_skip import policy_supported
             from importlib.metadata import version
-            if not policy_supported() or version("BabelDOC") != "0.7.1":
-                parser.error('This audit requires pdf2zh-next 2.10.2 / BabelDOC 0.7.1')
+            if not policy_supported() or version("BabelDOC") not in ("0.7.1", "0.8.2"):
+                parser.error('This audit requires pdf2zh-next 2.10.2 / BabelDOC 0.7.1 or 0.8.2')
 
             class MarkerTranslator(BaseTranslator):
                 name = 'table-audit'

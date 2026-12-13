@@ -76,6 +76,18 @@ def compute_error_fingerprint(text: str) -> str:
 # - LOCAL_SERVICE_UNREACHABLE 必须在 NETWORK_CONNECTION_FAILED 前（区分本地 Ollama 未启动与外部网络代理问题）
 ERROR_RULES: list[dict] = [
     _rule(
+        "ASSET_PREPARATION_FAILED",
+        "首次翻译所需资源尚未准备完成。",
+        "请稍后重试；若仍失败，打开本次任务日志检查资源下载。",
+        lambda t, l: bool(re.search(r"babeldoc assets 资源准备(?:未完成|超时)", l)),
+    ),
+    _rule(
+        "API_KEY_MISSING",
+        "翻译引擎未收到当前服务的 API Key。",
+        "请打开 Zotero 设置 → PDF2zh → LLM API 配置，填写当前翻译服务的 API Key 并激活配置。若已填写，请确认选中了对应服务；OpenAI 兼容接口应填写实际服务商的 Key，无需申请 OpenAI 官方 Key。",
+        lambda t, l: bool(re.search(r"\bKeyError:\s*['\"](?:OPENAI|DEEPSEEK|SILICONFLOW|GEMINI|ZHIPU|AZURE_OPENAI)_API_KEY['\"]", t, re.IGNORECASE)),
+    ),
+    _rule(
         "LEGACY_TENCENT_SDK_INCOMPATIBLE",
         "旧版 pdf2zh 的腾讯云翻译 SDK 不兼容。",
         "在 Server 目录运行 python manage_packages.py doctor，检查旧版引擎环境。",

@@ -6,6 +6,7 @@ replaced by an upstream table-policy API when one becomes available.
 
 import copy
 import logging
+from utils.hook_report import record as report_effect
 import re
 import shutil
 from pathlib import Path
@@ -54,7 +55,7 @@ from utils.table_structure import (
 FLAG = "--zotero-table-mode"
 REFERENCE_FLAG = "--zotero-reference-skip"
 # Legacy Python hooks and native Rust-layout adapters have separate entry points.
-SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4", "0.7.1")
+SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4", "0.7.1", "0.8.2")
 logger = logging.getLogger(__name__)
 
 
@@ -63,7 +64,7 @@ def table_policy_supported():
 
     from packaging.version import Version
 
-    if Version(version("BabelDOC")) == Version("0.7.1") and version("pdf2zh-next") != "2.10.2":
+    if Version(version("BabelDOC")) in {Version("0.7.1"), Version("0.8.2")} and version("pdf2zh-next") != "2.10.2":
         return False
     return Version(version("BabelDOC")) in {
         Version(item) for item in SUPPORTED_BABELDOC_VERSIONS
@@ -79,6 +80,7 @@ def warn_native_table_fallback():
         ", ".join(SUPPORTED_BABELDOC_VERSIONS),
     )
     # 短标记走 stdout, server 端翻译成任务消息, 用户知道降级原因。
+    report_effect("tables", "native")
     print("[ZOTERO:TABLE-SKIP] native")
 
 
@@ -289,7 +291,7 @@ def install_table_policy(mode):
         return lambda: None
 
     from importlib.metadata import version
-    if version("BabelDOC") == "0.7.1":
+    if version("BabelDOC") in ("0.7.1", "0.8.2"):
         from utils.table_native import install_native_table_policy
         return install_native_table_policy(mode)
 
@@ -323,6 +325,7 @@ def install_table_policy(mode):
     atomic_names = set()
     label_anchors = {}
     protected_pages = set()
+    counts = {"count": 0, "preserved": 0}
     paragraph_images = {}
     paragraph_text_obstacles = {}
     source_rows, row_styles, row_scales = {}, {}, {}
@@ -374,6 +377,7 @@ def install_table_policy(mode):
                 continue
             protected_pages.add(page.page_number)
             if mode == "preserve":
+                counts["preserved"] += 1
                 page.pdf_character.extend(chars)
                 continue
             table_chars = chars
@@ -716,8 +720,10 @@ def install_table_policy(mode):
                     paragraph_images[id(paragraph)] = obstacles
                     paragraph_text_obstacles[id(paragraph)] = (peers, tolerance)
                     page.pdf_paragraph.append(paragraph)
+                    counts["count"] += 1
 
     def process(finder, document):
+        counts.update(count=0, preserved=0)
         try:
             return original_process(finder, document)
         except ExtractTextError:
@@ -726,6 +732,8 @@ def install_table_policy(mode):
             ):
                 return None  # A table-only document may legitimately have nothing to translate.
             raise
+        finally:
+            report_effect("tables", "applied" if any(counts.values()) else "none", **counts)
 
     def fit(
         typesetter,

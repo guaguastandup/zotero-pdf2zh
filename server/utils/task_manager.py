@@ -8,7 +8,11 @@ from contextlib import contextmanager
 from datetime import datetime
 
 
-class TaskQueueCancelledError(Exception):
+class TaskCancelledError(Exception):
+    """Raised when a worker observes that its task has been cancelled."""
+
+
+class TaskQueueCancelledError(TaskCancelledError):
     """Raised when a queued task is cancelled before acquiring an execution slot."""
 
 
@@ -24,6 +28,7 @@ class TaskManager:
         self._queue_cond = threading.Condition(self.lock)
         self._max_concurrent = max(1, int(max_concurrent or 1))
         self._running_ids = set()
+        self._finalizing = set()
         self._waiting_queue = collections.deque()
         self._log_hook = None
 
@@ -158,7 +163,7 @@ class TaskManager:
         already_cancelled = False
         with self.lock:
             task = self.active_tasks.get(task_id)
-            if task is not None and task.get("status") == "已取消":
+            if self.is_cancelled(task_id):
                 already_cancelled = True
             elif task is not None and not task.get("finished"):
                 self._stoppers[task_id] = stopper
@@ -190,6 +195,22 @@ class TaskManager:
                     return item.get("status") == "cancelled"
         return False
 
+    def check_cancelled(self, task_id=None):
+        if self.is_cancelled(task_id or self.current_task_id()):
+            raise TaskCancelledError("用户已取消此任务。")
+
+    def begin_finalization(self, task_id):
+        """Choose one winner between cancellation and committing output files.
+
+        Reserve the task under the cancellation lock, then release the lock
+        before any file I/O so unrelated jobs and status requests can proceed.
+        """
+        with self.lock:
+            task = self.active_tasks.get(task_id)
+            if task is None or task.get("finished"):
+                raise TaskCancelledError("任务已结束，不能写入结果。")
+            self._finalizing.add(task_id)
+
     def update_task(self, task_id, updates):
         with self.lock:
             task = self.active_tasks.get(task_id)
@@ -197,6 +218,16 @@ class TaskManager:
             # 否则取消后的引擎回调会把状态改回 running。
             if task is None or task.get("finished"):
                 return
+            if "progress" in updates:
+                # Engine progress may restart at zero between phases. Only
+                # complete_task can signal that the output is ready to import.
+                updates = dict(updates)
+                try:
+                    value = int(updates.pop("progress"))
+                except (ValueError, TypeError, OverflowError):
+                    pass
+                else:
+                    updates["progress"] = max(task.get("progress") or 0, min(value, 99))
             task.update(updates)
 
     def get_task(self, task_id):
@@ -208,7 +239,7 @@ class TaskManager:
         """标记任务取消并触发注册的停止回调（对排队中和运行中任务均即时生效）。"""
         with self._queue_cond:
             task = self.active_tasks.get(task_id)
-            if not task or task.get('finished'):
+            if not task or task.get('finished') or task_id in self._finalizing:
                 return False
             stopper = self._stoppers.get(task_id)
             if task_id in self._waiting_queue:
@@ -226,6 +257,7 @@ class TaskManager:
 
     def complete_task(self, task_id, status, message=None, file_list=None, error=None, file_paths=None, output_dir=None, result=None):
         with self.lock:
+            self._finalizing.discard(task_id)
             if task_id not in self.active_tasks:
                 self._stoppers.pop(task_id, None)
                 return
@@ -285,6 +317,8 @@ class TaskManager:
                 history_item["result"] = result
             if error:
                 history_item["error"] = str(error)
+            if task.get("effects"):
+                history_item["effects"] = copy.deepcopy(task["effects"])
             if task.get("warnings"):
                 history_item["warnings"] = list(task["warnings"])
 
@@ -305,7 +339,10 @@ class TaskManager:
 
     def _delayed_remove(self, task_id):
         time.sleep(30)
-        with self.lock:
+        with self._queue_cond:
+            # A slow worker must still see cancellation after the 30 s UI
+            # grace period, even if its history entry has been evicted.
+            self._queue_cond.wait_for(lambda: task_id not in self._running_ids)
             if task_id in self.active_tasks:
                 del self.active_tasks[task_id]
 

@@ -8,11 +8,12 @@ from __future__ import annotations
 
 import copy
 import logging
+from utils.hook_report import record as report_effect
 import re
 from importlib.metadata import PackageNotFoundError, version
 
 logger = logging.getLogger(__name__)
-SUPPORTED_PAIRS = {("2.9.0", "0.6.4"), ("2.10.2", "0.7.1")}
+SUPPORTED_PAIRS = {("2.9.0", "0.6.4"), ("2.10.2", "0.7.1"), ("2.10.2", "0.8.2")}
 
 REFERENCE_HEADINGS = {
     "references", "reference list", "bibliography", "works cited",
@@ -51,11 +52,12 @@ def policy_supported() -> bool:
 
 def warn_native_fallback() -> None:
     logger.warning(
-        "参考文献跳过仅验证 pdf2zh-next 2.9.0/BabelDOC 0.6.4 和 2.10.2/0.7.1；"
+        "参考文献跳过仅验证 pdf2zh-next 2.9.0/BabelDOC 0.6.4 和 2.10.2/(0.7.1、0.8.2)；"
         "当前环境未经验证，本次使用原生翻译（不会修改安装的引擎）。",
     )
     # 短标记走 stdout, server 端据此更新任务消息, 用户在 Zotero 里就能
     # 看到"为什么开关没生效"; 长日志会被 rich 按终端宽度折行, 不能当信号。
+    report_effect("references", "native")
     print("[ZOTERO:REF-SKIP] native")
 
 
@@ -350,6 +352,7 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
                 "preserving native translation for this document",
                 ratio * 100, len(skipped), total,
             )
+            report_effect("references", "fuse")
             print("[ZOTERO:REF-SKIP] fuse")
             return frozenset()
     logger.info(
@@ -357,6 +360,7 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
         sections, len(skipped),
     )
     # 只在真的保留了段落时上报; 空集(无参考文献/已被保险丝拦下)无需打扰用户。
+    report_effect("references", "applied" if skipped else "none", count=len(skipped))
     if skipped:
         print(f"[ZOTERO:REF-SKIP] ok:{len(skipped)}")
     elif not sections:
@@ -423,7 +427,7 @@ def install_reference_skip_policy():
         return lambda: None
 
     from packaging.version import Version
-    if Version(version("BabelDOC")) == Version("0.7.1"):
+    if Version(version("BabelDOC")) in {Version("0.7.1"), Version("0.8.2")}:
         from utils.reference_layout import install_reference_layout_policy
         return install_reference_layout_policy()
 

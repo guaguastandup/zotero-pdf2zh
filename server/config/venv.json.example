@@ -36,7 +36,7 @@
             "python_version": "3.12",
             "packages": [
                 "pdf2zh_next==2.10.2",
-                "BabelDOC==0.7.1",
+                "BabelDOC==0.8.2",
                 "pypdf",
                 "PyMuPDF==1.28.2",
                 "flask",
@@ -49,7 +49,7 @@
             "python_version": "3.12",
             "packages": [
                 "pdf2zh_next==2.10.2",
-                "BabelDOC==0.7.1",
+                "BabelDOC==0.8.2",
                 "pypdf",
                 "PyMuPDF==1.28.2",
                 "flask",

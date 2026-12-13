@@ -247,7 +247,8 @@ class WenyiCoreContractTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "exited"):
             self.submit()
         self.assertEqual(sum(kind == "extract" for kind, _ in self.bridge.requests), 1)
-        logs = [path.read_text() for path in self.adapter.task_root.glob("*/wenyi.log")]
+        # Rich can wrap the bridge message across lines at the current console width.
+        logs = [" ".join(path.read_text().split()) for path in self.adapter.task_root.glob("*/wenyi.log")]
         self.assertTrue(any("session not found" in log and "404" in log for log in logs))
         statuses = [
             json.loads(path.read_text())["status"]
@@ -309,7 +310,10 @@ class WenyiCoreContractTests(unittest.TestCase):
         self.assertNotEqual(submissions[0][1], submissions[1][1])
 
     def test_logical_url_without_resolver_cannot_use_dns_or_proxy(self):
-        from wenyi_core.pdf_bridge.client import BabeldocBridgeClient, BabeldocBridgeError
+        try:
+            from wenyi_core.formats.pdf_bridge.client import BabeldocBridgeClient, BabeldocBridgeError
+        except ModuleNotFoundError:
+            from wenyi_core.pdf_bridge.client import BabeldocBridgeClient, BabeldocBridgeError
 
         with (
             patch.dict(os.environ, {"ALL_PROXY": self.bridge.url, "NO_PROXY": ""}),

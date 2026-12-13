@@ -34,7 +34,7 @@
 1. **终端日志**
    - 将终端（又名：命令行/cmd）里的**所有内容**复制下来
    - 粘贴到一个 txt 文件中
-   - 不要只截图部分内容，完整日志更重要
+   - 优先复制本次任务的脱敏日志，分享前遮住密钥、文件名和个人路径
 
 2. **Zotero 设置截图**
    - 截图您的 Zotero PDF2zh 插件设置页面
@@ -50,7 +50,7 @@
 
 ### 提问渠道
 
-- **QQ 群**：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
+- **QQ 群**：[仓库 README 的 QQ 群信息](https://github.com/guaguastandup/zotero-pdf2zh#community)
 - **GitHub Issues**：[提交问题](https://github.com/guaguastandup/zotero-pdf2zh/issues)
 
 ### 示例：好的提问
@@ -67,7 +67,7 @@
 - 插件版本 4.1.1
 
 错误信息（终端）：
-[贴出完整的终端日志]
+[贴出本次失败任务对应的脱敏日志]
 
 Zotero 设置：
 [贴出设置截图]
@@ -123,7 +123,7 @@ Zotero 弹窗：
 ### 原因 3：没有发送终端信息
 
 **解决方案**：
-- 请按照"如何有效提问"的要求，提供完整的终端日志和截图
+- 请按照"如何有效提问"的要求，提供对应任务的脱敏日志和截图
 - 没有终端信息无法排查问题
 
 ---

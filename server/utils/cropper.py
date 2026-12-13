@@ -3,6 +3,7 @@ import os
 import shutil
 import math
 from utils.logging_setup import get_logger
+from utils.task_manager import TaskCancelledError, task_manager
 
 logger = get_logger("cropper")
 
@@ -38,6 +39,7 @@ def _paste_clipped_page(target_doc, src_doc, page_num, clip_rect, target_rect=No
     如果 target_rect 为 None，则创建新页面；
     如果 target_rect 有值，则绘制到目标文档最后一页的指定位置。
     """
+    task_manager.check_cancelled()
     # Keep the source intact and release the temporary document on failure too.
     with pymupdf.open() as temp_doc:
         temp_doc.insert_pdf(src_doc, from_page=page_num, to_page=page_num)
@@ -104,7 +106,8 @@ class Cropper():
 
             if len(new_doc) == 0:
                 raise ValueError(f"PDF 处理没有生成页面: {outfile_type}")
-            new_doc.save(output_pdf, garbage=4, deflate=True, clean=True)
+            task_manager.check_cancelled()
+            new_doc.save(output_pdf, garbage=4, deflate=True, clean=False)
             logger.info("✅ 裁剪完成: %s", output_pdf)
 
     # Mode: LR -> TB (将宽页拆分成两张窄页)
@@ -172,6 +175,7 @@ class Cropper():
 
             # 修改循环范围，确保能取到最后一页 (如果总数是5，range就是 0, 2, 4)
             for i in range(0, total_pages, 2):
+                task_manager.check_cancelled()
                 p_trans_idx = i
                 p_orig_idx = i + 1
 
@@ -214,10 +218,13 @@ class Cropper():
                         new_page.show_pdf_page(rect_left, dual_pdf, p_trans_idx)
                     # print(f"ℹ️ 处理奇数尾页: 第 {p_trans_idx + 1} 页")
 
+            task_manager.check_cancelled()
             output_pdf.save(output_path, garbage=4, deflate=True)
             logger.info("✅ 合并成功: %s", output_path)
 
             return output_path
+        except TaskCancelledError:
+            raise
         except Exception as e:
             raise RuntimeError(f"PDF 合并失败: {input_path} -> {output_path}") from e
         finally:
@@ -285,6 +292,7 @@ class Cropper():
                 self._process_LR_to_TB(src_doc, new_doc)
                 if len(new_doc) == 0:
                     raise ValueError("LR -> TB 没有生成页面")
+                task_manager.check_cancelled()
                 if os.path.exists(TB_dual_path):
                     os.remove(TB_dual_path)
                 new_doc.save(TB_dual_path, garbage=4, deflate=True)

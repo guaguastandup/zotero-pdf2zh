@@ -3,13 +3,14 @@ import DefaultTheme from 'vitepress/theme'
 import { useData, inBrowser } from 'vitepress'
 import { watchEffect } from 'vue'
 
-const { lang } = useData()
+const { page } = useData()
 
 watchEffect(() => {
-  if (inBrowser) {
-    // 保存语言选择到 cookie，用于服务器端重定向
-    document.cookie = `nf_lang=${lang.value}; expires=Mon, 1 Jan 2030 00:00:00 UTC; path=/`
-  }
+  const language = page.value.relativePath.split('/')[0]
+  if (!inBrowser || (language !== 'zh' && language !== 'en')) return
+  try {
+    localStorage.setItem('pdf2zh-docs-language', language)
+  } catch { /* Direct language links still work when storage is disabled. */ }
 })
 </script>
 

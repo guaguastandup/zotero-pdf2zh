@@ -2,18 +2,18 @@
 
 把下面这句话复制给能操作你电脑的 AI Agent：
 
-> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。本地新装优先使用完整解压目录里的 Start-Server-Windows.cmd（Windows）、Start-Server-macOS.command（macOS）或 Start-Server-Linux.desktop（Linux），不要另造启动脚本；核对自动发现的地址与实际 Server 一致。请按指南六步走：准备环境、对齐端口、选服务和翻译选项、让我点一次翻译、观察首次资源下载、打开译文验收。已有报错时从第一个未通过的环节查项目 README；改过启动方式后，请核实新进程已接手端口，再让我重试。只用官方发布包和文档支持的设置，不开启调试模式，不修改 Server 或翻译引擎源码。请带我亲手检查连接、翻译一页、打开正常译文。帮我按阅读习惯选设置、选免费服务或自己的 API，Key 由我输入。本地部署请帮我做好并验证下次能双击启动的图标。
+> 请阅读 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。保留已有配置，使用同一官方版本的插件和 Server。优先用对应系统的 Start-Server 启动器，核对监听地址和运行版本，带我选择服务、检查连接并亲手试译一页。密钥由我自己输入。请检查新增的译文附件，并为本机安装验证下次双击启动的方法。
 
 ## Agent 的基本流程
 
 首次安装和排障都按下面六步走。先用用户已有的安装、设置和本次任务日志确认走到了哪一步。已经验证的步骤直接跳过；在哪一步看到第一条具体错误，就先查那一步对应的 [项目 README](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md)。每次只处理一个有证据的问题，用同一个样本复测，再往下走。
 
-1. **准备运行环境。** 检查 Zotero 已启用插件，并找到配套的官方 Server。本地新装优先运行完整解压目录里的 Start-Server 启动器，由它准备 uv、Python 3.12 和 Server 依赖，不要另写一套安装或启动脚本；已有可用 Conda 环境就沿用。启动 Server，看到监听地址即可进入下一步。首次试译时才创建翻译引擎环境是正常的。使用已有远程 Server 的用户直接核对服务地址，Docker 用户核对已有容器。安装或依赖报错先查 [README · 关于环境](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于环境)。
-2. **确认插件连的是这个 Server。** 对照启动日志和 Zotero 设置里的完整地址，让用户点「检查连接」。本机默认端口是 8890，自定义端口要两端一致，Docker 以映射到主机的端口为准。若刚改过启动入口或代理，查监听 PID 和启动时间，确认接收请求的确实是预期进程。连接失败或复用了旧实例，查 [README · 关于网络](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于网络)。
-3. **选择翻译服务和阅读选项。** 默认用 `pdf2zh_next + siliconflowfree`，可以免 Key 试译。主动带用户认一次自有 API 的配置入口：愿意用自己账号的，按下文选智谱免费 API、DeepSeek 或硅基流动，让用户在 Zotero 里亲自输入 Key，选模型并激活配置；想先免费体验的就继续。确认目标语言，以及想看单语译文还是双语对照。配置问题查 [README · 关于翻译服务](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于翻译服务)。
-4. **让用户亲手发起一次翻译。** 用一页可选中文字的无敏感英文 PDF，在 Zotero 展开条目，右键原文 PDF 附件，点「PDF2zh → 翻译PDF」。Agent 看当前 Server 有没有收到这次任务，记下时间或任务 ID。没有新任务就回查所选附件、右键菜单和第 2 步的地址；已有任务就跟踪它。菜单问题查 [README · 关于插件功能](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于插件功能)。
-5. **观察首次资源准备。** 对默认引擎，首次任务可能先装引擎依赖，再下载 BabelDOC 的字体、模型等 assets。缓存已齐会直接进入翻译。观察本次日志、下载字节或缓存文件大小；仍在增长就等候。下载失败时，看具体资源、错误和运行中 Server 使用的网络、代理及缓存目录，先查 [README · 关于网络](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于网络)。只有日志已进入服务商请求并报认证、限流或额度错误时，才回到第 3 步查对应账号。
-6. **确认翻译正常结束。** 对照同一任务的结束状态，让用户在原 Zotero 条目下打开这次新增的附件，检查译文语言、所选布局，以及页面有无异常彩框。引擎完成但条目下没有新附件，就查本次输出文件和导入记录；有附件但效果异常，查 [README · 关于翻译效果](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md#关于翻译效果)。这一步通过后，再和本地用户验证下次双击启动的图标。
+1. **准备运行环境。** 检查 Zotero 已启用插件，并找到配套的官方 Server。本地新装优先运行完整解压目录里的 Start-Server 启动器，由它准备 uv、Python 3.12 和 Server 依赖，不要另写一套安装或启动脚本。已有可用 Conda 环境就沿用。看到监听地址即可进入下一步，无需等待后台资源准备完成。使用已有远程 Server 的用户直接核对服务地址，Docker 用户核对已有容器。安装或依赖报错先查 [关于环境](./faq/environment.md)。
+2. **确认插件连的是这个 Server。** 对照启动日志和 Zotero 设置里的完整地址，让用户点「检查连接」。本机默认端口是 8890，自定义端口要两端一致，Docker 以映射到主机的端口为准。若刚改过启动入口或代理，查监听 PID 和启动时间，确认接收请求的确实是预期进程。连接失败或复用了旧实例，查 [关于网络](./faq/network.md)。
+3. **选择翻译服务和阅读选项。** 默认用 `pdf2zh_next + siliconflowfree`，可以免 Key 试译。主动带用户认一次自有 API 的配置入口：愿意用自己账号的，按下文选智谱免费 API、DeepSeek 或硅基流动，让用户在 Zotero 里亲自输入 Key，选模型并激活配置；想先免费体验的就继续。确认目标语言，以及想看单语译文还是双语对照。配置问题查 [关于翻译服务](./faq/translation-service.md)。
+4. **让用户亲手发起一次翻译。** 用一页可选中文字的无敏感英文 PDF，在 Zotero 展开条目，右键原文 PDF 附件，点「PDF2zh → 翻译PDF」。Agent 看当前 Server 有没有收到这次任务，记下时间或任务 ID。没有新任务就回查所选附件、右键菜单和第 2 步的地址；已有任务就跟踪它。菜单问题查 [关于插件功能](./faq/plugin-features.md)。
+5. **观察首次资源准备。** 4.3.0 在托管模式启动后后台准备默认 pdf2zh_next 环境并预热 BabelDOC 资源；首个任务等待同一准备过程。4.2.0 仍可能在首次任务才准备资源。缓存完整时只做本地校验；预热不使用 API，也不需要试译来触发下载。观察本次日志、下载字节或缓存文件大小；仍在增长就等候。下载失败时，看具体资源、错误和运行中 Server 使用的网络、代理及缓存目录，先查 [关于网络](./faq/network.md)。只有日志已进入服务商请求并报认证、限流或额度错误时，才回到第 3 步查对应账号。
+6. **确认翻译正常结束。** 对照同一任务的结束状态，让用户在原 Zotero 条目下打开这次新增的附件，检查译文语言、所选布局，以及页面有无异常彩框。引擎完成但条目下没有新附件，就查本次输出文件和导入记录；有附件但效果异常，查 [关于翻译效果](./translation-options.md)。这一步通过后，再和本地用户验证下次双击启动的图标。
 
 **安装和常规排障只使用普通翻译模式。** 全程不要开启 Server、pdf2zh-next 或 BabelDOC 的 debug，包括临时试译、排查权限和收集日志。先读普通启动日志、任务记录和第一条具体错误。可以安装官方依赖、在 Zotero 中配置服务、选择文档支持的启动参数，并为用户创建单独的快捷方式或启动脚本。不要编辑发布包自带的程序或启动器、修改引擎依赖的源码，也不要改输出识别逻辑。若判断必须改代码才能解决，到这里停止改动，整理复现步骤、版本与脱敏日志交给维护者。
 
@@ -39,7 +39,7 @@
 gh release download --repo guaguastandup/zotero-pdf2zh --pattern "zotero-pdf-2-zh.xpi" --pattern "server.zip"
 ```
 
-GitHub 的 Server 下载失败时可用 [Gitee 备用下载](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)。确认压缩包能正常打开，并核对 Server 版本。XPI 保留原扩展名，可读其中的 `manifest.json` 检查版本和插件 ID `pdf2zh@guaguastandup.com`。
+GitHub Release 下载失败时，可用 [4.3.0 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.0/server.zip)。4.3.0 发布时 Gitee 镜像仍为 4.1.9，不要直接用镜像的 main 分支替换指定版本。确认压缩包能正常打开，并核对 Server 版本。XPI 保留原扩展名，可读其中的 `manifest.json` 检查版本和插件 ID `pdf2zh@guaguastandup.com`。
 
 把 Server 解压到当前用户可写、以后仍会保留的目录，定位同时含 `server.py` 与 `requirements.txt` 的那一层。已有安装需要更换版本时，先保留旧目录及配置，避免覆盖用户的翻译结果和已有环境。
 
@@ -71,7 +71,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 1. 在用户正在使用的 Zotero 中打开“工具 → 插件”。若需要安装或更新，将下载的 XPI 拖入该窗口，或在齿轮菜单中选择“从文件安装插件”。完成后核实插件名称、启用状态和版本。如果只能操作终端，就把 XPI 下载到用户容易找到的位置，并告知完整路径，只请用户完成界面中剩下的点击。[Zotero 官方插件安装说明](https://www.zotero.org/support/plugins)
 2. 在 Zotero 设置中选择“Zotero PDF2zh”，填入刚才验证的 Server 地址。请用户亲手点一次“检查连接”，一起看返回的状态。告诉用户：下次点翻译没反应，可以先回这里检查。如果单独访问 `/health` 成功而这里失败，请先核对地址和端口。需要重启 Zotero 时，先让用户保存正在编辑的内容。
-3. 核对插件中的源语言、目标语言、翻译引擎和该引擎下选中的服务。先记下要调整的旧值。对本机已有的完整 Server 安装，在含 `manage_packages.py` 的目录用启动 Server 的 Python 执行下列命令。先运行 `python manage_packages.py --help` 看当前安装包提供哪些检查。按实际包的帮助确认 `status`、`doctor` 和 `network` 是否可用，不要假定所有历史包都提供相同命令。示例检查 `pdf2zh_next`；按用户实际引擎替换。使用 Docker 时在运行服务的容器内检查，远程 Server 则在其主机上检查。首次启动可能显示“暂无托管环境，首次使用时将自动创建”。此时只要插件已连通，就继续选择服务，再按第 4 步提交一页原文；从 Server 窗口观察它创建环境和安装依赖，完成后再回来看版本。
+3. 核对插件中的源语言、目标语言、翻译引擎和该引擎下选中的服务。先记下要调整的旧值。对本机已有的完整 Server 安装，在含 `manage_packages.py` 的目录用启动 Server 的 Python 执行下列命令。先运行 `python manage_packages.py --help` 确认当前安装包是否提供 `status`、`doctor` 和 `network`。示例中的 `pdf2zh_next` 请按用户实际引擎替换。Docker 用户在容器内检查，远程 Server 在其主机上检查。首次启动时若尚未检测到托管环境，查看 Server 窗口中的准备进度。插件已连通即可继续选择服务并试译一页，待环境就绪后再核对版本。
 
    ```text
    python manage_packages.py status --engine pdf2zh_next
@@ -152,7 +152,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 | Server 在线，任务却停在依赖下载或引擎启动 | 按上文引擎预检说明查看 `status`；支持 `doctor` 的版本再做依赖检查，分清 Server 自身的 Python 和实际翻译环境；下载失败再查包源。 | [环境维护](./package-update.md) · [虚拟环境 FAQ](./faq/virtual-env.md) |
 | 首次翻译或预热停在 10/100，日志显示正在下载字体、模型或 BabelDOC assets | 看最新日志的文件名、下载字节或缓存文件大小是否还在增长。有进展就保留当前任务并等候；只凭进度条上的数字无法判断卡死。 | [首次翻译卡住](./faq/network.md#第一次翻译时进度条一直卡在某一处) |
 | 出现 `assets download failed`、下载反复中断或校验失败 | 在实际运行引擎的环境中测试日志里的资源地址，核对缓存目录可写、所在盘空间充足。网络恢复后用同一环境内的 `babeldoc --warmup` 补齐资源，再试原来的一页。持续下不动时，Windows 可按 FAQ 选与当前引擎和 BabelDOC 匹配的上游 `with-assets` 包；用同一账号并确认缓存可复用。保留已下载的资源。 | [资源下载与离线办法](./faq/network.md) |
-| Server 重启后进度停住，或仅部分设置失效 | 先查任务记录、结果目录及本次服务选项，再决定是否需要重试。 | [当前源码版已知问题](./faq/plugin-features.md#known-issues) |
+| Server 重启后进度停住，或仅部分设置失效 | 先查任务记录、结果目录及本次服务选项，再决定是否需要重试。 | [已知问题与处理建议](./faq/plugin-features.md#known-issues) |
 | 获取模型或试译时，模型服务域名解析失败、连接超时或 TLS 报错 | 从报错的那一端检查 Base URL、域名、代理和证书。Zotero 编辑器获取模型列表和 Server 调用翻译 API 可能经过不同的网络；用出错的一端复测。 | [网络 FAQ](./faq/network.md) |
 | API 返回 401、无效密钥，或 403、模型无权限 | 看服务商返回的错误正文。认证失败时，请用户在当前账号的官方控制台确认 Key 有效，并在正确的激活配置中重填；权限错误或模型不存在时，核对账号、模型完整 ID 和访问权限。 | [翻译服务 FAQ](./faq/translation-service.md) |
 | API 明确提示余额不足、额度耗尽或欠费 | 让用户核对对应 API 账号或项目的余额、赠送额度有效期和用量限制。暂停批量重试。由用户选择充值、调整额度，或切到 `pdf2zh_next + siliconflowfree`；再用同一页验证。 | [服务选择与配置](./configuration.md) |

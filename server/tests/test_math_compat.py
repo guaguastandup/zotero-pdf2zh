@@ -85,6 +85,60 @@ class MathCompatibilityTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(),before)
             self.assertEqual(config.input_file,source)
 
+    def test_auto_ocr_keeps_scans_native_but_allows_digital_math(self):
+        from importlib.metadata import version
+        if version("BabelDOC") not in ("0.7.1", "0.8.2"):
+            self.skipTest("requires native BabelDOC OCR support")
+        from babeldoc.format.pdf.translation_config import TranslationConfig
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            source = folder / "digital.pdf"
+            with pymupdf.open() as doc:
+                doc.new_page().insert_text((30, 40), "Digital prose")
+                doc.save(source)
+            config = TranslationConfig(None, source, "en", "zh", SimpleNamespace(),
+                                       output_dir=folder / "out", working_dir=folder / "work",
+                                       auto_enable_ocr_workaround=True)
+            legacy = version("BabelDOC") == "0.7.1"
+            if legacy:
+                self.assertTrue(config.auto_enable_ocr_workaround)
+            else:
+                self.assertEqual(config.resolved_ocr_mode, "auto")
+            with patch.object(math_fonts, "detect", return_value=["AdvMacMthSyN"]), \
+                    patch.object(math_compat.math_variables, "protect_variables", return_value=0):
+                temporary, additions, _ = math_compat.prepare_input(config)
+                self.assertIsNotNone(temporary)
+                temporary.cleanup()
+                self.assertIn("AdvMacMthSyN", additions)
+                config.input_file = source
+                config.formular_font_pattern = None
+                if legacy:
+                    config.ocr_workaround = True
+                    config.auto_enable_ocr_workaround = False
+                else:
+                    config.ocr_mode = "on"
+                self.assertEqual(math_compat.prepare_input(config), (None, set(), {}))
+                if legacy:
+                    config.ocr_workaround = False
+                    config.auto_enable_ocr_workaround = True
+                else:
+                    config.ocr_mode = "auto"
+                # Add a searchable invisible text layer, as seen in OCR PDFs.
+                with pymupdf.open(source) as doc:
+                    doc[0].insert_text((30, 60), "Invisible OCR text", render_mode=3)
+                    scan = folder / "scan.pdf"
+                    doc.save(scan)
+                config.input_file = scan
+                self.assertEqual(math_compat.prepare_input(config), (None, set(), {}))
+                if legacy:
+                    config.ocr_workaround = False
+                    config.auto_enable_ocr_workaround = False
+                else:
+                    config.ocr_mode = "off"
+                temporary, _, _ = math_compat.prepare_input(config)
+                self.assertIsNotNone(temporary)
+                temporary.cleanup()
+
     def test_runtime_hooks_compose_with_native_fonts_and_restore(self):
         # Real engine imports, but no translators, model weights or APIs.
         if not math_compat.policy_supported():
@@ -117,8 +171,8 @@ class MathCompatibilityTests(unittest.TestCase):
 
     def test_rust_bridge_receives_the_extended_pattern(self):
         from importlib.metadata import version
-        if not math_compat.policy_supported() or version("BabelDOC") != "0.7.1":
-            self.skipTest("Rust bridge belongs to BabelDOC 0.7.1")
+        if not math_compat.policy_supported() or version("BabelDOC") not in ("0.7.1", "0.8.2"):
+            self.skipTest("Rust bridge requires a validated BabelDOC version")
         from babeldoc.format.pdf.high_level import _rust_stage_configs
         config=SimpleNamespace(**{key:False for key in (
             "skip_formula_offset_calculation", "ocr_workaround", "remove_non_formula_lines",

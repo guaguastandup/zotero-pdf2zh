@@ -2,7 +2,7 @@ name: Windows Environment CI
 
 on:
     push:
-        branches: [main]
+        branches: [main, 'release/**']
     pull_request:
 
 permissions:
@@ -34,9 +34,12 @@ jobs:
             - name: Install Server validation deps
               shell: pwsh
               run: |
-                  $baseline = Get-Content server/config/venv.json.example -Encoding UTF8 -Raw | ConvertFrom-Json
-                  $engineRequirements = $baseline.pdf2zh_next.uv.packages
-                  python -m pip install --disable-pip-version-check -r server/requirements.txt @engineRequirements
+                  python -m pip install --disable-pip-version-check -r server/requirements.txt
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  python server/utils/dependency_compat.py install
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                  python server/utils/dependency_compat.py check
+                  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
             - name: Test Windows uv and Conda layouts
               shell: pwsh

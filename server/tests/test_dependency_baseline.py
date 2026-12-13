@@ -67,7 +67,7 @@ class DependencyBaselineTests(unittest.TestCase):
             self.assertEqual(migrated["custom_setting"], "keep")
             self.assertIn("my-helper==1.0", section["packages"])
             self.assertIn("pdf2zh_next==2.10.2", section["packages"])
-            self.assertIn("BabelDOC==0.7.1", section["packages"])
+            self.assertIn("BabelDOC==0.8.2", section["packages"])
             self.assertIn("PyMuPDF==1.28.2", section["packages"])
             for obsolete in ("pdf2zh-next==2.9.0", "PyMuPDF==2.1", "babeldoc==0.6.0"):
                 self.assertNotIn(obsolete, section["packages"])

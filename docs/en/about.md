@@ -56,7 +56,7 @@ Zotero PDF2zh is distributed under the GNU Affero General Public License v3 (AGP
 
 ## Contact
 
-- [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#如何使用本插件)
+- [Current QQ groups and joining instructions](https://github.com/guaguastandup/zotero-pdf2zh#community)
 - GitHub Issues: [Submit Issue](https://github.com/guaguastandup/zotero-pdf2zh/issues)
 
 ## Star History

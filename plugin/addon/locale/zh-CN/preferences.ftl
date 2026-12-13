@@ -135,3 +135,5 @@ pref-notice-github-label = 🌷 GitHub：
 pref-notice-gitee-label = 🌷 Gitee：
 pref-notice-docs-label = 🌷 文档：
 pref-notice-free = 🌷 本插件免费开源，请勿在任何渠道付费购买；QQ 群号与入群口令见仓库主页。
+
+pref-ocrConflict = 强制 OCR 期间暂停增强表格和数学兼容，保留原有设置。仍可使用原生表格文本翻译。

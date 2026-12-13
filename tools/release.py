@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-from package_server import ROOT, build
+from package_server import ROOT, build, repository_archives
 
 
 def run(*args, capture=False):
@@ -74,6 +74,7 @@ def main():
         print('Committed selected files. No push, tag or publication performed.')
     elif args.publish:
         build(ROOT, ROOT / 'dist/server.zip')
+        repository_archives(ROOT, ROOT / 'dist/server.zip')
         # Check before creating a tag; no version is bumped automatically.
         version = json.loads((ROOT / 'plugin/package.json').read_text(encoding="utf-8"))['version']
         server = re.search(r'^__version__\s*=\s*[\'\"]([^\'\"]+)', (ROOT / 'server/server.py').read_text(encoding="utf-8"), re.M).group(1)
@@ -91,6 +92,8 @@ def main():
         print('Tag pushed. Publication is performed by GitHub Actions; check its result.')
     else:
         build(ROOT, ROOT / 'dist/server.zip')
+        if os.environ.get('GITHUB_REF_TYPE') == 'tag':
+            repository_archives(ROOT, ROOT / 'dist/server.zip')
         print('Prepared and scanned locally. No commit, push, tag or publication performed.')
 
 

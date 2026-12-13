@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+import locale
 import logging
 from logging.handlers import RotatingFileHandler
 import os
@@ -31,13 +32,23 @@ _SENSITIVE_KEY_TOKENS = (
 
 # Inline patterns in free-form log messages
 _INLINE_KV_RE = re.compile(
-    r"(?i)(\b(?:api[_-]?key|apikey|secret[_-]?id|secret[_-]?key|access[_-]?token|"
-    r"auth[_-]?token|bearer[_-]?token|password|passwd|tencentcloud_secret_id|"
-    r"tencentcloud_secret_key)\b\s*[:=]\s*['\"]?)([^\s'\",;\]\}&]+)"
+    r"(?i)((?:api[_-]?key|secret[_-]?(?:id|key)|authorization|token|secret|password|passwd)"
+    r"""["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:bearer\s+|basic\s+)?[^\s,;\]}&]+)"""
 )
-_BEARER_RE = re.compile(r"(?i)(Bearer\s+)([A-Za-z0-9._\-+/=]{8,})")
+_BEARER_RE = re.compile(r"(?i)(\b(?:Bearer|Basic)\s+)([A-Za-z0-9._~\-+/=]+)")
 _SK_TOKEN_RE = re.compile(r"\b(sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,})\b")
 _URL_RE = re.compile(r"https?://[^\s'\"<>]+")
+
+
+def console_text(zh: str, en: str) -> str:
+    """Select first-party console prompts without changing the process or task locale."""
+    language = os.getenv("LC_ALL") or os.getenv("LC_MESSAGES") or os.getenv("LANG")
+    if not language:
+        try:
+            language = locale.getlocale()[0]
+        except (ValueError, locale.Error):
+            language = None
+    return zh if (language or "").lower().startswith(("zh", "chinese")) else en
 
 
 def _short_id(value: Optional[str]) -> str:
@@ -100,7 +111,7 @@ def redact_secrets(text: str) -> str:
 
     result = _URL_RE.sub(lambda m: _redact_url(m.group(0)), text)
     result = _BEARER_RE.sub(lambda m: f"{m.group(1)}{_mask_secret_value(m.group(2))}", result)
-    result = _INLINE_KV_RE.sub(lambda m: f"{m.group(1)}{_mask_secret_value(m.group(2))}", result)
+    result = _INLINE_KV_RE.sub(r"\1****", result)
     result = _SK_TOKEN_RE.sub(lambda m: _mask_secret_value(m.group(1)), result)
     return result
 

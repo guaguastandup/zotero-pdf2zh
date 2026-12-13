@@ -1,14 +1,16 @@
 # Python 依赖测试基线
 
-本轮以 Python 3.12 验证以下组合，固定关键版本以便复现问题：
+当前源码以 Python 3.12 适配以下组合，固定关键版本以便复现问题。已发布 4.2.0 仍使用 BabelDOC 0.7.1；下方历史验收记录也属于旧基线。
 
 | 环境 | 关键依赖 |
 | --- | --- |
 | Server / crop-compare | PyMuPDF 1.28.2（`server/requirements.txt`） |
-| pdf2zh_next 翻译环境 | pdf2zh_next 2.10.2、BabelDOC 0.7.1、PyMuPDF 1.28.2 |
+| pdf2zh_next 翻译环境 | pdf2zh_next 2.10.2、BabelDOC 0.8.2、PyMuPDF 1.28.2 |
 | pdf2zh 旧翻译环境 | 保留 pdf2zh 1.9.11，遵循其 PyMuPDF <1.25.3 约束 |
 
-BabelDOC 0.7.1 要求 `PyMuPDF>=1.26.7,<2`。旧 pdf2zh 的约束不同，必须保持引擎环境隔离。其他传递依赖仍由包管理器解析；这不是完整的依赖锁文件。
+BabelDOC 0.8.2 要求 `PyMuPDF>=1.26.7,<2`。旧 pdf2zh 的约束不同，必须保持引擎环境隔离。其他传递依赖仍由包管理器解析；这不是完整的依赖锁文件。
+
+pdf2zh-next 2.10.2 的上游元数据仍声明 `BabelDOC<0.8.0`。当前安装器仅为这组明确版本处理兼容覆盖；不要将其推广为任意版本可强装。细节见 [0.8.2 适配说明](../../docs/zh/guide/babeldoc-0.8.2.md)。
 
 ## 更新行为
 

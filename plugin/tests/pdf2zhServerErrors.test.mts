@@ -47,9 +47,20 @@ test("address normalization supports HTTPS, IPv6 and proxy path prefixes", () =>
 test("a successful health check uses the normalized address", async () => {
     const result = await probeServerHealth(`${address}/`, async (url) => {
         assert.equal(url, `${address}/health`);
-        return { status: 200, data: { status: "ok", version: "4.1.7" } };
+        return {
+            status: 200,
+            data: {
+                status: "ok",
+                version: "4.1.7",
+                message: "PDF2zh Server is running",
+            },
+        };
     });
-    assert.deepEqual(result, { serverUrl: address, version: "4.1.7" });
+    assert.deepEqual(result, {
+        serverUrl: address,
+        version: "4.1.7",
+        message: "PDF2zh Server is running",
+    });
 });
 
 test("address validation can use Zotero's window URL constructor", () => {

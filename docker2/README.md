@@ -58,13 +58,13 @@ docker compose up
 docker compose up -d
 ```
 
-服务启动需要一些时间，当您在日志中看到 `* Running on http://0.0.0.0:8890` 时，代表服务已准备就绪。
+服务启动后，在宿主机打开 [健康检查](http://localhost:8890/health)，确认返回的 `status` 为 `ok`。
 
-> 说明：生产模式会默认关闭 `server.py` 的启动时更新检查，避免容器内出现交互式“是否立即更新”的提示，影响无人值守部署。翻译配置由 Zotero 插件随请求传入，并在容器内部管理，普通用户无需额外准备 `config/` 目录。
+> 当前 Server 在容器启动时只通知更新，不会等待用户输入。旧版 Server 不支持此模式时，容器会关闭更新检查。翻译配置由 Zotero 插件随请求传入，普通用户无需额外准备 `config/` 目录。
 
 ## 第三步：配置 Zotero 插件
 
-在 Zotero 插件设置中，将 **Python Server IP** 设置为 `http://localhost:8890` 即可开始使用。
+按 [README 的插件安装步骤](../README.md#download) 安装 XPI。同机部署时，在 Zotero 插件设置中将 **Python Server IP** 设置为 `http://localhost:8890`，然后检查连接。
 
 ## 第四步：容器管理常用命令
 
@@ -75,11 +75,7 @@ docker compose up -d
 | **停止服务**       | `docker compose stop`                                 |
 | **停止并删除容器** | `docker compose down`                                 |
 | **重启服务**       | `docker compose restart`                              |
-| **更新服务**       | `docker compose pull && docker compose up -d --build` |
-
-## 第五步：插件安装和设置
-
-参见[README.md](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/README.md)(#第四步-下载并安装插件)，步骤完全一致。
+| **更新服务**       | 见[手动更新](#手动更新) |
 
 ---
 
@@ -131,9 +127,9 @@ sudo systemctl restart docker
 <details>
 <summary><b>Q3: 如何使用自定义字体？</b></summary>
 
-虽然 Zotero 客户端 v3.0.31 版本暂不支持在界面中选择 新挂载的字体，但您可以通过挂载为未来做准备。
+挂载后，容器可以访问字体文件。是否能选用该字体取决于翻译引擎和插件支持的选项。
 
-1.  将您的字体文件（如 `LXGWWenKai-Regular.ttf`）放入 `zotero-pdf2zh/zotero-pdf2zh/` 文件夹。
+1.  将您的字体文件（如 `LXGWWenKai-Regular.ttf`）放入 `docker2/zotero-pdf2zh/` 文件夹。
 2.  修改 `docker-compose.yaml`，取消字体挂载的注释：
     ```yaml
     # ...
@@ -171,13 +167,9 @@ ports:
 <details>
 <summary><b>Q6: 新版 Docker 部署和旧版插件(v2.4.3)的部署有什么区别？</b></summary>
 
-新版 Docker 部署进行了全面优化，更简单、更强大。主要区别如下：
+本方案使用预装 `pdf2zh_next` 的镜像，仅支持该引擎，无需手动创建 `config.json`。
 
-- **引擎变更**：新版 Docker **仅支持 `pdf2zh_next` 引擎**，暂不兼容旧的 `pdf2zh` 引擎。这是因为新版直接基于预装了 `next` 引擎的镜像构建，性能更优。
-- **部署简化**：无需再手动创建 `config.json`。您只需下载 `docker-compose.yaml` 和 `Dockerfile` 两个文件，即可一键启动。
-- **自动打包**：新版 Docker 会自动下载完整的 `server.zip` 服务包，而不是像旧版一样只依赖单个 `server.py` 文件，服务更完整、更稳定。
-
-总之，如果您是老用户，请注意新版 Docker 暂不支持旧的 `pdf2zh` 引擎，其他方面体验将全面优于旧版。
+构建时需要仓库中的 `server/` 目录，请按第一步获取完整仓库。默认使用本地源码。若要改用指定的 `server.zip`，请在构建前将 `ZOTERO_PDF2ZH_SERVER_FILE_DOWNLOAD_URL` 设为该发行包的下载地址。
 
 </details>
 
@@ -186,13 +178,13 @@ ports:
 ## 手动更新
 
 此部署将引擎放在 Server 镜像内，与 `docker/` 的子容器方案不同。
-等待任务结束，在本目录执行以下命令，无需连接容器 stdin：
+等待任务结束。在 `docker2/` 目录下，默认源码部署先运行 `git pull --ff-only` 更新仓库。若指定了发行包地址，请先将其改为目标版本。确认更新成功后，依次执行以下命令，构建失败时不要替换现有容器。
 
 ```sh
-docker compose build --pull --no-cache zotero-pdf2zh-v3 && docker compose up -d --no-deps --no-build zotero-pdf2zh-v3
+docker compose build --pull --no-cache zotero-pdf2zh-v3
+docker compose up -d --no-deps --no-build zotero-pdf2zh-v3
 ```
 
-Windows PowerShell 5 不支持 `&&`，请分开执行，确认构建成功后再执行 `up`。
-更新沿用 Compose 的 SERVER_URL 和基础镜像配置，不覆盖挂载的结果文件。
+更新沿用 Compose 的基础镜像配置，不覆盖挂载的结果文件。
 自定义服务名需替换命令中的名称。配置文件需显式挂载到 `/app/server/config` 才能跨重建保留。
 不要用 `down -v` 更新，也不要在容器内交互覆盖源码。

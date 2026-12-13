@@ -103,7 +103,7 @@ class WenyiAdapter:
         path.mkdir(parents=True, exist_ok=True)
         return path
 
-    def translate(self, input_path, config, task_id, on_progress, cancel_event=None):
+    def translate(self, input_path, config, task_id, on_progress, cancel_event=None, *, before_publish=None):
         if cancel_event is None:
             cancel_event = threading.Event()
         if cancel_event.is_set():
@@ -303,21 +303,28 @@ class WenyiAdapter:
             raise ValueError("Wenyi did not publish a valid output receipt") from error
         # Validate every requested edition before publishing any attachments.
         self.output_root.mkdir(parents=True, exist_ok=True)
+        staged = []
         published = []
-        for path, edition in outputs.items():
+        try:
+            for path, edition in outputs.items():
+                if cancel_event.is_set():
+                    raise RuntimeError("Wenyi cancelled by user before publishing results")
+                name = f"{UUID(str(task_id)).hex}.{input_path.stem[:100]}.{target}.{edition}.pdf"
+                destination = self.output_root / name
+                descriptor, temporary = tempfile.mkstemp(prefix=".wenyi-", dir=self.output_root)
+                os.close(descriptor)
+                staged.append((temporary, destination))
+                shutil.copyfile(path, temporary)
             if cancel_event.is_set():
                 raise RuntimeError("Wenyi cancelled by user before publishing results")
-            name = f"{UUID(str(task_id)).hex}.{input_path.stem[:100]}.{target}.{edition}.pdf"
-            destination = self.output_root / name
-            descriptor, temporary = tempfile.mkstemp(prefix=".wenyi-", dir=self.output_root)
-            os.close(descriptor)
-            try:
-                shutil.copyfile(path, temporary)
+            if before_publish is not None:
+                before_publish()
+            for temporary, destination in staged:
                 os.replace(temporary, destination)
-            finally:
-                if os.path.exists(temporary):
-                    os.unlink(temporary)
-            published.append(str(destination))
+                published.append(str(destination))
+        finally:
+            for temporary, _ in staged:
+                Path(temporary).unlink(missing_ok=True)
         return published
 
     def close(self):
