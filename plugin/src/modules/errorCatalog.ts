@@ -17,6 +17,12 @@ type Rule = { code: string; test: (l: string) => boolean };
 // 与 server 端 ERROR_RULES 严格对齐，只使用高置信度强组合特征，宁漏不误判。
 const RULES: Rule[] = [
     {
+        code: "PYMUPDF_IMPORT_FAILED",
+        test: (l) =>
+            l.includes("cannot import name 'document' from 'pymupdf'") ||
+            l.includes("no module named 'pymupdf'"),
+    },
+    {
         code: "ASSET_PREPARATION_FAILED",
         test: (l) => /babeldoc assets 资源准备(?:未完成|超时)/.test(l),
     },
@@ -56,6 +62,8 @@ const RULES: Rule[] = [
             /\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*429\b/.test(
                 l,
             ) ||
+            l.includes("rpm limit exceeded") ||
+            l.includes("429 client error") ||
             l.includes("429 too many requests") ||
             l.includes("rate_limit_exceeded") ||
             l.includes("ratelimiterror"),
@@ -63,7 +71,7 @@ const RULES: Rule[] = [
     {
         code: "API_KEY_MISSING",
         test: (t) =>
-            /\bKeyError:\s*['"](?:OPENAI|DEEPSEEK|SILICONFLOW|GEMINI|ZHIPU|AZURE_OPENAI)_API_KEY['"]/i.test(
+            /\bKeyError:\s*['"](?:OPENAI|DEEPSEEK|SILICON|SILICONFLOW|GEMINI|ZHIPU|AZURE_OPENAI)_API_KEY['"]/i.test(
                 t,
             ),
     },
@@ -93,6 +101,8 @@ const RULES: Rule[] = [
         code: "API_MODEL_NOT_FOUND",
         test: (l) =>
             l.includes("model_not_found") ||
+            l.includes("modelnotfound") ||
+            l.includes("model can not be found") ||
             l.includes("model not exist") ||
             l.includes("does not exist or you do not have access to it") ||
             l.includes("not supported for generatecontent") ||
@@ -141,6 +151,19 @@ const RULES: Rule[] = [
             ),
     },
     {
+        code: "PDF_OPERATOR_INVALID",
+        test: (l) =>
+            /\b[a-z*]{1,3}\s+expected\s+\d+\s+operands?,\s*got\s+\d+\b/.test(l),
+    },
+    {
+        code: "ENGINE_STOP_TIMEOUT",
+        test: (l) => l.includes("translate process did not finish in time"),
+    },
+    {
+        code: "FREE_INVALID_RESPONSE",
+        test: (l) => l.includes("bingedgeinvalidresponse"),
+    },
+    {
         code: "PDF_RESOURCE_LIMIT",
         test: (l) => l.includes("parserresourcelimiterror"),
     },
@@ -148,6 +171,13 @@ const RULES: Rule[] = [
         code: "PDF_ENCRYPTED_OR_CORRUPTED",
         test: (l) =>
             /(filenotdecryptederror|file has not been decrypted|pdfreaderror|emptyfileerror|filedataerror|cannot open broken document|eof marker not found|unsupportedoperatorerror|tokenizererror|pdftypeerror|pdfexception)/.test(
+                l,
+            ),
+    },
+    {
+        code: "PDF_NO_PARAGRAPHS",
+        test: (l) =>
+            /(?:contains|contents) no paragraphs?|no paragraphs (?:found|detected)/.test(
                 l,
             ),
     },
@@ -169,6 +199,15 @@ const RULES: Rule[] = [
         code: "ENGINE_SUBPROCESS_CRASHED",
         test: (l) => /(subprocesscrasherror|ipcerror)/.test(l),
     },
+    {
+        code: "ENGINE_EXIT_WITHOUT_OUTPUT",
+        test: (l) => l === "engine_exit_without_output",
+    },
+    {
+        code: "OUTPUT_INCOMPLETE",
+        test: (l) =>
+            l.startsWith("翻译结果不完整。") || l === "output_incomplete",
+    },
 ];
 
 function localizedError(code: string, text: Translate): ClassifiedError {
@@ -184,11 +223,18 @@ export function classifyErrorFromText(
     text: Translate,
 ): ClassifiedError {
     const raw = message.trim();
-    const lower = raw.toLowerCase();
+    // Old Servers put the PDF title in the first line. It may look like
+    // an API error. Only classify the actual engine section when present.
+    const missing = raw.startsWith("翻译结果不完整。");
+    const lower = (
+        missing ? raw.split("[引擎错误]")[1] || "" : raw
+    ).toLowerCase();
     const rule = RULES.find(({ test }) => test(lower));
     return rule
         ? localizedError(rule.code, text)
-        : { errorCode: "UNKNOWN_ERROR", userMessage: raw, hint: "" };
+        : missing
+          ? localizedError("OUTPUT_INCOMPLETE", text)
+          : { errorCode: "UNKNOWN_ERROR", userMessage: raw, hint: "" };
 }
 
 /** Use known Server codes first, then recognize older engine errors.
@@ -203,7 +249,7 @@ export function presentableError(
             ? (payload as Record<string, unknown>)
             : {};
     const raw = message.trim();
-    const code = String(data.errorCode || "");
+    let code = String(data.errorCode || "");
     const serverMessage =
         typeof data.userMessage === "string" ? data.userMessage.trim() : "";
     const serverHint = typeof data.hint === "string" ? data.hint.trim() : "";
@@ -215,7 +261,24 @@ export function presentableError(
         typeof Zotero !== "undefined" && /^zh/i.test(Zotero.locale || "");
     const needsTranslation =
         !chinese && /[\u4e00-\u9fff]/.test(serverMessage + serverHint);
-    const known = RULES.some((rule) => rule.code === code);
+    // 4.3.0 wrapped import errors in a generic asset failure.
+    if (
+        code === "ASSET_PREPARATION_FAILED" &&
+        classifyErrorFromText(raw, text).errorCode === "PYMUPDF_IMPORT_FAILED"
+    ) {
+        code = "PYMUPDF_IMPORT_FAILED";
+    }
+    const known =
+        RULES.some((rule) => rule.code === code) ||
+        [
+            "FREE_RATE_LIMIT",
+            "FREE_FORBIDDEN",
+            "API_GO_FORBIDDEN",
+            "ASSET_NETWORK_FAILED",
+            "ASSET_TIMEOUT",
+            "ASSET_DISK_FULL",
+            "ASSET_PERMISSION_DENIED",
+        ].includes(code);
     const classified = known
         ? localizedError(code, text)
         : serverMessage && !needsTranslation
@@ -226,7 +289,31 @@ export function presentableError(
         classified.errorCode !== "UNKNOWN_ERROR" ||
         (serverMessage && !needsTranslation)
     ) {
-        const parts = [classified.userMessage];
+        const label =
+            typeof data.serviceLabel === "string" &&
+            /^(SiliconFlow ?Free|Bing(?: \(Edge\))?|Google|DeepSeek|OpenAI|SiliconFlow|Bilibili Index-Translate|OpenCode Go|(?:AliyunDashScope|Qwen-MT)(?: \(qwen[0-9.-][a-z0-9.-]{0,58}\))?)$/.test(
+                data.serviceLabel,
+            )
+                ? data.serviceLabel
+                : "";
+        const parts = [
+            label && known
+                ? label + " · " + classified.userMessage
+                : classified.userMessage,
+        ];
+        const missing = (data.outputCheck as { missing?: unknown })?.missing;
+        if (
+            Array.isArray(missing) &&
+            ["ENGINE_EXIT_WITHOUT_OUTPUT", "OUTPUT_INCOMPLETE"].includes(
+                classified.errorCode,
+            )
+        ) {
+            if (missing.length === 1 && typeof missing[0] === "string") {
+                const product = missing[0].match(/[.-](mono|dual)\.pdf$/i)?.[1];
+                if (product)
+                    parts[0] = text("engine-output-" + product.toLowerCase());
+            }
+        }
         if (classified.hint && classified.hint !== classified.userMessage)
             parts.push(classified.hint);
         if (raw && !parts.includes(raw)) parts.push(detail + raw);

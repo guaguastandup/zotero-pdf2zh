@@ -60,6 +60,47 @@ class AssetWarmupTests(unittest.TestCase):
         self.assertIn('resource download failed', '\n'.join(get_task_log_lines(task)))
         self.assertIsNone(warmer._ready_key)
 
+    def test_warmup_failure_reaches_server_diagnosis(self):
+        import server
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        real_popen = subprocess.Popen
+        for script, expected in [
+            ("print('httpx.ConnectTimeout: download failed'); exit(1)", "ASSET_NETWORK_FAILED"),
+            ("print(\"cannot import name 'Document' from 'pymupdf'\"); exit(1)", "PYMUPDF_IMPORT_FAILED"),
+            ("import time; time.sleep(10)", "ASSET_TIMEOUT"),
+            ("print('httpx.ConnectTimeout'); print('OSError: [Errno 28] No space left on device'); exit(1)", "ASSET_DISK_FULL"),
+            ("print('PermissionError: [WinError 5] Access denied'); exit(1)", "ASSET_PERMISSION_DENIED"),
+            ("print('unknown warmup issue'); exit(1)", "ASSET_PREPARATION_FAILED"),
+        ]:
+            with self.subTest(script=script):
+                warmer = AssetWarmup(timeout=0.35 if "sleep" in script else 5)
+                def launch(command, **kwargs):
+                    return real_popen([sys.executable, '-c', script], **kwargs)
+                with patch("utils.asset_warmup.subprocess.Popen", side_effect=launch):
+                    with self.assertRaises(AssetWarmupError) as failed:
+                        warmer.prepare(Path(sys.executable), os.environ.copy())
+                with patch.object(server, "logger"):
+                    result = translator._exception_payload(failed.exception)
+                self.assertEqual(result["errorCode"], expected)
+                self.assertIsNone(warmer._ready_key)
+
+    def test_document_import_failure_is_not_a_download_error(self):
+        from utils.error_catalog import classify_error_blob
+        warmer = AssetWarmup()
+        real_popen = subprocess.Popen
+        error = "ImportError: cannot import name 'Document' from 'pymupdf' (unknown location)"
+
+        def launch(command, **kwargs):
+            return real_popen([sys.executable, "-c", f"raise SystemExit({error!r})"], **kwargs)
+
+        with patch("utils.asset_warmup.subprocess.Popen", side_effect=launch):
+            with self.assertRaisesRegex(AssetWarmupError, "PyMuPDF") as failure:
+                warmer.prepare(Path(sys.executable), os.environ.copy())
+        message = str(failure.exception)
+        self.assertNotIn("BabelDOC assets", message)
+        self.assertEqual(classify_error_blob(message)["errorCode"], "PYMUPDF_IMPORT_FAILED")
+        self.assertIsNone(warmer._ready_key)
+
     def test_close_terminates_active_resource_process(self):
         warmer = AssetWarmup()
         real_popen = subprocess.Popen

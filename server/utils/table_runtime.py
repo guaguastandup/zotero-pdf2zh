@@ -85,8 +85,12 @@ def warn_native_table_fallback():
 
 
 def prepare_table_runtime_command(command):
+    from utils.chat_providers import FLAG as CHAT_FLAG, parse_provider
+    from utils.bing_edge import FLAG as EDGE_FLAG
     if (
-        FLAG not in command
+        CHAT_FLAG not in command
+        and EDGE_FLAG not in command
+        and FLAG not in command
         and REFERENCE_FLAG not in command
         and FLASH_PATCH_FLAG not in command
         and MATH_FLAG not in command
@@ -94,6 +98,17 @@ def prepare_table_runtime_command(command):
     ):
         return command
     args = list(command)
+    chat = []
+    if CHAT_FLAG in args:
+        i = args.index(CHAT_FLAG)
+        chat = args[i:i+2]
+        if len(chat) != 2 or "--openai" not in args:
+            raise ValueError("Invalid chat provider")
+        parse_provider(chat[1])
+        del args[i:i+2]
+    edge = EDGE_FLAG in args
+    if edge:
+        args.remove(EDGE_FLAG)
     math_compat = MATH_FLAG in args
     if math_compat:
         args.remove(MATH_FLAG)
@@ -112,7 +127,7 @@ def prepare_table_runtime_command(command):
             raise ValueError("Missing table mode")
         mode = parse_table_mode(args[index + 1])
         del args[index : index + 2]
-    if not mode and not reference_skip and not flash_patch and not math_compat:
+    if not chat and not edge and not mode and not reference_skip and not flash_patch and not math_compat:
         return args
     if not args:
         raise ValueError("Missing engine command")
@@ -146,7 +161,8 @@ def prepare_table_runtime_command(command):
         *([REFERENCE_FLAG] if reference_skip else []),
         *([FLASH_PATCH_FLAG] if flash_patch else []),
         *([MATH_FLAG] if math_compat else []),
-        *engine_args,
+        *([EDGE_FLAG] if edge else []),
+        *chat, *engine_args,
     ]
 
 

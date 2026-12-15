@@ -80,6 +80,7 @@ pref-dualMode-tb =
     .label = Top-Bottom (Alternating Pages)
 pref-saveGlossary    = Save automatically extracted glossary
 pref-disableGlossary = Disable automatic glossary extraction
+pref-glossary-auto-help = Automatic extraction is off by default. Imported CSV glossaries still work. Clearing this checkbox enables extraction and may increase API usage and cost.
 
 pref-glossary-file-choose = Choose CSV
 pref-glossary-file-template = Download template
@@ -137,3 +138,11 @@ pref-notice-docs-label = 🌷 Docs:
 pref-notice-free = 🌷 This plugin is free and open source. Visit the repository for community links.
 
 pref-ocrConflict = Forced OCR pauses enhanced tables and math compatibility. Your preferences are saved. Native table text translation remains available.
+
+pref-openai-compatible =
+    .label = OpenAI-compatible
+pref-load-error = Some PDF2zh settings could not load. Close and reopen Settings. If the problem persists, check Help → Report Errors for details.
+
+pref-index-translate-note = Experimental. Extracted text goes to Bilibili. No key needed. Thinking is off.
+
+pref-opencode-go-note = Experimental. Go is intended for coding agents. Check that your plan allows document translation. Requires a Go key and uses quota.

@@ -49,6 +49,15 @@ type PDFOperation = {
     endpoint: string;
 };
 
+class TaskFailure extends Error {
+    taskId: string;
+
+    constructor(message: string, taskId: string) {
+        super(message);
+        this.taskId = taskId;
+    }
+}
+
 export class PDF2zhHelperFactory {
     // 翻译请求本身不要重试，避免同一篇 PDF 被重复翻译。
     private static readonly MAX_RETRIES = 1;
@@ -516,15 +525,15 @@ export class PDF2zhHelperFactory {
         } catch (error) {
             ztoolkit.log("PDF operation failed:", endpoint, config.engine);
             const message = this.userFacingError(error);
+            const summary = errorDialogSummary(message, getString);
             onProgress?.({
                 phase: "file-failed",
                 fileName,
                 endpoint,
-                error: message,
+                error: summary,
             });
             if (!options?.suppressAlert) {
                 // alert 是模态框: 多篇批量时由进度窗行内标红汇总, 单篇时弹出带操作按钮的清晰提示。
-                const summary = errorDialogSummary(message, getString);
                 const alertMessage =
                     summary.length > 500
                         ? `${summary.slice(0, 500).trimEnd()}…\n\n${getString("operation-error-detail-truncated")}`
@@ -535,7 +544,12 @@ export class PDF2zhHelperFactory {
                         args: { fileName, message: alertMessage },
                     }),
                     serverUrl: config.serverUrl,
-                    copyText: `${fileName}\n\n${message}`,
+                    copyText: await this.taskCopyText(
+                        config.serverUrl,
+                        error,
+                        fileName,
+                        message,
+                    ),
                     fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
                     openUrl: (url) => Zotero.launchURL(url),
                 });
@@ -591,6 +605,31 @@ export class PDF2zhHelperFactory {
                       ? config.service
                       : config.next_service,
             );
+            if (
+                llmApiConfig &&
+                llmApiConfig.apiType !== "openai-compatible" &&
+                ["silicon", "siliconflow"].includes(llmApiConfig.service)
+            ) {
+                // Older profiles have no thinking settings. Fill them on the
+                // request only, so users need not reopen or resave their keys.
+                const extra = { ...llmApiConfig.extraData };
+                if (config.engine === "pdf2zh_next") {
+                    const defaults = {
+                        siliconflow_enable_thinking: "false",
+                        siliconflow_send_enable_thinking_param: "true",
+                    };
+                    for (const [key, value] of Object.entries(defaults)) {
+                        if (!String(extra[key] ?? "").trim()) {
+                            extra[key] = value;
+                        }
+                    }
+                } else {
+                    // The 1.x adapter uses SILICON_* environment variables.
+                    delete extra.siliconflow_enable_thinking;
+                    delete extra.siliconflow_send_enable_thinking_param;
+                }
+                llmApiConfig = { ...llmApiConfig, extraData: extra };
+            }
             if (config.engine === "wenyi") {
                 if (
                     llmApiConfig?.service !== "deepseek" ||
@@ -621,7 +660,25 @@ export class PDF2zhHelperFactory {
                 needsDeepSeekFlashPatch(llmApiConfig);
             const wantsCustomService =
                 llmApiConfig?.apiType === "openai-compatible";
+            const provider = String(config.next_service || "");
+            const wantsProvider =
+                config.engine === "pdf2zh_next" &&
+                !wantsCustomService &&
+                ["index-translate", "opencode-go"].includes(provider);
             if (
+                wantsProvider &&
+                provider === "opencode-go" &&
+                (!llmApiConfig?.apiKey?.trim() || !llmApiConfig?.model?.trim())
+            ) {
+                throw new Error(getString("go-config-required"));
+            }
+            const wantsBingEdge =
+                config.engine === "pdf2zh_next" &&
+                config.next_service === "bing-edge" &&
+                !wantsCustomService;
+            if (
+                wantsProvider ||
+                wantsBingEdge ||
                 wantsTableMode ||
                 wantsReferenceSkip ||
                 wantsFlashPatch ||
@@ -655,6 +712,15 @@ export class PDF2zhHelperFactory {
                         "check",
                         "Unexpected health response",
                     );
+                }
+                if (
+                    wantsProvider &&
+                    !capabilities.chatProviders?.includes(provider)
+                ) {
+                    throw new Error(getString("chat-provider-server-required"));
+                }
+                if (wantsBingEdge && capabilities.bingEdge !== true) {
+                    throw new Error(getString("bing-edge-server-required"));
                 }
                 if (
                     wantsCustomService &&
@@ -781,7 +847,10 @@ export class PDF2zhHelperFactory {
             ) {
                 ztoolkit.log("Server request failed:", response.status);
                 if (result.message || result.userMessage || result.errorCode)
-                    throw new Error(this.formatJobError(result));
+                    throw new TaskFailure(
+                        this.formatJobError(result),
+                        this.taskIdFromPayload(result),
+                    );
                 throw new ServerRequestError(
                     "http",
                     config.serverUrl,
@@ -912,6 +981,66 @@ export class PDF2zhHelperFactory {
         return value.filter(
             (item): item is string =>
                 typeof item === "string" && item.length > 0,
+        );
+    }
+
+    // Fetch only the failed task before opening the native (synchronous)
+    // clipboard dialog. Never include logs from the global doctor or history.
+    private static async taskCopyText(
+        serverUrl: string,
+        error: unknown,
+        fileName: string,
+        message: string,
+    ) {
+        const fallback = fileName + "\n\n" + message;
+        if (
+            !(error instanceof TaskFailure) ||
+            !/^[a-zA-Z0-9_-]{1,128}$/.test(error.taskId)
+        )
+            return fallback;
+        const id = error.taskId;
+        const lang = /^zh/i.test(Zotero.locale || "") ? "zh" : "en";
+        try {
+            const { data } = await axios.get(
+                this.normalizeServerUrl(serverUrl) +
+                    "/api/task/" +
+                    encodeURIComponent(id) +
+                    "/log?full=1&lang=" +
+                    lang,
+                { timeout: 5000, headers: { "Cache-Control": "no-cache" } },
+            );
+            if (
+                data?.status === "success" &&
+                data.taskId === id &&
+                typeof data.logText === "string" &&
+                data.logText.trim()
+            ) {
+                return data.logText;
+            }
+            // Older servers may return only the final engine lines. Keep
+            // their order, whitespace and duplicates, never a generated report.
+            if (
+                data?.status === "success" &&
+                data.taskId === id &&
+                Array.isArray(data.lines) &&
+                data.lines.length &&
+                data.lines.every((line: unknown) => typeof line === "string")
+            ) {
+                return (
+                    getString("dialog-log-partial") +
+                    "\n" +
+                    data.lines.join("\n")
+                );
+            }
+        } catch {
+            // A Server restart or missing route must not hide the original error.
+        }
+        return (
+            getString("dialog-log-unavailable") +
+            "\nTask ID: " +
+            id +
+            "\n" +
+            fallback
         );
     }
 
@@ -1101,8 +1230,9 @@ export class PDF2zhHelperFactory {
                 if (payload.status === "cancelled") return payload;
                 if (payload.status === "error") {
                     ztoolkit.log("Server task failed:", taskId);
-                    throw new Error(
+                    throw new TaskFailure(
                         payload.message || getString("operation-error-unknown"),
+                        taskId,
                     );
                 }
                 this.notifyServerWarnings(
@@ -1138,7 +1268,12 @@ export class PDF2zhHelperFactory {
                 const raw = Number(task.progress);
                 onRunning?.({
                     percent: Number.isFinite(raw) ? raw : 0,
-                    message: String(task.message || task.status || ""),
+                    message:
+                        typeof task.retryNotice === "string" && task.retryNotice
+                            ? task.retryNotice +
+                              " " +
+                              getString("engine-retrying")
+                            : String(task.message || task.status || ""),
                 });
             }
             await Zotero.Promise.delay(1000);
@@ -1594,6 +1729,8 @@ export class PDF2zhHelperFactory {
 
     // ************* Config *************
     static getServerConfig(): ServerConfig {
+        const disableGlossary =
+            getPref("disableGlossary")?.toString() !== "false";
         const config: ServerConfig = {
             serverUrl: getPref("new_serverip")?.toString() || "",
 
@@ -1630,8 +1767,10 @@ export class PDF2zhHelperFactory {
             ocr: getPref("ocr")?.toString() || "",
             autoOcr: getPref("autoOcr")?.toString() || "",
             noWatermark: getPref("noWatermark")?.toString() || "",
-            saveGlossary: getPref("saveGlossary")?.toString() || "",
-            disableGlossary: getPref("disableGlossary")?.toString() || "",
+            saveGlossary: String(
+                !disableGlossary && getPref("saveGlossary") === true,
+            ),
+            disableGlossary: String(disableGlossary),
             noDual: getPref("noDual")?.toString() || "",
             noMono: getPref("noMono")?.toString() || "",
             skipClean: getPref("skipClean")?.toString() || "",

@@ -82,6 +82,13 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             background-position: center center;
             background-size: 14px;
         }
+        #service[hidden] + #serviceselect {
+            flex: 1;
+            padding: 10px 32px 10px 12px;
+            color: inherit;
+            background-color: transparent;
+            background-position: right 9px center;
+        }
         .input-group-toggle {
             flex: 0 0 34px;
             width: 34px;
@@ -342,6 +349,33 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 </label>
             </div>
 
+            <div id="go-options" class="form-group" hidden="hidden">
+                <label id="go-label" for="go-reasoning"></label>
+                <div class="input-group">
+                    <select
+                        id="go-reasoning"
+                        class="input-group-left"
+                        aria-describedby="go-hint"
+                    ></select>
+                </div>
+                <p id="go-hint" class="extra-fields-hint"></p>
+            </div>
+
+            <div id="siliconflow-options" class="form-group" hidden="hidden">
+                <label
+                    id="siliconflow-label"
+                    for="siliconflow-thinking"
+                ></label>
+                <div class="input-group">
+                    <select
+                        id="siliconflow-thinking"
+                        class="input-group-left"
+                        aria-describedby="siliconflow-hint"
+                    ></select>
+                </div>
+                <p id="siliconflow-hint" class="extra-fields-hint"></p>
+            </div>
+
             <div class="form-group">
                 <label id="label-extra-params">Extra parameters</label>
                 <p id="extra-fields-hint" class="extra-fields-hint"></p>
@@ -445,17 +479,20 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     urls: ["https://api.openai.com/v1"],
                     modelListUrl: "https://platform.openai.com/docs/models",
                 },
+                "opencode-go": {
+                    name: "OpenCode Go",
+                    models: ["deepseek-v4.1-flash", "glm-5.3-flash", "glm-5.3"],
+                    urls: ["https://opencode.ai/inference/go/openai/v1"],
+                    modelListUrl: "https://opencode.ai/docs/console/go/",
+                },
                 AliyunDashScope: {
                     name: "AliyunDashScope",
                     models: [
                         "qwen3.5-plus",
                         "qwen3.5-flash",
                         "qwen3.5-35b-a3b",
-                        "qwen3-max",
                         "qwen-plus",
                         "qwen-flash",
-                        "qwen-mt-plus",
-                        "qwen-mt-flash",
                     ],
                     urls: ["https://dashscope.aliyuncs.com/compatible-mode/v1"],
                 },
@@ -522,7 +559,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 },
                 "qwen-mt": {
                     name: "Qwen-MT",
-                    models: ["qwen-mt-plus", "qwen-mt-turbo"],
+                    models: ["qwen-mt-plus", "qwen-mt-flash", "qwen-mt-lite"],
                     urls: ["https://dashscope.aliyuncs.com/compatible-mode/v1"],
                 },
                 ollama: {
@@ -683,16 +720,6 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 ],
                 siliconflow: [
                     {
-                        key: "siliconflow_enable_thinking",
-                        type: "bool",
-                        labelKey: "thinking",
-                    },
-                    {
-                        key: "siliconflow_send_enable_thinking_param",
-                        type: "bool",
-                        labelKey: "sendThinking",
-                    },
-                    {
                         key: "siliconflow_enable_json_mode",
                         type: "bool",
                         labelKey: "json",
@@ -852,6 +879,20 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     t("deleteCustomUrl");
                 document.getElementById("activate-label").textContent =
                     t("activate");
+                document.getElementById("siliconflow-label").textContent =
+                    t("thinkingMode") + " (pdf2zh_next)";
+                const thinking = document.getElementById(
+                    "siliconflow-thinking",
+                );
+                appendSelectOption(thinking, "disabled", t("disabled"));
+                appendSelectOption(thinking, "enabled", t("enabled"));
+                appendSelectOption(
+                    thinking,
+                    "provider",
+                    t("siliconflowDefault"),
+                );
+                document.getElementById("siliconflow-hint").textContent =
+                    t("siliconflowHint");
                 document.getElementById("label-extra-params").textContent =
                     t("extraParams");
                 document.getElementById("add-extra-field-btn").textContent =
@@ -1089,6 +1130,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             }
 
             function getSupportedExtraFields(serviceKey) {
+                if (serviceKey === "opencode-go")
+                    return window.goFields(
+                        document.getElementById("model").value,
+                    );
                 const canonical =
                     PDF2ZH_NEXT_SERVICE_ALIASES[serviceKey] || serviceKey;
                 return (
@@ -1111,6 +1156,11 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
 
             function usedExtraKeys() {
                 return Array.from(document.getElementsByClassName("extra-key"))
+                    .filter(
+                        (el) =>
+                            el.closest(".extra-field-row")?.style.display !==
+                            "none",
+                    )
                     .map((el) => (el.value || "").trim())
                     .filter(Boolean);
             }
@@ -1124,6 +1174,32 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
 
             function refreshExtraFieldSuggestions() {
                 const catalog = getSupportedExtraFields(getCurrentServiceKey());
+                const isGo = getCurrentServiceKey() === "opencode-go";
+                const allowed = new Set(catalog.map((field) => field.key));
+                for (const row of document.querySelectorAll(
+                    ".extra-field-row",
+                )) {
+                    const input = row.querySelector(".extra-key");
+                    const key = input.value;
+
+                    const inactive =
+                        isGo !== (row.dataset.go === "true") ||
+                        (isGo &&
+                            [
+                                "temperature",
+                                "top_p",
+                                "top_k",
+                                "openai_enable_json_mode",
+                            ].includes(key) &&
+                            !allowed.has(key));
+                    row.style.display = inactive ? "none" : "";
+                    if (isGo && input.options) {
+                        for (const option of input.options) {
+                            option.disabled =
+                                !!option.value && !allowed.has(option.value);
+                        }
+                    }
+                }
                 const hint = document.getElementById("extra-fields-hint");
                 if (!hint) return;
                 if (!catalog.length) {
@@ -1207,7 +1283,12 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         field.key + " — " + extraFieldLabel(field),
                     );
                 });
-                appendSelectOption(select, "__custom__", t("customExtraField"));
+                if (getCurrentServiceKey() !== "opencode-go")
+                    appendSelectOption(
+                        select,
+                        "__custom__",
+                        t("customExtraField"),
+                    );
                 select.addEventListener("change", () => {
                     if (select.value === "__custom__") {
                         replaceKeyWithCustomInput(row);
@@ -1349,6 +1430,8 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 );
                 const div = document.createElement("div");
                 div.className = "extra-field-row";
+                if (getCurrentServiceKey() === "opencode-go")
+                    div.dataset.go = "true";
                 const inputKey = createExtraKeyWidget(div, key);
                 const inputValue = createExtraValueWidget(key, value);
                 inputValue.className = "extra-value";
@@ -1416,7 +1499,27 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 effortRow.style.opacity = enabled ? "1" : "0.55";
             }
 
-            function syncDeepSeekThinkingFields(serviceKey) {
+            function siliconFlowThinkingMode(extra = {}) {
+                // Existing preferences can contain booleans or text.
+                const send = String(
+                    extra.siliconflow_send_enable_thinking_param,
+                )
+                    .trim()
+                    .toLowerCase();
+                if (["false", "0", "off", "no"].includes(send))
+                    return "provider";
+                const enabled = String(extra.siliconflow_enable_thinking)
+                    .trim()
+                    .toLowerCase();
+                return ["true", "1", "on", "yes"].includes(enabled)
+                    ? "enabled"
+                    : "disabled";
+            }
+
+            function syncThinkingFields(serviceKey) {
+                window.refreshGoReasoning(serviceKey);
+                document.getElementById("siliconflow-options").hidden =
+                    serviceKey !== "silicon";
                 if (serviceKey === "deepseek") {
                     ensureDeepSeekThinkingFields();
                 } else {
@@ -1502,7 +1605,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 keys.forEach((k) => {
                     const option = document.createElement("option");
                     option.value = k;
-                    option.text = mergedServices[k].name || k;
+                    option.text =
+                        k === "openailiked"
+                            ? t("openaiCompatible")
+                            : mergedServices[k].name || k;
                     select.appendChild(option);
                 });
             }
@@ -1561,7 +1667,12 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
 
             function bindInputSelectValue(value, type) {
                 if (type == "service") {
-                    document.getElementById("service").value = value;
+                    const field = document.getElementById("service");
+                    field.value = value;
+                    // Preserve the stored ID. Let the select render the localized label.
+                    field.hidden =
+                        Boolean(DEFAULT_SERVICES[value]) &&
+                        document.activeElement !== field;
                     document.getElementById("serviceselect").value =
                         value && !mergedServices[value] ? "__custom__" : value;
                     updateCustomServiceHint(value);
@@ -1653,11 +1764,29 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         ? currentData.activate
                         : true;
 
-                if (currentData.extraData) {
-                    for (const key in currentData.extraData)
-                        addExtraFieldRow(key, currentData.extraData[key]);
+                const extra = { ...currentData.extraData };
+                if (currentService === "silicon") {
+                    document.getElementById("siliconflow-thinking").value =
+                        siliconFlowThinkingMode(extra);
+                    delete extra.siliconflow_enable_thinking;
+                    delete extra.siliconflow_send_enable_thinking_param;
                 }
-                syncDeepSeekThinkingFields(currentService);
+                if (currentService === "opencode-go") {
+                    window.refreshGoReasoning(
+                        currentService,
+                        extra.go_reasoning,
+                    );
+                    delete extra.go_reasoning;
+                }
+                for (const key in extra) {
+                    addExtraFieldRow(
+                        key,
+                        Array.isArray(extra[key])
+                            ? JSON.stringify(extra[key])
+                            : extra[key],
+                    );
+                }
+                syncThinkingFields(currentService);
                 refreshExtraFieldSuggestions();
                 checkAllDeleteButtons();
             }
@@ -1694,6 +1823,9 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 const sInput = document.getElementById("service");
                 const sSelect = document.getElementById("serviceselect");
 
+                sInput.addEventListener("blur", () => {
+                    sInput.hidden = Boolean(DEFAULT_SERVICES[sInput.value]);
+                });
                 sInput.addEventListener("input", (e) => {
                     const val = e.target.value;
                     bindInputSelectValue(val, "service");
@@ -1711,7 +1843,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         updateDocLink(val);
                     }
                     updateDocLink(val);
-                    syncDeepSeekThinkingFields(val);
+                    syncThinkingFields(val);
                     checkAllDeleteButtons();
                 });
 
@@ -1719,6 +1851,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     const val = e.target.value;
                     if (!val) return;
                     if (val === "__custom__") {
+                        sInput.hidden = false;
                         sInput.value = "";
                         updateCustomServiceHint("", true);
                         updateModelOptions("");
@@ -1731,7 +1864,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                             document.getElementById("apiKey").value,
                         );
                         updateDocLink("");
-                        syncDeepSeekThinkingFields("");
+                        syncThinkingFields("");
                         checkAllDeleteButtons();
                         sInput.focus();
                         return;
@@ -1755,7 +1888,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                         document.getElementById("apiKey").value,
                     );
                     updateDocLink(val);
-                    syncDeepSeekThinkingFields(val);
+                    syncThinkingFields(val);
                     checkAllDeleteButtons();
                 });
 
@@ -1780,6 +1913,16 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 };
 
                 bindPair("model", "modelselect", "model");
+                document
+                    .getElementById("model")
+                    .addEventListener("input", refreshExtraFieldSuggestions);
+                document
+                    .getElementById("model")
+                    .addEventListener("input", () =>
+                        window.refreshGoReasoning(
+                            document.getElementById("service").value,
+                        ),
+                    );
                 bindPair("apiUrl", "apiUrlSelect", "url");
                 bindPair("apiKey", "apiKeySelect", "apiKey");
 
@@ -1889,17 +2032,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             }
 
             function saveLLMApi() {
-                let extraDataObject = {};
-                const rows = document
-                    .getElementById("extra-fields-container")
-                    .getElementsByClassName("extra-field-row");
-                for (let i = 0; i < rows.length; i++) {
-                    const k = rows[i].querySelector(".extra-key").value;
-                    const v = rows[i].querySelector(".extra-value").value;
-                    if (k && k !== "__custom__" && v !== "")
-                        extraDataObject[k] = v;
-                }
-
+                let extraDataObject = readExtraFields();
                 const serviceInput = document.getElementById("service");
                 const s = serviceInput.value.trim();
                 if (!s) {
@@ -1970,6 +2103,30 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                     }
                 }
 
+                if (s === "silicon") {
+                    const mode = document.getElementById(
+                        "siliconflow-thinking",
+                    ).value;
+                    extraDataObject.siliconflow_enable_thinking = String(
+                        mode === "enabled",
+                    );
+                    extraDataObject.siliconflow_send_enable_thinking_param =
+                        String(mode !== "provider");
+                }
+
+                if (s === "opencode-go") {
+                    try {
+                        extraDataObject = window.goParameters(
+                            m.trim(),
+                            extraDataObject,
+                        );
+                    } catch (error) {
+                        alert(error.message);
+                        return;
+                    }
+                    extraDataObject.go_reasoning =
+                        document.getElementById("go-reasoning").value;
+                }
                 const customService = !DEFAULT_SERVICES[s];
                 if (customService) {
                     if (!m.trim()) {
@@ -2011,7 +2168,24 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 }
                 window.close();
             }
+            function readExtraFields() {
+                let extraDataObject = {};
+                const rows = document
+                    .getElementById("extra-fields-container")
+                    .getElementsByClassName("extra-field-row");
+                for (let i = 0; i < rows.length; i++) {
+                    if (rows[i].style.display === "none") continue;
+                    const k = rows[i].querySelector(".extra-key").value;
+                    const v = rows[i].querySelector(".extra-value").value;
+                    if (k && k !== "__custom__" && v !== "")
+                        extraDataObject[k] = v;
+                }
+
+                return extraDataObject;
+            }
             window.saveLLMApi = saveLLMApi;
+            window.readExtraFields = readExtraFields;
+            window.refreshExtraFieldSuggestions = refreshExtraFieldSuggestions;
             // ]]>
         </script>
         <script src="llmApiEditorEnhancements.js"></script>

@@ -1,5 +1,5 @@
 import os
-import codecs
+import collections
 import re
 import select
 import signal
@@ -9,7 +9,8 @@ import threading
 from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
-from utils.log_tee import log_raw_text
+from utils.error_catalog import FREE_SERVICES, classify_error_message
+from utils.log_tee import log_raw_text, sanitize_log_text
 from utils.logging_setup import get_logger, redact_command, redact_secrets
 from utils.table_runtime import prepare_table_runtime_command
 from utils.task_manager import TaskCancelledError, task_manager
@@ -51,16 +52,15 @@ def _terminate_process(process):
 
     threading.Thread(target=_escalate_kill, daemon=True).start()
 
-import collections
-import threading as _threading
-
-from utils.log_tee import sanitize_log_text
 
 # 引擎输出的尾部行缓冲: 错误分类、无产物诊断与网页单任务日志抽屉的数据源。
 # 采用有界 LRU OrderedDict 保留最近 60 个任务的尾部日志，既供运行中/结束后网页端随时查看，
 # 又防止长期运行后内存随历史任务数无限增长。
 _ENGINE_TAILS: "collections.OrderedDict[str, collections.deque]" = collections.OrderedDict()
-_ENGINE_TAIL_LOCK = _threading.Lock()
+# Keep the last child separate from status messages, command lines and older
+# attempts. It shares the task log's eviction policy and sanitized strings.
+_ENGINE_STREAMS = {}
+_ENGINE_TAIL_LOCK = threading.Lock()
 _TAIL_MAX_LINES = 160
 _MAX_RETAINED_TASKS = 60
 
@@ -79,12 +79,12 @@ def _clean_engine_line(line: str) -> str:
     return " ".join(line.split()).strip()
 
 
-def _record_engine_text(text, task_id=None):
+def _record_engine_text(text, task_id=None, *, child=True):
     if not task_id:
         return
     raw = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
     for line in raw.splitlines():
-        cleaned = sanitize_log_text(redact_secrets(_clean_engine_line(line)))
+        cleaned = sanitize_log_text(_clean_engine_line(line))[:2048]
         if not cleaned:
             continue
         with _ENGINE_TAIL_LOCK:
@@ -93,9 +93,16 @@ def _record_engine_text(text, task_id=None):
                 tail = collections.deque(maxlen=_TAIL_MAX_LINES)
                 _ENGINE_TAILS[task_id] = tail
                 while len(_ENGINE_TAILS) > _MAX_RETAINED_TASKS:
-                    _ENGINE_TAILS.popitem(last=False)
+                    expired, _ = _ENGINE_TAILS.popitem(last=False)
+                    _ENGINE_STREAMS.pop(expired, None)
             else:
                 _ENGINE_TAILS.move_to_end(task_id)
+            if child:
+                if task_id not in _ENGINE_STREAMS:
+                    _ENGINE_STREAMS[task_id] = collections.deque(maxlen=40)
+                stream = _ENGINE_STREAMS[task_id]
+                if not stream or stream[-1] != cleaned:
+                    stream.append(cleaned)
             if tail and tail[-1] == cleaned:
                 continue
             tail.append(cleaned)
@@ -109,7 +116,7 @@ def append_task_log(task_id, text):
     for ln in str(text).splitlines():
         ln = ln.strip()
         if ln:
-            _record_engine_text(f"[{ts}] {ln}", task_id=task_id)
+            _record_engine_text(f"[{ts}] {ln}", task_id=task_id, child=False)
 
 
 def get_task_log_lines(task_id, max_lines=160):
@@ -134,28 +141,27 @@ def clear_engine_tail(task_id):
         return
     with _ENGINE_TAIL_LOCK:
         while len(_ENGINE_TAILS) > _MAX_RETAINED_TASKS:
-            _ENGINE_TAILS.popitem(last=False)
+            expired, _ = _ENGINE_TAILS.popitem(last=False)
+            _ENGINE_STREAMS.pop(expired, None)
 
 
-def engine_tail_for_error(max_lines: int = 5, task_id=None) -> str:
-    """给用户看的引擎尾部: 只保留真正的错误行, 去掉进度条与转义码。"""
+def _begin_engine_run(task_id):
+    if task_id:
+        with _ENGINE_TAIL_LOCK:
+            _ENGINE_STREAMS.pop(task_id, None)
+        task_manager.update_task(task_id, {"engineExitCode": None, "engineEvidence": None, "retryNotice": None})
+
+
+def last_child_output(task_id):
     with _ENGINE_TAIL_LOCK:
-        items = list(_ENGINE_TAILS.get(task_id) or ())
-    picked = []
-    for raw in reversed(items):
-        if len(picked) >= max_lines:
-            break
-        cleaned = _clean_engine_line(raw)
-        if not cleaned:
-            continue
-        lower = cleaned.lower()
-        is_progress = ("━" in cleaned or "█" in cleaned) and "error" not in lower
-        if is_progress:
-            continue
-        if ("error" in lower or "traceback" in lower or
-                "exception" in lower or "warning" in lower):
-            picked.append(cleaned[:240])
-    return "\n".join(reversed(picked))
+        return "\n".join(_ENGINE_STREAMS.get(task_id, ()))
+
+
+def _record_engine_exit(task_id, code):
+    if task_id:
+        task_manager.update_task(task_id, {"engineExitCode": code})
+        append_task_log(task_id, f"[引擎退出] exitCode={code}")
+        logger.info("[engine] exitCode=%s", code)
 
 
 from utils.environment_lifecycle import managed_python_env
@@ -231,37 +237,6 @@ _GLOSSARY_EXTRACT_RE = re.compile(
     r"(?:auto[-\s_]?extract(?:ing)?\s+glossary|extract\s+glossary)",
     re.IGNORECASE,
 )
-
-WINDOWS_MONITOR_INTERVAL = 0.05
-WINDOWS_CONSOLE_SCAN_ROWS = 220
-# Floor only. Never report a fake wide terminal (e.g. 200): rich/tqdm will
-# draw a line that wraps on the real console, and in-place updates turn into
-# duplicated progress spam. Web progress parsing still works because the
-# `translate x/y` token stays on one logical line when COLUMNS matches reality.
-
-# DEBUG_PROGRESS_LOG_PATH = os.path.join(
-#     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-#     "_debug_progress.log",
-# )
-# _DEBUG_PROGRESS_LOG_LOCK = threading.Lock()
-
-
-# def _debug_progress_log(stage, **fields):
-#     try:
-#         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f")[:-3]
-#         parts = []
-#         for key in sorted(fields.keys()):
-#             value = str(fields[key]).replace("\r", "\\r").replace("\n", "\\n")
-#             if len(value) > 260:
-#                 value = value[:260] + "..."
-#             parts.append(f"{key}={value}")
-#         line = f"[{ts}] [{stage}] " + " ".join(parts)
-#         with _DEBUG_PROGRESS_LOG_LOCK:
-#             with open(DEBUG_PROGRESS_LOG_PATH, "a", encoding="utf-8", errors="replace") as fp:
-#                 fp.write(line + "\n")
-#     except Exception:
-#         pass
-
 
 def _windows_visible_console_size():
     """Visible window size, not the (often much wider) screen buffer."""
@@ -339,28 +314,115 @@ def _child_terminal_size(cols, rows):
     return max(40, int(cols) - 1), max(10, int(rows))
 
 
-def _decode_pty_utf8(data, leftover):
-    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-    text = decoder.decode(leftover + data, final=False)
-    return text, decoder.getstate()[0]
+# Rich may wrap even the exception class across lines. Store only a code,
+# never a provider response, in task metadata. No change to process lifetime.
+_RETRY_STATUS = re.compile(r"retrying.{0,300}?in([0-9.]+)secondsasit(?:raised|raises)", re.I)
+_HTTP_DENIED = re.compile(r"(?:httperror:|http|statuscode[:=]?|errorcode[:=]?)403\b|403(?:clienterror|forbidden)", re.I)
 
 
-def _write_pty_chunk(data, leftover, task_id):
-    try:
-        sys.stdout.buffer.write(data)
-        sys.stdout.buffer.flush()
-    except Exception:
-        text, leftover = _decode_pty_utf8(data, leftover)
-        sys.stdout.write(text)
-        sys.stdout.flush()
-        _parse_progress(text, task_id)
-        _record_engine_text(text, task_id)
-        return leftover
-    text, leftover = _decode_pty_utf8(data, leftover)
-    log_raw_text(text)
-    _parse_progress(text, task_id)
-    _record_engine_text(text, task_id)
-    return leftover
+class _EngineStream:
+    """Process complete lines so a chunk boundary cannot split a secret or error."""
+    LIMIT = 1024 * 1024
+
+    def __init__(self, task_id, echo=True):
+        self.task_id = task_id
+        self.echo = echo
+        self.pending = bytearray()
+        self.oversize = False
+        self.fragments = ""
+        task = task_manager.get_task(task_id) if task_id else None
+        self.service = str((task or {}).get("service") or "").lower()
+
+    def observe(self, text):
+        if not self.task_id:
+            return
+        line = _clean_engine_line(text)
+        if not line:
+            return
+        progress = MAIN_PROGRESS_RE.search(line)
+        if progress:
+            task = task_manager.get_task(self.task_id) or {}
+            pct = int(progress[1]) * 100 // max(1, int(progress[2]))
+            if pct > (task.get("progress") or 0):
+                self.fragments = ""
+                task_manager.update_task(self.task_id, {"engineEvidence": None, "retryNotice": None})
+            return
+        if line.startswith(("File ", "Traceback", "raise ")) or "translate file:" in line.lower():
+            self.fragments = ""
+            return
+        self.fragments = (self.fragments + line)[-768:]
+        compact = "".join(self.fragments.lower().split())
+        retry = _RETRY_STATUS.search(compact)
+        code = classify_error_message(line)["errorCode"]
+        if code == "UNKNOWN_ERROR":
+            if "ratelimiterror" in compact or "429clienterror" in compact or "rpmlimitexceeded" in compact:
+                code = "API_RATE_LIMIT"
+            elif re.search(r"[a-z*]{1,3}expected\d+operands?,got\d+\b", compact):
+                code = "PDF_OPERATOR_INVALID"
+            elif "translateprocessdidnotfinishintime" in compact:
+                code = "ENGINE_STOP_TIMEOUT"
+            elif "containsnoparagraph" in compact or "contentsnoparagraph" in compact:
+                code = "PDF_NO_PARAGRAPHS"
+            elif "insufficientbalance" in compact or "insufficient_quota" in compact:
+                code = "API_QUOTA_EXCEEDED"
+            elif "model_not_found" in compact:
+                code = "API_MODEL_NOT_FOUND"
+        label = FREE_SERVICES.get(self.service)
+        if label and _HTTP_DENIED.search(compact):
+            code = "FREE_FORBIDDEN"
+        elif self.service == "opencode-go" and _HTTP_DENIED.search(compact):
+            code = "API_GO_FORBIDDEN"
+        elif label and code == "API_RATE_LIMIT":
+            code = "FREE_RATE_LIMIT"
+        if code == "UNKNOWN_ERROR":
+            return
+        self.fragments = ""
+        if (retry or "retrying" in compact) and not code.startswith("FREE_"):
+            return
+        # A process stopped during teardown may report a secondary crash.
+        # Do not let it replace the preceding rejection or parse failure.
+        previous = (task_manager.get_task(self.task_id) or {}).get("engineEvidence")
+        if previous and code in ("ENGINE_STOP_TIMEOUT", "ENGINE_SUBPROCESS_CRASHED"):
+            return
+        updates = {"engineEvidence": code, "retryNotice": None}
+        if retry and label and code in ("FREE_FORBIDDEN", "FREE_RATE_LIMIT"):
+            status = 429 if code == "FREE_RATE_LIMIT" else 403
+            notice = f"{label} HTTP {status} · {retry[1]} s"
+            updates.update(retryNotice=notice, message=f"{notice} 后自动重试，请勿重复提交。")
+        task_manager.update_task(self.task_id, updates)
+
+    def feed(self, chunk):
+        for part in chunk.splitlines(keepends=True):
+            if len(self.pending) + len(part) > self.LIMIT:
+                self.oversize = True
+            if not self.oversize:
+                self.pending.extend(part)
+            if part.endswith((b"\r", b"\n")):
+                self.flush()
+
+    def flush(self):
+        if not self.pending and not self.oversize:
+            return
+        text = "[oversized engine line omitted]\n" if self.oversize else self.pending.decode("utf-8", errors="replace")
+        self.pending.clear()
+        self.oversize = False
+        if not text.endswith(("\r", "\n")):
+            text += "\n"
+        _record_engine_text(text, self.task_id)
+        clean = sanitize_log_text(text)
+        self.observe(clean)
+        _parse_progress(clean, self.task_id)
+        # Preserve terminal colors and in-place updates. The parent's tee
+        # mirrors stdout to server.log, so only silent mode needs a direct write.
+        safe = redact_secrets(text)
+        if self.echo and sys.stdout is not None:
+            try:
+                sys.stdout.write(safe.replace("\r\n", "\n"))
+                sys.stdout.flush()
+                return
+            except (OSError, UnicodeError, ValueError):
+                self.echo = False
+        log_raw_text(safe)
 
 
 def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
@@ -414,7 +476,7 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         if sys.platform != "win32":
             _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
         else:
-            _execute_with_inherit(final_cmd, final_env, task_id, cols)
+            execute_with_pipes(final_cmd, final_env, task_id)
 
 def _engine_message(curr, total):
     # Reserve 95-99 for layout, cropping, joining and finalization.
@@ -450,11 +512,12 @@ def _parse_progress(text, task_id):
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
+            task = task_manager.get_task(task_id) or {}
             pct = min(94, int((curr / total) * 100))
             task_manager.update_task(task_id, {
                 "progress": pct,
                 "status": "running",
-                "message": _engine_message(curr, total),
+                "message": task.get("message") if task.get("retryNotice") else _engine_message(curr, total),
             })
             # 【新增调试日志】记录 Main 正则抓到了什么
             # _debug_progress_log("MATCH_MAIN", curr=curr, total=total, pct=pct)
@@ -559,6 +622,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
     """macOS/Linux: run command in PTY and parse progress from stream."""
     import pty
 
+    _begin_engine_run(task_id)
     master_fd, slave_fd = pty.openpty()
 
     try:
@@ -587,7 +651,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         raise
     finally:
         os.close(slave_fd)
-    leftover = b""
+    stream = _EngineStream(task_id)
     stopper = lambda: _terminate_process(process)
 
     try:
@@ -601,7 +665,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
                     data = os.read(master_fd, 4096)
                     if not data:
                         break
-                    leftover = _write_pty_chunk(data, leftover, task_id)
+                    stream.feed(data)
                 except OSError:
                     break
 
@@ -615,18 +679,19 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
                         data = os.read(master_fd, 4096)
                         if not data:
                             break
-                        leftover = _write_pty_chunk(data, leftover, task_id)
+                        stream.feed(data)
                 except Exception:
                     pass
                 break
 
+        stream.flush()
         return_code = process.wait()
-        append_task_log(task_id, f"[引擎退出] exitCode={return_code}")
+        _record_engine_exit(task_id, return_code)
         if task_id and task_manager.is_cancelled(task_id):
             raise TaskCancelledError("用户已取消此任务。")
         if return_code != 0:
             raise subprocess.CalledProcessError(
-                return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
+                return_code, final_cmd, stderr=last_child_output(task_id)
             )
 
     except Exception:
@@ -645,367 +710,39 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         os.close(master_fd)
 
 
-def _monitor_windows_console_translate_progress(task_id, stop_event):
-    """
-    Windows-only monitor:
-    Read console buffer and parse only "translate ... x/y".
-    This keeps native progress bars untouched while enabling SSE updates.
-    """
-    if task_id is None:
-        return
-
-    try:
-        import ctypes
-        from ctypes import wintypes
-    except Exception:
-        # _debug_progress_log("MONITOR_IMPORT_ERROR", task_id=task_id)
-        return
-
-    STD_OUTPUT_HANDLE = -11
-    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
-
-    class COORD(ctypes.Structure):
-        _fields_ = [
-            ("X", wintypes.SHORT),
-            ("Y", wintypes.SHORT),
-        ]
-
-    class SMALL_RECT(ctypes.Structure):
-        _fields_ = [
-            ("Left", wintypes.SHORT),
-            ("Top", wintypes.SHORT),
-            ("Right", wintypes.SHORT),
-            ("Bottom", wintypes.SHORT),
-        ]
-
-    class CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", COORD),
-            ("dwCursorPosition", COORD),
-            ("wAttributes", wintypes.WORD),
-            ("srWindow", SMALL_RECT),
-            ("dwMaximumWindowSize", COORD),
-        ]
-
-    try:
-        kernel32 = ctypes.windll.kernel32
-
-        get_std_handle = kernel32.GetStdHandle
-        get_std_handle.argtypes = [wintypes.DWORD]
-        get_std_handle.restype = wintypes.HANDLE
-
-        get_csbi = kernel32.GetConsoleScreenBufferInfo
-        get_csbi.restype = wintypes.BOOL
-
-        read_console = kernel32.ReadConsoleOutputCharacterW
-        read_console.argtypes = [
-            wintypes.HANDLE,
-            wintypes.LPWSTR,
-            wintypes.DWORD,
-            COORD,
-            ctypes.POINTER(wintypes.DWORD),
-        ]
-        read_console.restype = wintypes.BOOL
-    except Exception as e:
-        # _debug_progress_log("MONITOR_WINAPI_ERROR", task_id=task_id, error=str(e))
-        return
-
-    handle = get_std_handle(STD_OUTPUT_HANDLE)
-    if handle in (None, 0, INVALID_HANDLE_VALUE):
-        # _debug_progress_log("MONITOR_HANDLE_INVALID", task_id=task_id)
-        return
-
-    # _debug_progress_log("MONITOR_STARTED", task_id=task_id)
-
-    locked_total = None
-    last_curr = None
-    last_row = None
-    last_step = None
-    idle_ticks = 0
-    last_error = ""
-
-    while not stop_event.is_set():
+def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=0):
+    """Capture both channels of this child only, never the shared Windows console."""
+    task_manager.check_cancelled(task_id)
+    _begin_engine_run(task_id)
+    child_env = {**env, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
+    if echo:
+        # Rich otherwise suppresses live updates on a redirected handle.
+        child_env.update(TTY_COMPATIBLE="1", TTY_INTERACTIVE="1")
+    with subprocess.Popen(
+        cmd, cwd=cwd, env=child_env, creationflags=creationflags,
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+    ) as process:
+        stopper = lambda: _terminate_process(process)
         try:
-            csbi = CONSOLE_SCREEN_BUFFER_INFO()
-            if not get_csbi(handle, ctypes.byref(csbi)):
-                logger.warning("⚠️ 无法读取 Windows 控制台缓冲区（stdout 可能已重定向）；控制台进度监视已停止，翻译进程继续运行。")
-                break
-
-            width = max(int(csbi.dwSize.X), 1)
-            buffer_rows = max(int(csbi.dwSize.Y), 1)
-            cursor_y = int(csbi.dwCursorPosition.Y)
-
-            start_row = max(0, cursor_y - WINDOWS_CONSOLE_SCAN_ROWS)
-            end_row = min(buffer_rows - 1, cursor_y + 2)
-            if end_row < start_row:
-                start_row, end_row = 0, min(buffer_rows - 1, WINDOWS_CONSOLE_SCAN_ROWS)
-
-            pair_candidates = []
-            latest_step = None
-            latest_step_row = -1
-            translate_line_sample = None
-
-            for row in range(start_row, end_row + 1):
-                buf = ctypes.create_unicode_buffer(width)
-                chars_read = wintypes.DWORD(0)
-                ok = read_console(
-                    handle,
-                    buf,
-                    width,
-                    COORD(0, row),
-                    ctypes.byref(chars_read),
-                )
-                if not ok or chars_read.value <= 0:
-                    continue
-
-                line = buf.value[: chars_read.value].strip()
-                if not line:
-                    continue
-
-                if translate_line_sample is None and "translate" in line.lower():
-                    translate_line_sample = line[:220]
-
-                step_m = STEP_PROGRESS_RE.search(line)
-                if step_m and row >= latest_step_row:
-                    latest_step = step_m.group(1).strip()
-                    latest_step_row = row
-                elif locked_total is None and row >= latest_step_row:
-                    if _ASSET_DOWNLOAD_RE.search(line):
-                        latest_step = "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。"
-                        latest_step_row = row
-                    elif _GLOSSARY_EXTRACT_RE.search(line):
-                        latest_step = "正在自动提取全文术语表..."
-                        latest_step_row = row
-
-                m = MAIN_PROGRESS_RE.search(line)
-                if not m:
-                    continue
-
-                curr, total = int(m.group(1)), int(m.group(2))
-                if total <= 0:
-                    continue
-                if locked_total is not None and total != locked_total:
-                    continue
-
-                pair_candidates.append((row, curr, total))
-
-            if pair_candidates:
-                idle_ticks = 0
-                if locked_total is None:
-                    max_total = max(c[2] for c in pair_candidates)
-                    pair_candidates = [c for c in pair_candidates if c[2] == max_total]
-                    pair_candidates.sort(key=lambda c: (abs(c[0] - cursor_y), -c[0], -c[1]))
-                    row, curr, total = pair_candidates[0]
-                    locked_total = total
-                    # _debug_progress_log("LOCK_TOTAL", task_id=task_id, row=row, total=total)
-                else:
-                    def _rank(candidate):
-                        row = candidate[0]
-                        dist_prev = abs(row - last_row) if last_row is not None else abs(row - cursor_y)
-                        dist_cursor = abs(row - cursor_y)
-                        return (dist_prev, dist_cursor, -row)
-
-                    pair_candidates.sort(key=_rank)
-                    row, curr, total = pair_candidates[0]
-
-                if last_curr is None or curr >= last_curr:
-                    last_row = row
-                    if last_curr is None or curr != last_curr:
-                        last_curr = curr
-                        # Keep 100% for final completion update only.
-                        pct = min(94, int((curr / total) * 100))
-                        progress_msg = _engine_message(curr, total)
-                        task_manager.update_task(task_id, {
-                            "progress": pct,
-                            "status": "running",
-                            "message": progress_msg,
-                        })
-                        append_task_log(task_id, f"{progress_msg} ({pct}%)")
-                        log_raw_text(f"[win-console {task_id[:8]}] {progress_msg} ({pct}%)\n")
-            else:
-                idle_ticks += 1
-
-            if latest_step and latest_step != last_step:
-                last_step = latest_step
-                task_manager.update_task(task_id, {
-                    "status": "running",
-                    "message": latest_step,
-                })
-                append_task_log(task_id, latest_step)
-                log_raw_text(f"[win-console {task_id[:8]}] {latest_step}\n")
-                # _debug_progress_log("PARSE_STEP", task_id=task_id, step=latest_step)
-        except Exception as e:
-            err_text = str(e)
-            if err_text != last_error:
-                last_error = err_text
-                # _debug_progress_log("MONITOR_ERROR", task_id=task_id, error=err_text)
-
-        stop_event.wait(WINDOWS_MONITOR_INTERVAL)
-
-
-def _guard_windows_console_min_width(stop_event, min_cols):
-    """
-    Restore the window width we started with if the user shrinks it mid-run.
-    Do not force a fake 160-column window: that only widens the buffer and
-    makes rich wrap even harder on the visible area.
-    """
-    try:
-        import ctypes
-        from ctypes import wintypes
-    except Exception:
-        return
-
-    STD_OUTPUT_HANDLE = -11
-    INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
-
-    class COORD(ctypes.Structure):
-        _fields_ = [("X", wintypes.SHORT), ("Y", wintypes.SHORT)]
-
-    class SMALL_RECT(ctypes.Structure):
-        _fields_ = [
-            ("Left", wintypes.SHORT),
-            ("Top", wintypes.SHORT),
-            ("Right", wintypes.SHORT),
-            ("Bottom", wintypes.SHORT),
-        ]
-
-    class CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
-        _fields_ = [
-            ("dwSize", COORD),
-            ("dwCursorPosition", COORD),
-            ("wAttributes", wintypes.WORD),
-            ("srWindow", SMALL_RECT),
-            ("dwMaximumWindowSize", COORD),
-        ]
-
-    try:
-        kernel32 = ctypes.windll.kernel32
-
-        get_std_handle = kernel32.GetStdHandle
-        get_std_handle.argtypes = [wintypes.DWORD]
-        get_std_handle.restype = wintypes.HANDLE
-
-        get_csbi = kernel32.GetConsoleScreenBufferInfo
-        get_csbi.restype = wintypes.BOOL
-
-        set_buffer_size = kernel32.SetConsoleScreenBufferSize
-        set_buffer_size.argtypes = [wintypes.HANDLE, COORD]
-        set_buffer_size.restype = wintypes.BOOL
-
-        set_window_info = kernel32.SetConsoleWindowInfo
-        set_window_info.argtypes = [wintypes.HANDLE, wintypes.BOOL, ctypes.POINTER(SMALL_RECT)]
-        set_window_info.restype = wintypes.BOOL
-    except Exception:
-        return
-
-    handle = get_std_handle(STD_OUTPUT_HANDLE)
-    if handle in (None, 0, INVALID_HANDLE_VALUE):
-        return
-
-    while not stop_event.is_set():
-        try:
-            csbi = CONSOLE_SCREEN_BUFFER_INFO()
-            if not get_csbi(handle, ctypes.byref(csbi)):
-                break
-
-            win = csbi.srWindow
-            width = int(win.Right - win.Left + 1)
-            height = int(win.Bottom - win.Top + 1)
-
-            if width < min_cols:
-                max_w = max(int(csbi.dwMaximumWindowSize.X) or min_cols, 1)
-                target_width = min(int(min_cols), max_w)
-                if width >= target_width:
-                    stop_event.wait(0.08)
-                    continue
-                target_height = max(int(csbi.dwSize.Y), height)
-                target_buffer_width = max(int(csbi.dwSize.X), target_width)
-
-                set_buffer_size(handle, COORD(target_buffer_width, target_height))
-
-                new_top = max(0, min(int(win.Top), target_height - height))
-                new_rect = SMALL_RECT(
-                    0,
-                    new_top,
-                    target_width - 1,
-                    new_top + height - 1,
-                )
-                set_window_info(handle, True, ctypes.byref(new_rect))
-        except Exception:
-            pass
-
-        stop_event.wait(0.08)
-
-
-def _execute_with_inherit(final_cmd, final_env, task_id, cols):
-    """
-    Windows: inherit stdout/stderr so terminal keeps native multi-progress UI.
-    Progress parsing is done by a side monitor reading console buffer.
-    """
-    # stdout 保持直通以保留原生进度条; stderr 捕获后原样转发终端,
-    # 同时留一份尾部用于错误解读(引擎报错都走 stderr)。
-    process = subprocess.Popen(
-        final_cmd,
-        stdout=None,
-        stderr=subprocess.PIPE,
-        env=final_env,
-        bufsize=0,
-        text=False,
-    )
-    stopper = lambda: _terminate_process(process)
-
-    def _drain_stderr():
-        try:
-            for raw in iter(process.stderr.readline, b''):
-                line = raw.decode('utf-8', errors='replace')
-                sys.stderr.write(line)
-                sys.stderr.flush()
-                _record_engine_text(line, task_id)
-        except Exception:
-            pass
-
-    stderr_thread = threading.Thread(target=_drain_stderr, daemon=True)
-    stderr_thread.start()
-
-    # _debug_progress_log("EXECUTE_START", task_id=task_id, cmd=" ".join(final_cmd))
-
-    stop_event = threading.Event()
-    monitor_thread = threading.Thread(
-        target=_monitor_windows_console_translate_progress,
-        args=(task_id, stop_event),
-        daemon=True,
-    )
-    monitor_thread.start()
-
-    width_guard_thread = threading.Thread(
-        target=_guard_windows_console_min_width,
-        args=(stop_event, cols),
-        daemon=True,
-    )
-    width_guard_thread.start()
-
-    return_code = None
-    try:
-        if task_id and not task_manager.set_stopper(task_id, stopper):
-            raise TaskCancelledError("用户已取消此任务。")
-        return_code = process.wait()
-        append_task_log(task_id, f"[引擎退出] exitCode={return_code}")
-    finally:
-        if task_id:
-            task_manager.clear_stopper(task_id, stopper)
-        stop_event.set()
-        monitor_thread.join(timeout=1.5)
-        width_guard_thread.join(timeout=1.0)
-        stderr_thread.join(timeout=2.0)
-
-    # _debug_progress_log("EXECUTE_END", task_id=task_id, return_code=return_code)
-
-    if task_id and task_manager.is_cancelled(task_id):
-        raise TaskCancelledError("用户已取消此任务。")
-    if return_code != 0:
-        raise subprocess.CalledProcessError(
-            return_code, final_cmd, stderr=recent_engine_output(task_id=task_id)
-        )
+            if task_id and not task_manager.set_stopper(task_id, stopper):
+                raise TaskCancelledError("用户已取消此任务。")
+            # Preserve CR progress updates, decode across pipe reads and drain
+            # the final unterminated line before recording the exit status.
+            stream = _EngineStream(task_id, echo=echo)
+            while chunk := process.stdout.read1(4096):
+                stream.feed(chunk)
+            stream.flush()
+            code = process.wait()
+            _record_engine_exit(task_id, code)
+        except BaseException:
+            _terminate_process(process)
+            raise
+        finally:
+            if task_id:
+                task_manager.clear_stopper(task_id, stopper)
+    task_manager.check_cancelled(task_id)
+    if code:
+        raise subprocess.CalledProcessError(code, cmd, stderr=last_child_output(task_id))
 
 
 def run_delegated_next():

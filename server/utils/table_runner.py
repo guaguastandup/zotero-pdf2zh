@@ -1,5 +1,6 @@
 """Run the installed pdf2zh_next engine with optional runtime policies."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -35,6 +36,22 @@ def main():
     math_compat = len(sys.argv) > 1 and sys.argv[1] == MATH_FLAG
     if math_compat:
         sys.argv.pop(1)
+    from utils.bing_edge import FLAG as EDGE_FLAG
+    edge = len(sys.argv) > 1 and sys.argv[1] == EDGE_FLAG
+    if edge:
+        sys.argv.pop(1)
+        if "--bing" not in sys.argv:
+            raise ValueError("Bing (Edge) requires --bing")
+    from utils.chat_providers import FLAG as CHAT_FLAG, GO, parse_provider
+    provider = None
+    if sys.argv[1:2] == [CHAT_FLAG]:
+        sys.argv.pop(1)
+        provider = sys.argv.pop(1)
+        if parse_provider(provider)[0] == GO and '--config-file' in sys.argv:
+            # Keep stop sequences out of argv and pass settings to spawned workers.
+            path = Path(sys.argv[sys.argv.index('--config-file') + 1]).with_suffix('.go.json')
+            if path.is_file():
+                provider = (provider, json.loads(path.read_text(encoding='utf-8')))
     if mode and not table_policy_supported():
         warn_native_table_fallback()
         # Restore native table OCR for an unverified upstream version.
@@ -48,12 +65,14 @@ def main():
     try:
         # The parent handles debug/in-process translation. The composed
         # process policy also reinstalls hooks in fork/spawn child workers.
-        if mode or reference_skip or flash_patch or effort_patch or math_compat:
+        if mode or reference_skip or flash_patch or effort_patch or math_compat or edge or provider:
             restores.append(
                 install_table_process_policy(
                     mode, reference_skip=reference_skip,
                     flash_patch=flash_patch or effort_patch,
-                    **({"math_compat": True} if math_compat else {})
+                    **({"math_compat": True} if math_compat else {}),
+                    **({"provider": provider} if provider else {}),
+                    **({"edge": True} if edge else {}),
                 )
             )
         entry = next(

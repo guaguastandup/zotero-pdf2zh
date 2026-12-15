@@ -5,7 +5,7 @@ Available fields depend on the engine and provider. See the [settings reference]
 This page documents service-specific options used by `pdf2zh_next` and legacy `pdf2zh` where noted. Extra parameter names must match the corresponding configuration fields.
 
 ::: tip Plugin behavior
-The Zotero LLM API editor stores values in **Extra Parameters** / `extraData`. Opening the editor lists the extra fields supported for the current service. Click **Add Parameter** to pick from that list, or type a custom key. Leave a field unset to keep the upstream default. JSON mode is not enabled by default.
+The Zotero LLM API editor stores values in **Extra Parameters** / `extraData`. Opening the editor lists the extra fields supported for the current service. Click **Add Parameter** to pick from that list, or type a custom key. Unset fields use the defaults described below. JSON mode is not enabled by default.
 :::
 
 ## OpenAI / OpenAI-compatible
@@ -122,10 +122,18 @@ If logs show requests to `https://api.deepl.com/v2/translate`, first verify that
 
 ## SiliconFlow
 
+Starting in 4.3.1, select **Thinking mode** in the LLM API editor for `pdf2zh_next` with the built-in **SiliconFlow** provider. The editor manages both parameters for you.
+
+- **Off (default)** sends `enable_thinking: false`. This includes older profiles with no thinking preference.
+- **On** sends `enable_thinking: true` and may increase translation time and cost.
+- **Use model default** omits the parameter. The model may enable thinking and use more credits.
+
+Check [SiliconFlow model support](https://docs.siliconflow.cn/docs/api/chat-completions-post). SiliconFlow Free, the official DeepSeek API and custom OpenAI-compatible providers have separate settings.
+
 | Parameter | Description |
 |---|---|
-| `siliconflow_enable_thinking` | Enable thinking when supported |
-| `siliconflow_send_enable_thinking_param` | Whether to send the thinking parameter |
+| `siliconflow_enable_thinking` | Enable thinking when supported. Defaults to `false`. |
+| `siliconflow_send_enable_thinking_param` | Send the choice to the model. Defaults to `true` so that Off is explicit. |
 | `siliconflow_enable_json_mode` | Enable JSON mode; off by default |
 
 ## SiliconFlow Free

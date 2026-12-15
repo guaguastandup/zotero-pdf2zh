@@ -102,7 +102,13 @@ class AssetWarmup:
                     _record_engine_text(text, task_id)
                     _parse_progress(text, task_id)
 
-        reader = threading.Thread(target=read_output, daemon=True)
+        from utils.logging_setup import task_log_context
+
+        def read_task_output():
+            with task_log_context(task_id):
+                read_output()
+
+        reader = threading.Thread(target=read_task_output, daemon=True)
         reader.start()
         deadline = time.monotonic() + self.timeout
         try:
@@ -115,6 +121,13 @@ class AssetWarmup:
             self.check_cancelled(task_id)
             if process.returncode:
                 detail = "\n".join(tail)
+                from utils.error_catalog import classify_error_blob
+                info = classify_error_blob(detail)
+                if info and info.get("errorCode") == "PYMUPDF_IMPORT_FAILED":
+                    raise AssetWarmupError(console_text(
+                        "PyMuPDF 导入失败，请检查 pdf2zh_next 环境并重启 Server。\n",
+                        "PyMuPDF import failed. Check the pdf2zh_next environment and restart the Server.\n",
+                    ) + detail)
                 raise AssetWarmupError(
                     detail + "\nBabelDOC assets 资源准备未完成，请检查本次任务日志后重试。"
                 )

@@ -3,7 +3,9 @@ import { getString } from "../utils/locale";
 
 export class PDF2zhBasicFactory {
     static registerPrefs() {
+        // Zotero saves this ID when switching panes. Keep it across reloads.
         return Zotero.PreferencePanes.register({
+            id: "zotero-prefpane-pdf2zh",
             pluginID: addon.data.config.addonID,
             src: rootURI + "content/preferences.xhtml",
             label: getString("prefs-title"),
@@ -11,6 +13,9 @@ export class PDF2zhBasicFactory {
         });
     }
 }
+
+// A menu can outlive its plugin sandbox during a hot reinstall.
+const registeredMenus = new WeakSet<Element>();
 
 export class PDF2zhUIFactory {
     static registerRightClickMenuItem(win: Window) {
@@ -26,7 +31,9 @@ export class PDF2zhUIFactory {
             );
             return;
         }
-        if (win.document.querySelector("#zotero-itemmenu-pdf2zh")) return;
+        const existing = win.document.querySelector("#zotero-itemmenu-pdf2zh");
+        if (existing && registeredMenus.has(existing)) return;
+        existing?.remove();
         const menuIcon = `chrome://${addon.data.config.addonRef}/content/icons/favicon@0.5x.svg`;
         const MENU_ITEMS = [
             {
@@ -63,10 +70,9 @@ export class PDF2zhUIFactory {
             })),
         };
         ztoolkit.Menu.register(popup, pdf2zhMenu);
-        patchMenuCompat(
-            win.document.querySelector("#zotero-itemmenu-pdf2zh"),
-            menuIcon,
-        );
+        const menu = win.document.querySelector("#zotero-itemmenu-pdf2zh");
+        if (menu) registeredMenus.add(menu);
+        patchMenuCompat(menu, menuIcon);
     }
 }
 

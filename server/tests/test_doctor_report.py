@@ -49,6 +49,12 @@ class DoctorReportTests(unittest.TestCase):
         self.assertIn('noDual: True',report)
         self.assertNotIn('apiKey:',report)
 
+    def test_task_report_masks_windows_user_names_in_escaped_paths(self):
+        report = task_diagnostic_report({'taskId': 'path'},
+            [r'C:\Users\Example Author\AppData\Local', r'C:\\Users\\Example Author\\AppData\\Local'])
+        self.assertNotIn("Example Author", report)
+        self.assertEqual(report.count("AppData"), 2)
+
     def test_missing_logs_are_not_replaced_with_error_summary(self):
         report=task_diagnostic_report({'taskId':'old','error':'old summary'},[])
         self.assertIn('原始日志已不可用',report)

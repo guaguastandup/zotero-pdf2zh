@@ -79,9 +79,32 @@ def task_diagnostic_report(item, lines, *, server_version="", log_path="", lang=
                 report.append(f"{key}: {clean(cfg[key])}")
     result = item.get('result') or {}
     if isinstance(result, dict) and result.get('errorCode'):
+        for field in ("userMessage", "hint"):
+            if result.get(field) and result[field] != (item.get("error") or item.get("message")):
+                report.append(clean(result[field]))
         report.append(f"{t('错误代码', 'Error code')}: {clean(result['errorCode'])}")
     if isinstance(result, dict) and result.get('exitCode') is not None:
         report.append(f"{t('引擎退出码', 'Engine exit code')}: {clean(result['exitCode'])}")
+    if item.get("pluginVersion"):
+        report.append(f"Plugin: {clean(item['pluginVersion'])}")
+    if item.get("endpoint"):
+        report.append(f"Endpoint: {clean(item['endpoint'])}")
+    if isinstance(result, dict):
+        versions = result.get("engineVersions") or {}
+        if versions:
+            report.append(", ".join(f"{clean(k)}={clean(v)}" for k, v in versions.items()))
+        if result.get("lastStage") or result.get("progress") is not None:
+            progress = result.get("progress")
+            pct = f" ({progress}%)" if isinstance(progress, (float, int)) else ""
+            report.append(f"{t('最后阶段', 'Last stage')}: {clean(result.get('lastStage'))}{pct}")
+        check = result.get("outputCheck")
+        if check:
+            for key, label in (("expected", t("预期译文", "Expected")),
+                               ("observed", t("实际 PDF（不含原文，最多 20 个）", "Observed PDFs (excluding input, up to 20)")),
+                               ("missing", t("缺失或不可用", "Missing or unusable"))):
+                values = check.get(key)
+                if values is not None:
+                    report.append(f"{label}: " + (", ".join(map(clean, values)) or t("无", "None")))
     report.extend(["", t("[本次任务原始日志（已脱敏）]", "[Original task output, redacted]")])
     if lines:
         report.append(t("以下为内存中保留的最近最多 160 行；可能不包含任务开头或终端所有输出。", "Up to 160 recent lines are available. Earlier output may be missing."))

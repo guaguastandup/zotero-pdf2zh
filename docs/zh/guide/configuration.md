@@ -58,9 +58,17 @@ python server.py --host 0.0.0.0
 
 插件支持用文译翻译完整 PDF。配置、输出和任务管理见[文译使用指南](./wenyi.md)。
 
+### Bing 和 Bing (Edge)
+
+- 已经使用 Bing 的用户可以保留原配置。Bing (Edge) 是独立的实验选项，需要同时使用支持此功能的插件和本地 Python 版 `pdf2zh_next` Server。
+- 选择 Bing (Edge) 后，待翻译文本会发往 `edge.microsoft.com`。这个入口也可能拒绝请求或限流。建议先用非敏感的一页文件测试。
+- 两个入口不自动互换。选择其他服务也不会改动已保存的 API 配置。
+
 ## LLM API 配置
 
 使用自己的 API Key 时，在「LLM API 配置管理」中新增或编辑服务，勾选“激活此配置”并保存，再在当前引擎的“翻译服务”下拉框选择同名服务。默认的 siliconflowfree 可直接试译。
+
+**通过硅基流动使用 DeepSeek** 时，请选 `pdf2zh_next` 和内置的 **SiliconFlow（silicon）**。从 4.3.1 起，编辑器的「思考模式」默认关闭。旧配置中手动选过开启或不发送思考参数的，请检查这一项。建议先译一页，在硅基流动后台核对用量，再批量翻译。[查看三种模式](./extra-params.md#siliconflow)
 
 常用字段：
 
@@ -94,7 +102,7 @@ Server 为每个任务生成独立的临时配置，任务结束后清理，不�
 
 自定义 CSV 上传需要配套插件和 Server。正式发布的 v4.1.8 未包含该接口；可在实际 Server 的 `/health` 中确认 `supportsGlossaryUpload` 为 `true`。
 
-在 Zotero 设置 → PDF2zh 中选择 `pdf2zh_next`，点击「选择术语表 CSV…」。文件需用 UTF-8 编码，最大 1 MiB，包含 `source` 和 `target` 两列。例如：
+在 Zotero 设置 → PDF2zh 中选择 `pdf2zh_next`，点击「选择 CSV」。文件需用 UTF-8 编码，最大 1 MiB，包含 `source` 和 `target` 两列。例如：
 
 ```csv
 source,target
@@ -102,11 +110,26 @@ domain adaptation,领域自适应
 attention mechanism,注意力机制
 ```
 
-可选的 `tgt_lng` 列用于限定目标语言，例如 `zh-CN`。选择 CSV 后，插件将其内容保存到设置，并在翻译时发送给 Server；移动或删除原文件不影响使用。点击「移除」可停止使用。这个功能需要支持术语表上传的 Server，和「禁用自动术语提取」可以分别设置。选择的文件优先于 Server 配置里的 `glossaries`。
+可选的 `tgt_lng` 列用于限定目标语言，例如 `zh-CN`。选择 CSV 后，插件将其内容保存到设置，并在翻译时发送给 Server；移动或删除原文件不影响使用。点击「移除」可停止使用。需要支持术语表上传的 Server。选择的文件优先于 Server 配置里的 `glossaries`。
+
+**从 4.3.1 起，自动术语提取默认关闭。** 只用自己的 CSV 时，保持「禁用自动术语提取」勾选即可。若希望引擎从论文中提取更多术语，请取消勾选，再按需选择「保存自动提取术语表」。自动提取可能增加 API 请求和费用。
 
 ## 智谱免费 API
 
 愿意配置自己 API 的用户可以试用智谱 GLM-4.7-Flash。官方提供免费调用，需要用户注册 BigModel 并创建自己的 API Key。在「LLM API 配置管理」中选择 `zhipu`，填写 Key 和模型 `glm-4.7-flash`，激活并保存，再在当前 `pdf2zh_next` 引擎的翻译服务下拉框选择 `zhipu`。先用一页原文验证，QPS 和并发按账号实际限制设置。[官方公告](https://www.zhipuai.cn/zh/news/148) · [开放平台](https://bigmodel.cn/) · [模型文档](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)
+
+## Bilibili Index-Translate 和 OpenCode Go
+
+请同时更新插件和 Server，选择本地 Python 版 `pdf2zh_next`，先用一页非敏感文档试译。建议从 1 QPS 开始。
+
+- **Bilibili Index-Translate** 直接在翻译服务中选择，无需填写密钥或单独启动代理。提取的文字会发往 B 站的在线服务。遇到限流请稍后重试。
+- **OpenCode Go（实验性）** 面向编程助手。请先[确认订阅允许此用途](https://opencode.ai/docs/console/go/#where-can-i-use-it)。在 LLM API 配置中选择 OpenCode Go，填写 Go 专用密钥，选择支持 Chat Completions 的模型，保存并激活。模型列表能加载不代表密钥可用，翻译可能消耗订阅额度。
+
+在 OpenCode Go 的「思考模式」中，DeepSeek V4 系列默认请求关闭思考。选强度会开启思考，选「跟随模型默认值」则不发送思考参数。点击「获取模型列表」刷新可用档位。部分模型只提供强度设置，最终行为取决于服务端。
+
+在「额外参数」中按需添加 `temperature`、`top_p`、`top_k`、`max_tokens`、`frequency_penalty`、`presence_penalty`、`seed` 或 `stop`。停止序列可填文本或最多 4 个字符串的 JSON 数组。部分模型不接受所有参数。切换模型后，隐藏的参数不参与保存。连接测试限制输出长度，正式翻译才使用指定上限。
+
+`openai_timeout` 是引擎的请求超时秒数。`openai_enable_json_mode` 只在引擎要求 JSON 的步骤生效。Bilibili 使用固定翻译预设，关闭思考，温度 0，单次最多输出 4096 tokens，使用非流式响应。
 
 ## DeepSeek
 

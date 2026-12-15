@@ -318,7 +318,7 @@ def find_existing_environment(
     return None
 
 
-def read_versions(python_path: Path, engine: str) -> dict[str, str | None]:
+def read_versions(python_path: Path, engine: str, *, timeout=60) -> dict[str, str | None]:
     names = VERSION_PACKAGES[engine]
     code = (
         "import json; "
@@ -336,7 +336,7 @@ def read_versions(python_path: Path, engine: str) -> dict[str, str | None]:
         encoding="utf-8",
         errors="replace",
         env=managed_python_env(),
-        timeout=60,
+        timeout=timeout,
     )
     if result.returncode != 0:
         raise RuntimeError((result.stderr or "").strip() or "无法读取翻译环境版本")
@@ -593,10 +593,11 @@ def _run_install(
             phases = install_phases(requirements)
             if len(phases) > 1:
                 print("正在安装 pdf2zh-next 2.10.2 / BabelDOC 0.8.2 兼容组合（分两步安装依赖）。")
-            for phase in phases:
+            for phase_index, phase in enumerate(phases):
                 command = _build_install_command(
                     env_tool, python_path, phase, index_url,
-                    reinstall=reinstall, upgrade=upgrade,
+                    # Shared dependencies were already refreshed in the first phase.
+                    reinstall=reinstall and phase_index == 0, upgrade=upgrade,
                 )
                 if command is None:
                     return False
@@ -615,6 +616,39 @@ def _run_install(
             print(f"❌ 安装失败: {exc}")
             if position < len(sources):
                 print("↪ 自动切换到下一已验证下载源。")
+    return False
+
+
+def repair_uv_pymupdf(python_path: Path, config_path, preferred_index: str | None) -> bool | None:
+    """Repair only a broken baseline wheel. None leaves other faults to normal repair."""
+    engine = "pdf2zh_next"
+    healthy, reason = managed_runtime_health(engine, python_path)
+    if healthy or not any(marker in reason.lower() for marker in (
+        "pymupdf 没有可验证的文件路径", "cannot import name 'document' from 'pymupdf'",
+        "no module named 'pymupdf'",
+    )):
+        return None
+    version = PDF2ZH_NEXT_BASELINE["PyMuPDF"]
+    pin = f"PyMuPDF=={version}"
+    _, requirements = load_requirements(engine, "uv", config_path)
+    if pin not in requirements or not (python_path.parent.parent / "pyvenv.cfg").is_file():
+        return None
+    # Do not switch versions or replace a custom installation during a health check.
+    installed = read_versions(python_path, engine).get("PyMuPDF")
+    if installed != version:
+        return None
+    print(f"🔧 {reason} — 仅重新安装 {pin}，保留当前 BabelDOC 版本。")
+    results = probe_indexes("pymupdf", preferred_index=preferred_index)
+    for source in usable_indexes(results):
+        command = _build_install_command("uv", python_path, [pin], source.url, reinstall=True)
+        if not command:
+            return False
+        command.extend(["--no-deps", "--no-cache"])
+        try:
+            subprocess.run(command, cwd=SERVER_ROOT, check=True, env=_package_manager_env(), timeout=300)
+            return True  # Caller rechecks all requirements before caching this environment.
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            print("PyMuPDF 安装失败，将尝试其他可用源。")
     return False
 
 
@@ -662,7 +696,7 @@ def managed_runtime_health(
     if engine != "pdf2zh_next":
         return True, "ok"
 
-    modules = ["pydantic", "pydantic_core", "pydantic_core._pydantic_core", "bitstring"]
+    modules = ["pydantic", "pydantic_core", "pydantic_core._pydantic_core", "bitstring", "pymupdf"]
     code = (
         "import importlib, json, os, sys; "
         "root=os.path.normcase(os.path.realpath(sys.prefix)); "
@@ -683,6 +717,9 @@ def managed_runtime_health(
         "            raise RuntimeError(name + ' 来自托管环境之外: ' + origin)\n"
         "    from bitstring import BitStream\n"
         "    BitStream()\n"
+        # A partial wheel can be importable as an empty namespace package.
+        "    from pymupdf import Document\n"
+        "    with Document() as doc: pass\n"
         "except Exception as exc:\n"
         "    out={'ok': False, 'reason': type(exc).__name__ + ': ' + str(exc), 'root': root}\n"
         "print(json.dumps(out, ensure_ascii=False))"

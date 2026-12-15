@@ -53,10 +53,10 @@ function harness(
         key: string,
         options?: { args?: Record<string, unknown> },
     ) => `${key}${options?.args ? ` ${JSON.stringify(options.args)}` : ""}`;
+    const prefs: Record<string, unknown> = { glossaryCsv: glossary };
     const dependencies: Record<string, unknown> = {
         "../utils/prefs": {
-            getPref: (key: string) =>
-                key === "glossaryCsv" ? glossary : false,
+            getPref: (key: string) => (key in prefs ? prefs[key] : false),
         },
         "../utils/locale": { getString: translate },
         "../../package.json": { version: "test" },
@@ -157,6 +157,7 @@ function harness(
     };
     runInNewContext(source, context);
     const helper = context.exports.PDF2zhHelperFactory;
+    const readServerConfig = helper.getServerConfig;
     helper.getServerConfig = () => ({
         serverUrl: "http://localhost:8890/",
         engine: "pdf2zh_next",
@@ -179,6 +180,8 @@ function harness(
     };
     return {
         helper,
+        readServerConfig,
+        prefs,
         alerts,
         logs,
         calls,
@@ -202,6 +205,29 @@ test("Server off: one popup for a batch, no PDF read or translation POST", async
     assert.match(alerts[0], /server-error-phase-check/);
 });
 
+test("automatic term extraction is opt-in and only saves results when enabled", () => {
+    const { readServerConfig, prefs } = harness(async () => ({}));
+    runInNewContext(
+        readFileSync(new URL("../addon/prefs.js", import.meta.url), "utf8"),
+        {
+            pref: (key: string, value: unknown) => {
+                prefs[key.replace("__prefsPrefix__.", "")] = value;
+            },
+        },
+    );
+    assert.equal(prefs.disableGlossary, true);
+    assert.equal(prefs.saveGlossary, false);
+    prefs.saveGlossary = true;
+    for (const input of [true, undefined, "", "true", false, "false"]) {
+        prefs.disableGlossary = input;
+        const config = readServerConfig();
+        const optIn = input === false || input === "false";
+        assert.equal(config.disableGlossary, String(!optIn));
+        assert.equal(config.saveGlossary, String(optIn));
+        assert.equal(prefs.saveGlossary, true);
+    }
+});
+
 test("custom glossary is included in translation requests only on a supporting Server", async () => {
     const bodies: Record<string, unknown>[] = [];
     const connected = harness(
@@ -222,6 +248,12 @@ test("custom glossary is included in translation requests only on a supporting S
         },
         "source,target\nattention,注意力\n",
     );
+    connected.prefs.disableGlossary = true;
+    const baseConfig = connected.helper.getServerConfig();
+    connected.helper.getServerConfig = () => ({
+        ...connected.readServerConfig(),
+        ...baseConfig,
+    });
     await connected.helper.processWorker("translate");
     assert.equal(bodies.length, 3);
     assert.equal(connected.calls.health, 1);
@@ -229,6 +261,7 @@ test("custom glossary is included in translation requests only on a supporting S
         // 新流程: glossaryCsv pref 里存的就是选取时读入的内容,
         // 请求体原样携带, 全程不读磁盘。
         assert.equal(body.glossaryCsv, "source,target\nattention,注意力\n");
+        assert.equal(body.disableGlossary, "true");
     }
     bodies.length = 0;
     await connected.helper.processWorker("crop");
@@ -545,6 +578,28 @@ test("repeated polling failures stop waiting and preserve the submitted-task con
     assert.equal(calls.posts, 0);
 });
 
+test("rate limiting stays in progress until the same task delivers its file", async () => {
+    const retryNotice = "SiliconFlowFree HTTP 429 · 120 s";
+    const updates: string[] = [];
+    let polls = 0;
+    const { helper, calls } = harness(async () => {
+        const task =
+            ++polls === 1
+                ? { status: "running", retryNotice, progress: 0 }
+                : { status: "success", finished: true, fileList: ["done.pdf"] };
+        return { status: 200, data: { tasks: [{ taskId: "retry", ...task }] } };
+    });
+    const result = await helper.waitForAcceptedTask(
+        helper.getServerConfig(),
+        "retry",
+        ({ message }: { message: string }) => updates.push(message),
+    );
+    assert.deepEqual(updates, [retryNotice + " engine-retrying"]);
+    assert.equal(result.status, "success");
+    assert.equal(polls, 2);
+    assert.equal(calls.posts, 0);
+});
+
 test("one interrupted poll recovers without losing or resubmitting the task", async () => {
     let checks = 0;
     const { helper, calls } = harness(async () => {
@@ -800,6 +855,102 @@ test("custom provider snapshots replace the selected configuration, including re
     assert.equal(snapshot.configMode, "replace");
     assert.equal(snapshot.apiType, "openai-compatible");
     assert.deepEqual(snapshot.extraData, { one: false, two: 0 });
+});
+
+test("SiliconFlow defaults apply to existing profiles without mutating them or other engines", async () => {
+    const submitted: any[] = [];
+    const { helper } = harness(
+        async () => ({
+            status: 200,
+            data: { ...serverHealth, customServices: true },
+        }),
+        async (options) => {
+            submitted.push(JSON.parse(String(options.body)));
+            return { ok: true, text: async () => '{"status":"success"}' };
+        },
+    );
+    async function send(
+        extraData: object,
+        service = "silicon",
+        engine = "pdf2zh_next",
+        apiType?: string,
+    ) {
+        helper.getActiveLLMApiConfig = () => ({
+            service,
+            apiType,
+            model: "deepseek-ai/DeepSeek-V3.2",
+            extraData,
+        });
+        await helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            {
+                ...helper.getServerConfig(),
+                engine,
+                service,
+                next_service: service,
+            },
+            "translate",
+        );
+        return submitted.pop().llm_api.extraData;
+    }
+    const saved = Object.freeze({ siliconflow_enable_json_mode: "true" });
+    const off = {
+        siliconflow_enable_thinking: "false",
+        siliconflow_send_enable_thinking_param: "true",
+    };
+    assert.deepEqual(await send(saved), { ...saved, ...off });
+    assert.deepEqual(await send({ siliconflow_enable_thinking: "" }), off);
+    assert.deepEqual(await send({ siliconflow_enable_thinking: true }), {
+        ...off,
+        siliconflow_enable_thinking: true,
+    });
+    assert.deepEqual(
+        await send({ siliconflow_send_enable_thinking_param: false }),
+        {
+            ...off,
+            siliconflow_send_enable_thinking_param: false,
+        },
+    );
+    assert.deepEqual(await send(off, "silicon", "pdf2zh"), {});
+    assert.deepEqual(await send({}, "siliconflowfree"), {});
+    assert.deepEqual(
+        await send({}, "siliconflow", "pdf2zh_next", "openai-compatible"),
+        {},
+    );
+});
+
+test("Bing Edge checks support before sending the PDF, classic Bing stays unchanged", async () => {
+    for (const bingEdge of [false, true]) {
+        const submitted: string[] = [];
+        const { helper } = harness(
+            async () => ({ status: 200, data: { ...serverHealth, bingEdge } }),
+            async ({ body }) => {
+                submitted.push(JSON.parse(String(body)).next_service);
+                return { ok: true, text: async () => '{"status":"success"}' };
+            },
+        );
+        const send = (service: string) =>
+            helper.sendRequest(
+                { fileName: "paper.pdf", base64: "offline-fixture" },
+                {
+                    ...helper.getServerConfig(),
+                    engine: "pdf2zh_next",
+                    next_service: service,
+                },
+                "translate",
+            );
+        if (bingEdge) await send("bing-edge");
+        else
+            await assert.rejects(
+                send("bing-edge"),
+                /bing-edge-server-required/,
+            );
+        await send("bing");
+        assert.deepEqual(
+            submitted,
+            bingEdge ? ["bing-edge", "bing"] : ["bing"],
+        );
+    }
 });
 
 test("custom providers are blocked before translation on old Servers and submitted to capable ones", async () => {
@@ -1487,4 +1638,84 @@ test("progress is monotonic per file and batch, supports details and isolates ca
     );
     assert.match(popup.controls.detail.textContent, /effect-none/);
     assert.equal(lines.at(-1).progress, 50);
+});
+
+test("failed translations copy only their own log and keep a fallback when logs are unavailable", async () => {
+    for (const mode of ["ok", "legacy", "wrong-task", "offline"]) {
+        const urls: string[] = [];
+        const { helper, calls } = harness(
+            async (url) => {
+                urls.push(url);
+                if (url.endsWith("/api/tasks"))
+                    return {
+                        status: 200,
+                        data: {
+                            tasks: [
+                                {
+                                    taskId: "task-1",
+                                    status: "failed",
+                                    result: {
+                                        status: "error",
+                                        message: "missing dual",
+                                        config: { apiKey: "private" },
+                                    },
+                                },
+                            ],
+                        },
+                    };
+                if (mode === "offline") throw new Error("unreachable");
+                return {
+                    status: 200,
+                    data: {
+                        status: "success",
+                        taskId: mode === "wrong-task" ? "task-2" : "task-1",
+                        logText:
+                            mode === "legacy"
+                                ? undefined
+                                : "first\n    repeated\n    repeated\nlast",
+                        lines: ["    oldest", "last", "last"],
+                        reportText: "redacted task log",
+                    },
+                };
+            },
+            async () => ({
+                ok: true,
+                text: async () => '{"status":"accepted","taskId":"task-1"}',
+            }),
+        );
+        const config = helper.getServerConfig();
+        const failure = await helper
+            .sendRequest(
+                { fileName: "paper.pdf", base64: "fixture" },
+                config,
+                "compare",
+            )
+            .catch((error: Error) => error);
+        assert.equal(failure.message, "missing dual");
+        const copied = await helper.taskCopyText(
+            config.serverUrl,
+            failure,
+            "paper.pdf",
+            failure.message,
+        );
+        if (mode === "ok") {
+            assert.equal(copied, "first\n    repeated\n    repeated\nlast");
+        } else if (mode === "legacy") {
+            assert.match(
+                copied,
+                /dialog-log-partial.*\n {4}oldest\nlast\nlast$/,
+            );
+        } else {
+            assert.match(copied, /dialog-log-unavailable/);
+            assert.match(copied, /missing dual/);
+            assert.match(copied, /Task ID: task-1/);
+            assert.doesNotMatch(copied, /oldest/);
+        }
+        assert.doesNotMatch(copied, /private|redacted task log/);
+        assert.equal(calls.posts, 1);
+        assert.equal(
+            urls.at(-1),
+            "http://localhost:8890/api/task/task-1/log?full=1&lang=en",
+        );
+    }
 });

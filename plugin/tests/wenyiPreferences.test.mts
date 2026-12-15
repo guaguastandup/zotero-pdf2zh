@@ -57,9 +57,14 @@ function setup(saved: Record<string, unknown> = {}) {
             target: { checked: boolean; value: string };
         }) => void
     >();
+    const names = [
+        ...Object.keys(WENYI_DEFAULTS).map((key) => `wenyi-${key}`),
+        "disableGlossary",
+        "saveGlossary",
+    ];
     const controls = new Map(
-        Object.keys(WENYI_DEFAULTS).map((key) => [
-            `wenyi-${key}`,
+        names.map((key) => [
+            key,
             {
                 disabled: false,
                 checked: false,
@@ -70,12 +75,13 @@ function setup(saved: Record<string, unknown> = {}) {
                         currentTarget?: { value: string };
                         target: { checked: boolean; value: string };
                     }) => void,
-                ) => listeners.set(`wenyi-${key}:${event}`, listener),
+                ) => listeners.set(`${key}:${event}`, listener),
             },
         ]),
     );
     const document = {
-        getElementById: () => null,
+        getElementById: (id: string) =>
+            controls.get(id.replace(/^zotero-prefpane-pdf2zh-/, "")) ?? null,
         createElementNS: (namespace: string) => {
             assert.equal(namespace, "http://www.w3.org/1999/xhtml");
             return {};
@@ -138,6 +144,25 @@ function setup(saved: Record<string, unknown> = {}) {
         select,
     };
 }
+
+test("saving extracted terms follows the extraction switch without erasing the saved choice", () => {
+    const ui = setup({
+        engine: "pdf2zh_next",
+        disableGlossary: true,
+        saveGlossary: true,
+    });
+    const save = ui.control("saveGlossary");
+    assert.equal(save.disabled, true);
+    ui.check("disableGlossary", false);
+    assert.equal(save.disabled, false);
+    ui.check("disableGlossary", true);
+    assert.equal(save.disabled, true);
+    assert.equal(ui.prefs.saveGlossary, true);
+    assert.equal(
+        setup({ disableGlossary: false }).control("saveGlossary").disabled,
+        false,
+    );
+});
 
 test("prompt genre defaults to academic and the dropdown retains either CLI style", () => {
     const dropdown = xhtml.match(

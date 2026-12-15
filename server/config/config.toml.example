@@ -66,7 +66,7 @@ save_auto_extracted_glossary = false
 pool_max_workers = "null"
 term_qps = "null"
 term_pool_max_workers = "null"
-no_auto_extract_glossary = false
+no_auto_extract_glossary = true
 primary_font_family = "null"
 
 [pdf]
@@ -190,7 +190,8 @@ siliconflow_base_url = "https://api.siliconflow.cn/v1"
 siliconflow_model = "Qwen/Qwen2.5-7B-Instruct"
 siliconflow_api_key = "null"
 siliconflow_enable_thinking = false
-siliconflow_send_enable_thinking_param = false
+# Send an explicit false. Omitting the field can enable provider-side thinking.
+siliconflow_send_enable_thinking_param = true
 siliconflow_enable_json_mode = false
 
 [tencentmechinetranslation_detail]
@@ -347,7 +348,7 @@ term_siliconflow_base_url = "https://api.siliconflow.cn/v1"
 term_siliconflow_model = "Qwen/Qwen2.5-7B-Instruct"
 term_siliconflow_api_key = "null"
 term_siliconflow_enable_thinking = false
-term_siliconflow_send_enable_thinking_param = false
+term_siliconflow_send_enable_thinking_param = true
 term_siliconflow_enable_json_mode = false
 
 [term_gemini_detail]

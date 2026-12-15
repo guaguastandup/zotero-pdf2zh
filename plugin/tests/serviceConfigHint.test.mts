@@ -62,6 +62,7 @@ test("keyless services do not ask for an API key", () => {
     for (const service of [
         "siliconflowfree",
         "bing",
+        "bing-edge",
         "google",
         "ollama",
         "xinference",

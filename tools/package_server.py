@@ -18,6 +18,8 @@ ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
 REQUIRED = {
     'server/server.py', 'server/requirements.txt', 'server/index.html',
+    'server/utils/bing_edge.py',
+    'server/utils/chat_providers.py',
     'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py',
     'server/utils/config_migration.py', 'server/utils/hook_report.py',
 } | {

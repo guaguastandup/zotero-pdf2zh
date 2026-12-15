@@ -80,6 +80,7 @@ pref-dualMode-tb =
     .label = Pages alternées
 pref-saveGlossary = Enregistrer le glossaire généré
 pref-disableGlossary = Désactiver l’extraction des termes
+pref-glossary-auto-help = L’extraction automatique est désactivée par défaut. Les glossaires CSV importés restent actifs. Décocher cette case active l’extraction et peut augmenter les appels à l’API et les frais.
 
 pref-glossary-file-choose = Choisir le CSV
 pref-glossary-file-template = Modèle
@@ -137,3 +138,11 @@ pref-notice-docs-label = 🌷 Documentation
 pref-notice-free = 🌷 Cette extension est gratuite et open source. Retrouvez les liens de la communauté sur la page du projet.
 
 pref-ocrConflict = L’OCR forcée suspend les tableaux avancés et le mode mathématique sans modifier vos préférences. La traduction native des tableaux reste disponible.
+
+pref-openai-compatible =
+    .label = Compatible OpenAI
+pref-load-error = Certains paramètres PDF2zh n’ont pas pu être chargés. Fermez puis rouvrez les paramètres. Si le problème persiste, consultez le rapport d’erreurs dans le menu Aide.
+
+pref-index-translate-note = Expérimental. Le texte extrait est envoyé à Bilibili sans clé ni raisonnement.
+
+pref-opencode-go-note = Expérimental. Go cible les agents de programmation. Vérifiez que votre abonnement autorise la traduction. Clé Go requise, quota consommé.

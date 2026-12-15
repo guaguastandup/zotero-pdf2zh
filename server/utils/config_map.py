@@ -100,6 +100,9 @@ pdf2zh_config_map = {
 
 # Plugin / prefs service names -> pdf2zh_next config.toml section names.
 pdf2zh_next_service_aliases = {
+    "bing-edge": "bing",
+    "opencode-go": "openai",
+    "index-translate": "openai",
     "ModelScope": "modelscope",
     "openailiked": "openaicompatible",
     "tencent": "tencentmechinetranslation",

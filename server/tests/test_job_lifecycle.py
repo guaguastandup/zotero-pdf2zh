@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import re
 import tempfile
 import threading
 import unittest
@@ -16,7 +17,7 @@ from uuid import uuid4
 import pymupdf
 
 import server
-from utils import cropper
+from utils import cropper, execute
 from utils.task_manager import task_manager
 from utils.venv import VirtualEnvManager
 
@@ -273,6 +274,265 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertNotIn(secret, json.dumps(response.json))
         self.assertNotIn(secret, json.dumps(self.client.get('/api/history').json))
         self.assertNotIn(secret, json.dumps(self.client.get('/api/tasks').json))
+
+    def run_compare(self, child, outputs=(), service='google', *, endpoint='/compare'):
+        config_path = self.root / 'config.toml'
+        config_path.write_text('')
+        def launch(cmd, task_id, *args):
+            self.assertIn('--no-mono', cmd)
+            self.assertNotIn('--no-dual', cmd)
+            directory = Path(cmd[cmd.index('--output') + 1])
+            for name, data in outputs:
+                (directory / name).write_bytes(data)
+            execute.execute_with_pipes([sys.executable, '-c', child], os.environ, task_id, echo=False)
+
+        with patch.object(server, 'config_path', {'pdf2zh_next': str(config_path)}), \
+                patch.object(server, 'execute_with_progress', side_effect=launch) as run, \
+                patch.object(server, 'logger'):
+            response = self.client.post(endpoint, json={**self.data, 'next_service': service, 'targetLang': 'zh-CN'},
+                                        headers={'X-PDF2zh-Plugin-Version': '4.3.1'})
+        self.assertEqual(run.call_count, 1, response.json)
+        return response.json
+
+    def test_aliyun_stdout_before_zero_exit(self):
+        from utils import log_tee
+        self.data.update(mono=False, noMono=True, dual=True, llm_api={
+            'model': 'qwen3-max', 'apiKey': 'example-only',
+            'apiUrl': 'https://example.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+        })
+        path = self.root / 'server.log'
+        raw = 'Error code: 404 - ModelNotFound: Model can not be found.'
+        with patch.object(log_tee, '_ACTIVE_SINK', log_tee._RotatingLogSink(str(path))):
+            result = self.run_compare(
+                f"print('translate 0/100'); print({raw!r}, end='')",
+                service='AliyunDashScope', endpoint='/translate')
+            self.assertEqual(result['exitCode'], 0)
+            self.assertEqual(result['errorCode'], 'API_MODEL_NOT_FOUND')
+            self.assertEqual(result['serviceLabel'], 'AliyunDashScope (qwen3-max)')
+            report = self.client.get('/api/task/' + result['taskId'] + '/log?full=1').json
+            for text in (report['logText'], path.read_text(encoding='utf-8')):
+                self.assertIn(raw, text)
+                self.assertNotIn('example-only', text)
+
+    def test_translation_failure_matrix(self):
+        # Real child pipes + HTTP route + missing output check + task log export.
+        cases = [
+            ("siliconflowfree", "Retrying SiliconFlowFreeTranslator.do_llm_translat\ne in 120 seconds as it raised\nRateLimitError: .", "FREE_RATE_LIMIT"),
+            ("google", "HTTPError: 429 Client Error: Too Many Requests", "FREE_RATE_LIMIT"),
+            ("bing", "HTTPError: 403 Client\nError: Forbidden", "FREE_FORBIDDEN"),
+            ("deepseek", "Error code: 402 - Insufficient Balance", "API_QUOTA_EXCEEDED"),
+            ("deepseek", "429 Too Many Requests: insufficient_quota", "API_QUOTA_EXCEEDED"),
+            ("qwen-mt", "ModelNotFound", "API_MODEL_NOT_FOUND"),
+            ("deepseek", "Error code: 404 - model_not_found", "API_MODEL_NOT_FOUND"),
+            ("deepseek", "Error code: 401 - invalid_api_key", "API_AUTH_FAILED"),
+            ("deepseek", "HTTP 429 Too Many Requests", "API_RATE_LIMIT"),
+            ("deepseek", "KeyError: 'OPENAI_API_KEY'", "API_KEY_MISSING"),
+            ("deepseek", "TranslateEngineSettingError: api key is required", "API_CONFIG_MISSING"),
+            ("deepseek", "HTTP 405 Method Not Allowed", "API_ENDPOINT_INVALID"),
+            ("deepseek", "ContentFilterError: content_filter", "API_CONTENT_FILTERED"),
+            ("deepseek", "SSL: UNEXPECTED_EOF_WHILE_READING", "NETWORK_CONNECTION_FAILED"),
+            ("deepseek", "httpx.ReadTimeout", "NETWORK_CONNECTION_FAILED"),
+            ("deepseek", "Ollama 11434: connection refused", "LOCAL_SERVICE_UNREACHABLE"),
+            ("google", "The document contains no paragraphs.", "PDF_NO_PARAGRAPHS"),
+            ("google", "The document contents no para\ngraphs.", "PDF_NO_PARAGRAPHS"),
+            ("google", "Scanned PDF detected.", "PDF_UNREADABLE_TEXT"),
+            ("google", "InputFileGeneratedByBabelDOCError", "PDF_ALREADY_TRANSLATED"),
+            ("google", "Babeldoc translation error: d expected 2 operands, got 1.", "PDF_OPERATOR_INVALID"),
+            ("google", "Babeldoc translation error: d expected 2 oper\nands, got 1.", "PDF_OPERATOR_INVALID"),
+            ("silicon", "KeyError: 'SILICON_API_KEY'", "API_KEY_MISSING"),
+            ("bing-edge", "BingEdgeInvalidResponse: no translated text", "FREE_INVALID_RESPONSE"),
+            ("index-translate", "HTTP 429 Too Many Requests", "FREE_RATE_LIMIT"),
+            ("opencode-go", "HTTP 401 Unauthorized", "API_AUTH_FAILED"),
+            ("opencode-go", "HTTP 403 Forbidden", "API_GO_FORBIDDEN"),
+            ("bing-edge", "HTTP 403 Forbidden", "FREE_FORBIDDEN"),
+            ("google", "Translate process did not finish in time, terminate it\nSubprocessCrashError", "ENGINE_STOP_TIMEOUT"),
+            ("google", "ParserResourceLimitError", "PDF_RESOURCE_LIMIT"),
+            ("google", "FileNotDecryptedError", "PDF_ENCRYPTED_OR_CORRUPTED"),
+            ("google", "WinError 32", "DISK_OR_FILE_LOCKED"),
+            ("google", "No space left on device", "DISK_OR_FILE_LOCKED"),
+            ("google", "SubprocessCrashError", "ENGINE_SUBPROCESS_CRASHED"),
+            ("google", "cannot import name 'Document' from 'pymupdf'", "PYMUPDF_IMPORT_FAILED"),
+            ("google", "cannot import name 'BitStream' from 'bitstring'", "BITSTRING_INCOMPATIBLE"),
+            ("google", "cannot import name 'TextTranslateRequest' from 'tencentcloud'", "LEGACY_TENCENT_SDK_INCOMPATIBLE"),
+        ]
+        for service, output, expected in cases:
+            with self.subTest(service=service, output=output):
+                # The traceback after the root cause can fill the entire log buffer.
+                child = f"print({output!r}); [print('stack frame', i) for i in range(180)]"
+                with patch.dict(self.data, llm_api={"model": "glm-5.3", "apiKey": "test-only"} if service == "opencode-go" else {}):
+                    result = self.run_compare(child, service=service)
+                self.assertEqual(result.get("errorCode"), expected, result)
+                if expected.startswith(("FREE_", "API_")):
+                    self.assertIn(service.replace("-", ""), re.sub(r"[ ()-]", "", result["userMessage"].lower()))
+                data = self.client.get('/api/task/' + result["taskId"] + '/log').json
+                for field in ("userMessage", "hint", "errorCode"):
+                    self.assertIn(result[field], data["reportText"])
+                    self.assertIn(result[field], data["lines"][-1])
+
+    def test_bing_edge_capability_excludes_standalone_and_delegated_engines(self):
+        with patch.object(self.translator, "_uses_winexe", return_value=True):
+            self.assertFalse(self.client.get("/health").json["bingEdge"])
+        with patch.dict(os.environ, ZOTERO_PDF2ZH_DELEGATED_NEXT="1"):
+            self.assertFalse(self.client.get("/health").json["bingEdge"])
+        with patch.dict(os.environ, ZOTERO_PDF2ZH_DELEGATED_NEXT="0"):
+            self.assertTrue(self.client.get("/health").json["bingEdge"])
+
+    def test_full_log_preserves_early_unknown_lines_repeats_and_job_boundaries(self):
+        from utils import log_tee
+        from utils.logging_setup import task_log_context
+        sink = log_tee._RotatingLogSink(str(self.root / "server.log"), max_bytes=12000)
+        with patch.object(log_tee, "_ACTIVE_SINK", sink):
+            result = self.run_compare(
+                'print("unfamiliar first error"); print("    " + "z"*3000); '
+                'print("api_key=private-example"); [print("same warning") for _ in range(210)]')
+            tid = result["taskId"]
+            with task_log_context(tid[:8] + str(uuid4())[8:]):
+                sink.write_text("private other task\n")
+            self.assertTrue((self.root / "server.log.1").exists())
+            url = f"/api/task/{tid}/log?full=1&lang=en"
+            output = self.client.get(url).json["logText"]
+            self.assertIn("unfamiliar first error", output)
+            self.assertIn("    " + "z"*3000, output)
+            self.assertEqual(output.count("same warning"), 210)
+            self.assertNotIn("private", output)
+            self.assertNotIn("Partial log", output)
+            for _ in range(5):
+                sink.write_text("x"*13000 + "\n")
+            self.assertIn("Partial log", self.client.get(url).json["logText"])
+
+    def test_warning_recovery_never_blocks_a_delivered_file(self):
+        result = self.run_compare(
+            'print("Retrying in 120 seconds as it raised RateLimitError: ."); '
+            'print("ERROR: translation failed, falling back to original text"); print("translate 100/100")',
+            [('paper.zh_cn.dual.pdf', self.pdf)], service="siliconflowfree")
+        self.assertEqual(result["status"], "success", result)
+        self.assertNotIn("errorCode", result)
+
+    def test_throttling_is_running_until_exit_and_clears_on_progress(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, dict(taskId=task_id, service="siliconflowfree", progress=0))
+        self.addCleanup(task_manager.complete_task, task_id, "failed")
+        stream = execute._EngineStream(task_id, echo=False)
+        stream.feed(b"Retrying SiliconFlowFreeTranslator.do_llm_translate in 120 seconds as it raised RateLimitError: .\ntranslate 0/100\r")
+        task = task_manager.get_task(task_id)
+        self.assertEqual(task["status"], "running")
+        self.assertIn("120 s", task["message"])
+        stream.feed(b"translate 10/100\r")
+        self.assertIsNone(task_manager.get_task(task_id)["engineEvidence"])
+        self.assertIsNone(task_manager.get_task(task_id)["retryNotice"])
+
+    def test_zero_exit_without_dual_has_actionable_single_task_report(self):
+        result = self.run_compare(
+            'print("Downloading NotoSans.ttf"); print("translate 0/100", end="\\r")',
+            [('paper.zh-CN.dual.pdf', b''), ('paper.fr.dual.pdf', self.pdf), ('paper.zh-CN.mono.pdf', self.pdf)],
+        )
+        self.assertEqual(result["errorCode"], "ENGINE_EXIT_WITHOUT_OUTPUT")
+        self.assertEqual(result["lastStage"], "translate 0/100")
+        self.assertEqual(result["exitCode"], 0)
+        self.assertNotIn("请先查看 Server", result["message"])
+        self.assertNotIn("paper.pdf", repr(result["outputCheck"]["observed"]))
+        report = self.client.get('/api/task/' + result["taskId"] + '/log?lang=en').json['reportText']
+        for text in ('Exit', 'paper.zh-CN.dual.pdf (0 B)', 'paper.fr.dual.pdf', 'Plugin: 4.3.1',
+                     'Endpoint: /compare', 'Last stage: translate 0/100 (0%)', 'ENGINE_EXIT_WITHOUT_OUTPUT'):
+            self.assertIn(text.lower(), report.lower())
+        self.assertNotIn("Traceback", report)
+        self.assertFalse(list(self.output.glob('.job-*')))
+
+    def test_known_stdout_error_takes_priority_over_missing_files_and_retry_noise(self):
+        result = self.run_compare(
+            'import sys; print("HTTP 429 retrying in 1 seconds", file=sys.stderr); '
+            'print("translate 0/100\\rKeyError: \'OPENAI_API_KEY\'", end="")'
+        )
+        self.assertEqual(result['errorCode'], 'API_KEY_MISSING')
+        self.assertEqual(result['exitCode'], 0)
+        self.assertEqual(result["outputCheck"]["observed"], [])
+        self.assertIn('OPENAI_API_KEY', execute.last_child_output(result['taskId']))
+
+    def test_failed_process_keeps_last_stderr_and_redacts_secret(self):
+        secret = 'sk-' + 'j' * 26
+        result = self.run_compare(
+            f'import sys; print("token={secret}"); '
+            'print("HTTP 401 Unauthorized", file=sys.stderr, end=""); sys.exit(9)'
+        )
+        self.assertEqual(result['exitCode'], 9)
+        self.assertEqual(result['errorCode'], 'API_AUTH_FAILED')
+        self.assertNotIn(secret, json.dumps(result))
+        report = self.client.get('/api/task/' + result["taskId"] + '/log').json['reportText']
+        self.assertIn('401 Unauthorized', report)
+        self.assertNotIn(secret, report)
+        self.assertNotIn('CalledProcessError: Command', report)
+
+    def test_only_an_unambiguous_locale_variant_is_accepted(self):
+        result = self.run_compare('pass', [('paper.zh_cn.dual.pdf', self.pdf)])
+        self.assertEqual(result['status'], 'success', result)
+        self.assertEqual(result['fileList'], ['paper.compare.pdf'])
+        result = self.run_compare('pass', [('paper.zh_cn.dual.pdf', self.pdf),
+                                           ('paper.no_watermark.zh_cn.dual.pdf', self.pdf)])
+        self.assertEqual(result['errorCode'], 'ENGINE_EXIT_WITHOUT_OUTPUT')
+
+    def test_unknown_exit_does_not_report_success_or_borrow_another_job(self):
+        task_id = str(uuid4())
+        execute._record_engine_text("HTTP 401 Unauthorized", "other-" + task_id)
+        execute.append_task_log(task_id, 'HTTP 402 payment required.pdf')
+        with self.assertRaises(server.OutputIncompleteError) as failure:
+            self.translator._require_output_files([self.output / "HTTP 402 payment required.pdf"], task_id)
+        payload = self.translator._exception_payload(failure.exception, task_id=task_id)
+        self.assertEqual(payload['errorCode'], 'OUTPUT_INCOMPLETE')
+        self.assertNotIn('exitCode', payload)
+        self.assertIsNone(payload['outputCheck']['observed'])
+
+    def test_stream_preserves_chunked_errors_and_keeps_secrets_out_of_reports(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, {'taskId': task_id})
+        stream = execute._EngineStream(task_id, echo=False)
+        secret = 'private-synthetic-value'
+        data = (f"token={secret}\ntranslate 3/10\r中文 KeyError: 'OPENAI_API_KEY'").encode()
+        with patch.object(execute, 'log_raw_text') as log:
+            for byte in data:
+                stream.feed(bytes([byte]))
+            stream.flush()
+            self.assertNotIn(secret, str(log.call_args_list))
+        self.assertEqual(task_manager.get_task(task_id)['progress'], 30)
+        self.assertIn("中文 KeyError: 'OPENAI_API_KEY'", execute.last_child_output(task_id))
+        self.assertNotIn(secret, self.client.get('/api/task/' + task_id + '/log').json['reportText'])
+        task_manager.complete_task(task_id, 'failed')
+
+    def test_child_scope_excludes_warmup_and_prior_retry(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, {'taskId': task_id})
+        execute._record_engine_text("HTTP 401 Unauthorized", task_id)
+        execute.execute_with_pipes([sys.executable, '-c', "print('HTTP 429 retrying in 1 seconds')"],
+                                   os.environ, task_id, echo=False)
+        self.assertNotIn("401", execute.last_child_output(task_id))
+        self.assertIn("401", execute.recent_engine_output(task_id=task_id))
+        with self.assertRaises(server.OutputIncompleteError) as failure:
+            self.translator._require_output_files([self.output / "missing.dual.pdf"], task_id)
+        payload = self.translator._exception_payload(failure.exception, task_id=task_id)
+        self.assertEqual(payload['errorCode'], 'ENGINE_EXIT_WITHOUT_OUTPUT')
+        self.assertIn("双语", payload["userMessage"])
+        task_manager.complete_task(task_id, 'failed')
+
+    def test_matching_never_substitutes_input_or_a_shared_directory_variant(self):
+        folder = self.output
+        source = folder / "paper.pdf"
+        source.write_bytes(self.pdf)
+        variant = folder / "paper.zh_cn.dual.pdf"
+        variant.write_bytes(self.pdf)
+        expected = folder / "paper.zh-CN.dual.pdf"
+        self.assertEqual(server._next_output_path(folder, source, ('',), 'zh-CN', 'dual', False), expected)
+        os.link(source, expected)
+        with self.assertRaises(server.OutputIncompleteError):
+            self.translator._require_output_files([expected], source=source)
+
+    @unittest.skipIf(sys.platform == 'win32', 'POSIX PTY only')
+    def test_pty_also_captures_zero_exit_and_unterminated_error(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, {'taskId': task_id})
+        execute._execute_with_pty([sys.executable, '-c', 'print("HTTP 402", end="")'],
+                                  os.environ, task_id, 90, 20)
+        self.assertEqual(task_manager.get_task(task_id)['engineExitCode'], 0)
+        self.assertIn("HTTP 402", execute.last_child_output(task_id))
+        task_manager.complete_task(task_id, 'failed')
 
     def test_cancel_stops_real_child_in_both_standalone_executable_modes(self):
         for attach in (False, True):

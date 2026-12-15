@@ -16,10 +16,11 @@ class MonitorLocaleTests(unittest.TestCase):
 const assert = require("node:assert/strict");
 const html = require("node:fs").readFileSync(process.argv[1], "utf8");
 const elements = {};
+let tick;
 const context = require("node:vm").createContext({
   navigator: { language: "fr-FR" },
   localStorage: { getItem() { return null; } },
-  setInterval() {}, setTimeout() {}, Audio: class { play() { return Promise.resolve(); } },
+  setInterval(fn) { tick = fn; }, setTimeout() {}, Audio: class { play() { return Promise.resolve(); } },
   window: { addEventListener() {} },
   document: { getElementById(id) { return elements[id] ??= { style: {}, addEventListener() {} }; } },
 });
@@ -47,11 +48,37 @@ context.failed = {fileName: "User's paper.pdf", status: "failed", error: "KeyErr
 run("displayHistory([failed])");
 assert.match(elements.historyList.innerHTML, /LLM API Configuration/);
 assert.doesNotMatch(elements.historyList.innerHTML, /缺少密钥/);
-assert.match(run("buildErrorSummary(failed)"), /OPENAI_API_KEY/);
+assert.doesNotMatch(html, /buildErrorSummary|copyErrorSummary/);
+const output = "unexpected opening line\n" + "    repeated\n".repeat(210) + "end";
+context.fetch = async url => {
+    assert.match(url, /\/api\/task\/sample\/log\?full=1/);
+    return { ok: true, json: async () => ({ taskId:"sample", logText:output, reportText:"summary" }) };
+};
+let copied;
+context.navigator.clipboard = {writeText: async text => { copied = text; }};
+run("copyTaskReport({}, 'sample')").then(() => assert.equal(copied, output));
 run("currentLang = 'zh'; updateTasks([task]); displayHistory([failed])");
 assert.match(elements.tasksContainer.innerHTML, /正在下载首次翻译/);
 assert.match(elements.tasksContainer.innerHTML, /保留 6 个片段/);
 assert.match(elements.historyList.innerHTML, /缺少密钥/);
+(async () => {
+  const pending = [];
+  context.fetch = () => new Promise(resolve => pending.push(logText =>
+    resolve({json: async () => ({status:"success", logText})})));
+  run("expandedLogTasks.add('id')");
+  tick();
+  tick();
+  assert.equal(pending.length, 1);
+  run("updateTasks([{...task, active:false, status:'failed'}])");
+  assert.equal(pending.length, 2);
+  pending[1](output);
+  await new Promise(setImmediate);
+  pending[0]("stale");
+  await new Promise(setImmediate);
+  tick();
+  assert.equal(pending.length, 2);
+  assert.equal(elements["log-drawer-id"].textContent, output);
+})().catch(err => { console.error(err); process.exitCode = 1; });
 """
         result = subprocess.run(
             ["node", "-e", check, str(index), json.dumps([rule["code"] for rule in ERROR_RULES])],

@@ -61,6 +61,7 @@ function setup() {
     const windows: any[] = [];
     const errors: any[] = [];
     const commands: string[] = [];
+    const panes: any[] = [];
     let active: any;
     function window() {
         const nodes = new Map();
@@ -112,7 +113,7 @@ function setup() {
         Zotero: {
             getMainWindows: () => windows,
             Promise: { delay: async () => {} },
-            PreferencePanes: { register() {} },
+            PreferencePanes: { register: (pane: any) => panes.push(pane) },
             logError: (error: any) => errors.push(error),
         },
     });
@@ -139,14 +140,25 @@ function setup() {
     const factory = load("../src/modules/pdf2zh.ts", {
         "../utils/locale": locale,
     });
+    const scripts = { async registerPrefsScripts() {} };
     const hooks = load("../src/hooks.ts", {
         "./modules/pdf2zh": factory,
         "./utils/locale": locale,
         "./utils/ztoolkit": { createZToolkit },
-        "./modules/preferenceScript": { initTableUI() {} },
+        "./modules/preferenceScript": scripts,
     }).default;
     const menu = (win: any) => win.nodes.get("#zotero-itemmenu-pdf2zh");
-    return { window, hooks, addon, menu, errors, commands, factory };
+    return {
+        window,
+        hooks,
+        addon,
+        menu,
+        errors,
+        commands,
+        factory,
+        panes,
+        scripts,
+    };
 }
 
 test("startup registers each window even when another window is active", async () => {
@@ -187,6 +199,25 @@ test("shutdown removes menus from every window, then reload registers them", asy
     await s.hooks.onStartup();
     assert.ok(s.menu(a));
     assert.ok(s.menu(b));
+});
+test("hot reinstall replaces the previous sandbox's menu and command handlers", async () => {
+    const old = setup();
+    const win = old.window();
+    await old.hooks.onMainWindowLoad(win);
+    const stale = old.menu(win);
+    const current = setup();
+    await current.hooks.onMainWindowLoad(win);
+    assert.notEqual(current.menu(win), stale);
+    old.hooks.onShutdown();
+    for (const item of current.menu(win).options.children)
+        item.commandListener();
+    assert.deepEqual(old.commands, []);
+    assert.deepEqual(current.commands, [
+        "translatePDF",
+        "cropPDF",
+        "comparePDF",
+        "crop-comparePDF",
+    ]);
 });
 test("repeated load does not replace or duplicate a menu", async () => {
     const s = setup();
@@ -293,4 +324,30 @@ test("patchMenuCompat keeps real hidden=true and skips non-DOM nodes", () => {
     patch({ children: [{ attrs: {} }] }, "icon.svg");
     patch(undefined, "icon.svg");
     patch(null, "icon.svg");
+});
+
+test("preferences retain a stable navigation target across reloads", async () => {
+    for (const session of [setup(), setup()]) {
+        await session.hooks.onStartup();
+        assert.equal(session.panes[0].id, "zotero-prefpane-pdf2zh");
+        assert.equal(session.panes[0].src, "test/content/preferences.xhtml");
+    }
+});
+
+test("a settings initialization error is visible and recorded without blocking navigation", async () => {
+    const s = setup();
+    const banner = fakeMenuNode({});
+    banner.setAttribute("hidden", "hidden");
+    const win = {
+        document: {
+            getElementById: (id: string) =>
+                id === "zotero-prefpane-pdf2zh-load-error" ? banner : null,
+        },
+    };
+    s.scripts.registerPrefsScripts = async () => {
+        throw new Error("test widget failed");
+    };
+    await s.hooks.onPrefsEvent("load", { window: win });
+    assert.equal(banner.getAttribute("hidden"), null);
+    assert.match(s.errors[0].message, /test widget failed/);
 });

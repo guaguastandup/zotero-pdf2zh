@@ -97,6 +97,22 @@ function bindPrefEvents() {
             });
         }
     }
+    const disableGlossary = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-disableGlossary`,
+    ) as XUL.Checkbox | null;
+    const saveGlossary = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-saveGlossary`,
+    ) as XUL.Checkbox | null;
+    if (disableGlossary && saveGlossary) {
+        // Keep the saved choice for when extraction is enabled again.
+        saveGlossary.disabled =
+            getPref("disableGlossary")?.toString() !== "false";
+        const syncSaveGlossary = () => {
+            saveGlossary.disabled = disableGlossary.checked;
+        };
+        disableGlossary.addEventListener("command", syncSaveGlossary);
+        disableGlossary.addEventListener("change", syncSaveGlossary);
+    }
     const translateTableCheckbox = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-translateTableText`,
     ) as XUL.Checkbox | null;
@@ -861,8 +877,18 @@ function updateServiceConfigHint() {
                       "",
               );
     const configured = llmApiManager.getActiveLLMApiByService(service);
+    for (const id of ["index-translate", "opencode-go"]) {
+        const note = doc?.getElementById(
+            `zotero-prefpane-${config.addonRef}-${id}-note`,
+        ) as HTMLElement | null;
+        if (note)
+            note.style.display =
+                engine === "pdf2zh_next" && service === id ? "block" : "none";
+    }
     const noKey = [
+        "index-translate",
         "siliconflowfree",
+        "bing-edge",
         "bing",
         "google",
         "argos",
@@ -932,7 +958,10 @@ const BUILTIN_SERVICES_PDF1X = new Set([
 ]);
 
 const BUILTIN_SERVICES_PDF2X = new Set([
+    "index-translate",
+    "opencode-go",
     "siliconflowfree",
+    "bing-edge",
     "bing",
     "google",
     "openailiked",
@@ -1019,7 +1048,16 @@ function getRowData(index: number) {
     }
     return {
         key: llmApi.key || "",
-        service: llmApi.service || "",
+        service:
+            llmApi.apiType === "openai-compatible"
+                ? llmApi.service
+                : llmApi.service === "openailiked"
+                  ? getString("editor-openaiCompatible")
+                  : llmApi.service === "silicon"
+                    ? "SiliconFlow"
+                    : llmApi.service === "opencode-go"
+                      ? "OpenCode Go"
+                      : llmApi.service || "",
         model: llmApi.model || "",
         apiUrl: llmApi.apiUrl || "",
         apiKey: maskApiKeyForDisplay(llmApi.apiKey),

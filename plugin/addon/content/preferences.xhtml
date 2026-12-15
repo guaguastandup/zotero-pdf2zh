@@ -31,6 +31,12 @@
     onload="Zotero.__addonInstance__.hooks.onPrefsEvent('load', { window });"
 >
     <vbox>
+        <html:p
+            id="zotero-prefpane-__addonRef__-load-error"
+            data-l10n-id="pref-load-error"
+            hidden="hidden"
+            role="alert"
+        />
         <html:h3 data-l10n-id="pref-config-basic" />
         <!-- 设置服务器的IP地址 -->
         <hbox align="center" flex="1" style="flex-wrap: wrap">
@@ -155,13 +161,17 @@
                     id="zotero-prefpane-__addonRef__-serviceSelect"
                     aria-labelledby="zotero-prefpane-__addonRef__-service-label"
                     preference="extensions.zotero.__addonRef__.service"
-                    style="width: 130px; text-align: center"
+                    style="width: 180px; text-align: center"
                 >
                     <menupopup>
                         <menuitem value="bing" label="Bing" />
                         <menuitem value="google" label="Google" />
 
-                        <menuitem value="openailiked" label="OpenAILiked" />
+                        <menuitem
+                            value="openailiked"
+                            label="OpenAI-compatible"
+                            data-l10n-id="pref-openai-compatible"
+                        />
                         <menuitem value="deepseek" label="DeepSeek" />
                         <menuitem value="openai" label="OpenAI" />
                         <menuitem value="gemini" label="Gemini" />
@@ -212,17 +222,27 @@
                     id="zotero-prefpane-__addonRef__-next_serviceSelect"
                     aria-labelledby="zotero-prefpane-__addonRef__-next_service-label"
                     preference="extensions.zotero.__addonRef__.next_service"
-                    style="width: 130px; text-align: center"
+                    style="width: 180px; text-align: center"
                 >
                     <menupopup>
                         <menuitem
                             value="siliconflowfree"
                             label="SiliconFlow Free"
                         />
+                        <menuitem
+                            value="index-translate"
+                            label="Bilibili Index-Translate"
+                        />
+                        <menuitem value="opencode-go" label="OpenCode Go" />
+                        <menuitem value="bing-edge" label="Bing (Edge)" />
                         <menuitem value="bing" label="Bing" />
                         <menuitem value="google" label="Google" />
 
-                        <menuitem value="openailiked" label="OpenAILiked" />
+                        <menuitem
+                            value="openailiked"
+                            label="OpenAI-compatible"
+                            data-l10n-id="pref-openai-compatible"
+                        />
                         <menuitem
                             value="AliyunDashScope"
                             label="AliyunDashScope"
@@ -254,6 +274,18 @@
             </hbox>
         </hbox>
 
+        <html:p
+            id="zotero-prefpane-__addonRef__-index-translate-note"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-index-translate-note"
+        />
+        <html:p
+            id="zotero-prefpane-__addonRef__-opencode-go-note"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-opencode-go-note"
+        />
         <html:p
             id="zotero-prefpane-__addonRef__-serviceConfigHint"
             class="pref-note"
@@ -620,16 +652,6 @@
         <hbox align="left" flex="1">
             <hbox align="center" flex="1">
                 <checkbox
-                    id="zotero-prefpane-__addonRef__-saveGlossary"
-                    preference="extensions.zotero.__addonRef__.saveGlossary"
-                />
-                <html:label
-                    data-l10n-id="pref-saveGlossary"
-                    for="zotero-prefpane-__addonRef__-saveGlossary"
-                />
-            </hbox>
-            <hbox align="center" flex="1">
-                <checkbox
                     id="zotero-prefpane-__addonRef__-disableGlossary"
                     preference="extensions.zotero.__addonRef__.disableGlossary"
                 />
@@ -638,7 +660,22 @@
                     for="zotero-prefpane-__addonRef__-disableGlossary"
                 />
             </hbox>
+            <hbox align="center" flex="1">
+                <checkbox
+                    id="zotero-prefpane-__addonRef__-saveGlossary"
+                    preference="extensions.zotero.__addonRef__.saveGlossary"
+                />
+                <html:label
+                    data-l10n-id="pref-saveGlossary"
+                    for="zotero-prefpane-__addonRef__-saveGlossary"
+                />
+            </hbox>
         </hbox>
+        <html:p
+            data-l10n-id="pref-glossary-auto-help"
+            class="pref-note"
+            style="margin-left: 0"
+        />
         <vbox>
             <hbox class="glossary-file-row" align="center">
                 <html:span

@@ -12,10 +12,10 @@ import shutil
 import tempfile
 import unicodedata
 import weakref
-from collections import deque
 from pathlib import Path
 from pypdf import PdfReader
-from utils.asset_warmup import AssetWarmup
+from utils.asset_warmup import AssetWarmup, AssetWarmupError
+from utils.error_catalog import FREE_SERVICES, failure_diagnosis
 from utils.hook_report import job_report
 from utils.venv import VirtualEnvManager
 from utils.environment_lifecycle import (
@@ -24,6 +24,7 @@ from utils.environment_lifecycle import (
     format_versions,
     pdf2zh_next_meets_minimum,
     read_versions,
+    resolve_environment_python,
 )
 from utils.config import Config, clear_saved_credential
 from utils.glossary_upload import temporary_glossary, validate_glossary_csv
@@ -45,24 +46,21 @@ from utils.auto_update import check_for_updates, fetch_and_show_notices, perform
 from utils.update_interaction import source_update_requested, update_mode
 # 导入任务管理器（用于 index.html 前端进度显示）
 from utils.task_manager import task_manager
-from utils.error_catalog import classify_error_blob, record_unknown_error
+from utils.error_catalog import classify_error_blob, classify_error_message, record_unknown_error, sanitize_diagnostic_sample
 from utils.doctor_service import run_server_doctor, task_diagnostic_report
 from utils.port_discovery import clear_port_discovery, resolve_server_port, write_port_discovery
 from utils.server_prefs import clamp_max_concurrent_jobs, load_server_prefs, save_server_prefs
 from utils.execute import (
     TaskCancelledError,
-    _monitor_windows_console_translate_progress,
-    _parse_progress,
-    _record_engine_text,
-    _terminate_process,
+    execute_with_pipes,
+    last_child_output,
     append_task_log,
     clear_engine_tail,
-    engine_tail_for_error,
     execute_with_progress,
     get_task_log_lines,
     recent_engine_output,
 )
-from utils.log_tee import active_log_file, install_log_tee, sanitize_log_text
+from utils.log_tee import active_log_file, install_log_tee, sanitize_log_text, task_output, log_raw_text
 from utils.table_mode import TABLE_MODES, validate_table_runtime
 from utils.pdf2zh_font_retry import execute_legacy_pdf_with_font_fallback
 from utils.wenyi import WenyiAdapter
@@ -72,7 +70,6 @@ from utils.logging_setup import (
     console_text,
     get_logger,
     redact_command,
-    redact_secrets,
     reset_request_id,
     set_request_id,
     setup_logging,
@@ -140,7 +137,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.3.0"
+__version__ = "4.3.1"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -207,11 +204,16 @@ class _QuietAccessHandler(WSGIRequestHandler):
         '/events',
         '/health',
         '/favicon',
+        '/favicon.svg',
+        '/bo.mp3',
+        '/api/doctor',
+        '/api/config',
+        '/',
     )
 
     def log_request(self, code='-', size='-'):
         path = (getattr(self, 'path', None) or '').split('?', 1)[0]
-        if any(path == prefix or path.startswith(prefix + '/') for prefix in self._SILENT_PREFIXES):
+        if str(code).startswith(("2", "3")) and any(path == prefix or path.startswith(prefix + '/') for prefix in self._SILENT_PREFIXES):
             return
         super().log_request(code, size)
 
@@ -321,6 +323,43 @@ class _JobFiles:
             pass
 
 
+class OutputIncompleteError(RuntimeError):
+    """Snapshot the private job before cleanup moves any partial outputs."""
+
+    def __init__(self, missing, expected, observed):
+        super().__init__("翻译结果不完整。未找到可用的译文文件：" + ("、".join(missing) or "PDF"))
+        self.check = {"missing": missing, "expected": expected, "observed": observed}
+
+
+def _usable_output(path, source=None):
+    try:
+        return (not path.is_symlink() and path.is_file() and path.stat().st_size > 0
+                and not (source and source.exists() and path.samefile(source)))
+    except OSError:
+        return False
+
+
+def _next_output_path(folder, source, markers, lang, kind, private):
+    """Only allow variations of the same stem, locale, watermark and product."""
+    expected = [folder / f"{source.stem}{marker}.{lang}.{kind}.pdf" for marker in markers]
+    for path in expected:
+        if _usable_output(path, source):
+            return path
+    # Never look for alternatives in a shared directory or guess between files.
+    if private:
+        key = _JobFiles._name_key
+        names = {key(f"{source.stem}{marker}.{locale}.{kind}.pdf")
+                 for marker in markers for locale in (lang, lang.replace("-", "_"), lang.replace("_", "-"))}
+        try:
+            matches = [path for path in folder.iterdir()
+                       if key(path.name) in names and _usable_output(path, source)]
+            if len(matches) == 1:
+                return matches[0]
+        except OSError:
+            pass
+    return expected[0]
+
+
 class PDFTranslator:
 
     def __init__(self, args):
@@ -370,7 +409,7 @@ class PDFTranslator:
         @self.app.after_request
         def _after_request_log(response):
             path = request.path or ''
-            if not any(
+            if response.status_code >= 400 or not any(
                 path == prefix or path.startswith(prefix + '/')
                 for prefix in _QuietAccessHandler._SILENT_PREFIXES
             ):
@@ -445,6 +484,8 @@ class PDFTranslator:
             'engines': ['pdf2zh', 'pdf2zh_next', 'wenyi'],  # Runtime validated per job.
             'supportsGlossaryUpload': True,
             'customServices': True,
+            'bingEdge': self._supports_bing_edge(),
+            'chatProviders': ['index-translate', 'opencode-go'] if self._supports_bing_edge() else [],
             'requestScopedConfig': True,
         }), 200
 
@@ -517,6 +558,18 @@ class PDFTranslator:
         task = task_manager.get_task(task_id)
         history_match = next((item for item in task_manager.get_history()
                               if item.get('taskId') == task_id), None)
+        if request.args.get("full") == "1":
+            output = task_output(task_id)
+            # This is the actual terminal stream. Do not synthesize a report
+            # or silently advertise the compatibility tail as a complete log.
+            complete_start = bool(output and "PDF2zh task start" in output.split("\n", 1)[0])
+            if not complete_start:
+                note = ("[日志不完整，任务开头已轮转或未写入 server.log。]"
+                        if request.args.get("lang", "zh").startswith("zh")
+                        else "[Partial log. Task start unavailable in server.log.]")
+                output = note + "\n" + (output or "\n".join(lines))
+            return jsonify(status="success", taskId=task_id, logText=output,
+                           active=bool(task and task.get("active")))
         report = task_diagnostic_report(task or history_match or {'taskId': task_id}, lines,
                                        server_version=__version__,
                                        lang=request.args.get('lang', 'zh'),
@@ -770,7 +823,9 @@ class PDFTranslator:
         service = config.service
         if not model_name:
             if service == 'siliconflowfree':
-                model_name = 'siliconflowfree (免费服务)'
+                model_name = "SiliconFlow Free"
+            elif service == 'bing-edge':
+                model_name = 'Bing (Edge)'
             elif service == 'bing':
                 model_name = 'Bing 翻译'
             elif service == 'google':
@@ -819,10 +874,16 @@ class PDFTranslator:
         return protocol in {'accepted', 'async'}
 
     def _start_accepted_job(self, task_id, task_info, worker, context, config=None):
+        plugin_version = request.headers.get("X-PDF2zh-Plugin-Version", "")
+        if re.fullmatch(r"[0-9][0-9a-zA-Z.+-]{0,39}", plugin_version):
+            task_info["pluginVersion"] = plugin_version
+        task_info["endpoint"] = context
+
         def run_worker():
             started_at = time.monotonic()
             recover_outputs = False
             with task_log_context(task_id):
+                log_raw_text(f"PDF2zh task start | Server {__version__} | Plugin {task_info.get('pluginVersion', '-')}\n")
                 logger.info(
                     console_text("▶️ 任务开始", "▶️ Task started") + " | endpoint=%s engine=%s service=%s file=%s",
                     context,
@@ -1200,6 +1261,10 @@ class PDFTranslator:
 
     @staticmethod
     def _raw_error_blob(exc, task_id=None):
+        if isinstance(exc, OutputIncompleteError):
+            # A filename, warmup message or previous attempt is not evidence
+            # about what this translation child reported.
+            return last_child_output(task_id)
         if isinstance(exc, subprocess.CalledProcessError):
             # Some launchers merge stderr into stdout. Never use the full command
             # (including local paths and arguments) as the user-facing error.
@@ -1209,9 +1274,8 @@ class PDFTranslator:
                     stream = stream.decode('utf-8', errors='replace')
                 if stream and stream not in streams:
                     streams.append(stream)
-            blob = '\n'.join(streams).strip() or f'Engine exit code {exc.returncode}'
-        else:
-            blob = str(exc)
+            return '\n'.join(streams).strip() or last_child_output(task_id) or f'Engine exit code {exc.returncode}'
+        blob = str(exc)
         if task_id:
             tail = recent_engine_output(30, task_id=task_id)
             if tail:
@@ -1226,36 +1290,121 @@ class PDFTranslator:
         except Exception:
             return {'errorCode': 'UNKNOWN_ERROR'}
 
-    def _exception_payload(self, exc, context=None, task_id=None):
-        prefix = f"{context} Error" if context else "Error"
-        logger.error("⚠️ %s: %s", prefix, exc, exc_info=(type(exc), exc, exc.__traceback__))
-        info = self._derive_error_info(exc)
-        info['message'] = sanitize_log_text(info['message'])
-        if task_id:
-            append_task_log(task_id, f"[失败] {info['message']}")
-            import traceback
-            append_task_log(task_id, ''.join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
-        payload = {
-            'status': 'error',
-            'ok': False,
-            'message': info['message'],
-        }
-        error_type = info.get('errorType')
-        if error_type:
-            payload['errorType'] = error_type
-        exit_code = exc.returncode if isinstance(exc, subprocess.CalledProcessError) else None
-        if exit_code is not None:
-            payload['exitCode'] = exit_code
+    def _failure_versions(self, engine):
+        """Only inspect the already selected managed runtime. Never install on failure."""
+        if engine not in (pdf2zh_next, pdf2zh) or (engine == pdf2zh_next and self._uses_winexe()):
+            return {}
+        runtime = getattr(getattr(self, "env_manager", None), "ensured_env", {}).get(engine)
+        if not runtime:
+            return {}
+        try:
+            python = resolve_environment_python(Path(runtime[2]))
+            return read_versions(python, engine, timeout=3)
+        except Exception:
+            return {}
 
-        # 附加用户可读的错误解读 (#363 类问题: 用户看不懂引擎报错)。
+    def _exception_payload(self, exc, context=None, task_id=None):
+        # The worker has unwound by now. Bind the same task to the diagnosis.
+        with task_log_context(task_id):
+            return self._diagnose_failure(exc, context, task_id)
+
+    def _diagnose_failure(self, exc, context, task_id):
+        prefix = f"{context} Error" if context else "Error"
+        task_meta = (task_manager.get_task(task_id) or {}) if task_id else {}
         classified = self._classify_exc(exc, task_id=task_id)
+        service = str(task_meta.get("service") or "").lower()
+        code = classified.get("errorCode")
+        if isinstance(exc, AssetWarmupError):
+            # Only use this warmup, not a previous task or translation attempt.
+            reason = "ASSET_PREPARATION_FAILED"
+            for line in str(exc).splitlines():
+                if re.search(r"no space left on device|enospc|winerror 112", line, re.I):
+                    reason = "ASSET_DISK_FULL"
+                elif re.search(r"PermissionError|Permission denied|WinError 5\b|Read-only file system", line, re.I):
+                    reason = "ASSET_PERMISSION_DENIED"
+                elif "BabelDOC assets 资源准备超时" in line:
+                    reason = "ASSET_TIMEOUT"
+                else:
+                    cause = classify_error_message(line)["errorCode"]
+                    if cause in ("PYMUPDF_IMPORT_FAILED", "BITSTRING_INCOMPATIBLE"):
+                        reason = cause
+                    elif cause == "NETWORK_CONNECTION_FAILED" and reason == "ASSET_PREPARATION_FAILED":
+                        reason = "ASSET_NETWORK_FAILED"
+            classified = failure_diagnosis(reason)
+        elif isinstance(exc, (OutputIncompleteError, subprocess.CalledProcessError)):
+            # Only after a failed process/output check. A recovered retry
+            # must never invalidate a delivered PDF or hide a final error.
+            evidence = task_meta.get("engineEvidence")
+            if code in ("UNKNOWN_ERROR", "ENGINE_SUBPROCESS_CRASHED", "ENGINE_STOP_TIMEOUT") and evidence:
+                classified = failure_diagnosis(evidence)
+            if service in FREE_SERVICES and classified.get("errorCode") == "API_RATE_LIMIT":
+                classified = failure_diagnosis("FREE_RATE_LIMIT")
+        info = self._derive_error_info(exc)
+        info["message"] = sanitize_log_text(info["message"])
+        payload = {"status": "error", "ok": False, "message": info["message"]}
+        error_type = info.get("errorType")
+        if error_type:
+            payload["errorType"] = error_type
+        exit_code = exc.returncode if isinstance(exc, subprocess.CalledProcessError) else task_meta.get("engineExitCode")
+        if exit_code is not None:
+            payload["exitCode"] = exit_code
+        if task_id:
+            payload["taskId"] = task_id
+            payload["lastStage"] = sanitize_diagnostic_sample(task_meta.get("message") or "")[:240]
+            payload["progress"] = task_meta.get("progress")
+            if exit_code is not None or isinstance(exc, OutputIncompleteError):
+                versions = self._failure_versions(task_meta.get("engine"))
+                if versions:
+                    payload["engineVersions"] = versions
+        if isinstance(exc, OutputIncompleteError):
+            payload["outputCheck"] = {
+                k: [sanitize_diagnostic_sample(name) for name in names] if names is not None else None
+                for k, names in exc.check.items()
+            }
+            if classified.get("errorCode") == "UNKNOWN_ERROR":
+                classified = classify_error_message(
+                    "ENGINE_EXIT_WITHOUT_OUTPUT" if exit_code == 0 else "OUTPUT_INCOMPLETE"
+                )
+        # An expected output check or a failed command has no useful Server
+        # traceback. Keep the real child output and never serialize argv here.
+        if isinstance(exc, (OutputIncompleteError, subprocess.CalledProcessError, AssetWarmupError)):
+            if classified.get("errorCode") == "UNKNOWN_ERROR":
+                logger.error("%s: %s", prefix, info["message"])
+        else:
+            logger.error("⚠️ %s: %s", prefix, exc, exc_info=(type(exc), exc, exc.__traceback__))
+            if task_id:
+                append_task_log(task_id, "".join(traceback.format_exception(type(exc), exc, exc.__traceback__)))
         if classified.get('errorCode') not in (None, '', 'UNKNOWN_ERROR'):
             payload['errorCode'] = classified['errorCode']
             payload['userMessage'] = classified['userMessage']
             payload['hint'] = classified['hint']
-            logger.info("💡 错误解读: [%s] %s", classified['errorCode'], classified['userMessage'])
+            if payload['errorCode'] in ('ENGINE_EXIT_WITHOUT_OUTPUT', 'OUTPUT_INCOMPLETE'):
+                missing = payload.get('outputCheck', {}).get('missing', [])
+                if len(missing) == 1 and missing[0].lower().endswith(('.dual.pdf', '-dual.pdf')):
+                    payload['userMessage'] = '本次需要的双语译文 PDF（Dual）缺失或为空。'
+                elif len(missing) == 1 and missing[0].lower().endswith(('.mono.pdf', '-mono.pdf')):
+                    payload['userMessage'] = '本次需要的单语译文 PDF（Mono）缺失或为空。'
+            if payload["errorCode"].startswith(("FREE_", "API_", "NETWORK_")):
+                label = FREE_SERVICES.get(service) or {
+                    "opencode-go": "OpenCode Go", "deepseek": "DeepSeek", "openai": "OpenAI", "silicon": "SiliconFlow",
+                    "siliconflow": "SiliconFlow", "aliyundashscope": "AliyunDashScope",
+                    "qwen-mt": "Qwen-MT", "qwenmt": "Qwen-MT",
+                }.get(service)
+                if label in ("AliyunDashScope", "Qwen-MT") and payload["errorCode"] == "API_MODEL_NOT_FOUND":
+                    # Only use a short Qwen model ID, never arbitrary saved text or URLs.
+                    model = task_meta.get("modelName")
+                    if isinstance(model, str) and re.fullmatch(r"qwen[0-9.-][a-z0-9.-]{0,58}", model):
+                        label += f" ({model})"
+                if label:
+                    payload["serviceLabel"] = label
+                    payload["userMessage"] = f"{label} · {payload['userMessage']}"
+            summary = f"[{payload['errorCode']}] {payload['userMessage']} {payload['hint']}"
+            if isinstance(exc, (OutputIncompleteError, AssetWarmupError)) or payload["errorCode"].startswith(("FREE_", "API_", "ASSET_", "PDF_", "NETWORK_")):
+                payload["message"] = payload["userMessage"]
+            logger.error("%s", summary)
+            append_task_log(task_id, summary)
         elif task_id is not None or not isinstance(exc, ValueError):
-            task_meta = task_manager.get_task(task_id) or {} if task_id else {}
+            append_task_log(task_id, f"[失败] {info['message']}")
             active_log = active_log_file()
             log_dir = os.path.dirname(active_log) if active_log else os.path.join(root_path, 'logs')
             fp = record_unknown_error(
@@ -1702,28 +1851,40 @@ class PDFTranslator:
         return os.path.splitext(inpath)[0] + divider + suffix + '.pdf'
 
     @staticmethod
-    def _require_output_files(paths, task_id=None):
-        missing = [
-            os.path.basename(path) for path in paths
-            if not os.path.isfile(path) or os.path.getsize(path) == 0
-        ]
+    def _require_output_files(paths, task_id=None, *, source=None, workspace=None):
+        expected = [Path(p).name for p in paths]
+        source = Path(source) if source else None
+        missing = [Path(p).name for p in paths if not _usable_output(Path(p), source)]
+        if not missing and paths:
+            append_task_log(task_id, f"[输出检查] OK {expected!r}")
+            return list(paths)
+
+        # Never list unrelated PDFs from a shared output directory. None means
+        # unknown, [] means the private directory was checked and was empty.
+        observed = None
+        if workspace is not None:
+            try:
+                observed = []
+                for path in sorted(workspace.directory.iterdir()):
+                    if path.suffix.lower() != ".pdf" or path.is_symlink() or not path.is_file():
+                        continue
+                    if source and source.exists() and path.samefile(source):
+                        continue
+                    observed.append(f"{path.name} ({path.stat().st_size} B)")
+                    if len(observed) == 20:
+                        break
+            except OSError:
+                observed = None
+        failure = OutputIncompleteError(missing, expected, observed)
         if task_id:
-            append_task_log(task_id, "[输出检查] 预期文件: " + repr([os.path.basename(p) for p in paths]))
-        if missing or not paths:
-            if task_id:
-                for folder in sorted({os.path.dirname(p) for p in paths}):
-                    try:
-                        candidates = sorted(name for name in os.listdir(folder) if name.lower().endswith('.pdf'))
-                        append_task_log(task_id, "[输出检查] 输出目录中的 PDF（仅列举，不代表均属本任务）: " + repr(candidates[:50]))
-                    except OSError as exc:
-                        append_task_log(task_id, f"[输出检查] 无法读取输出目录: {exc}")
-            detail = '、'.join(missing) or 'PDF'
-            tail = engine_tail_for_error(5, task_id=task_id)
-            message = f"翻译结果不完整。缺少文件：{detail}。请先查看 Server 中的引擎日志。"
-            if tail:
-                message += f"\n\n[引擎错误]\n{tail}"
-            raise RuntimeError(message)
-        return list(paths)
+            task = task_manager.get_task(task_id) or {}
+            detail = sanitize_log_text(
+                f"[输出检查] exitCode={task.get('engineExitCode')} stage={task.get('message')!r} "
+                f"progress={task.get('progress')} expected={expected!r} observed={observed!r}"
+            )
+            append_task_log(task_id, detail)
+            logger.warning("%s", detail)
+        raise failure
 
     def translate_pdf(self, input_path, config, task_id=None):
         with config.runtime_config_file(config_path[pdf2zh]) as runtime_config:
@@ -1777,7 +1938,9 @@ class PDFTranslator:
                 continue
             size = os.path.getsize(f)
             print(f"🐲 pdf2zh 翻译成功, 生成文件: {f}, 大小为: {size/1024.0/1024.0:.2f} MB")
-        existing = self._require_output_files(output_files, task_id)
+        existing = self._require_output_files(
+            output_files, task_id, source=input_path, workspace=getattr(config, "job_files", None),
+        )
         if not config.babeldoc:
             # pdf2zh 1.9.x inserts each translated page after the original.
             config.dual_source_trans_first = False
@@ -1789,7 +1952,14 @@ class PDFTranslator:
                 return self._translate_pdf_next(input_path, config, task_id, glossary_path, runtime_config)
 
     def _uses_winexe(self):
-        return getattr(self._args, 'enable_winexe', False) and os.path.exists(getattr(self._args, 'winexe_path', '') or '')
+        args = getattr(self, "_args", None)
+        return getattr(args, 'enable_winexe', False) and os.path.exists(getattr(args, 'winexe_path', '') or '')
+
+    def _supports_bing_edge(self):
+        return not self._uses_winexe() and (
+            getattr(getattr(self, "_args", None), "enable_venv", False)
+            or os.environ.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") != "1"
+        )
 
     def _prepare_next_assets(self, task_id=None):
         if not self._args.enable_venv or self._uses_winexe():
@@ -1814,50 +1984,10 @@ class PDFTranslator:
         task_manager.check_cancelled(task_id)
         logger.info("[winexe] mode=%s cwd=%s cmd=%s",
                     "attach-console" if attach_console else "silent", cwd, redact_command(cmd))
-        tail = deque(maxlen=120)
-        stop_event = threading.Event()
-        monitor = None
-        with subprocess.Popen(
-            cmd, shell=False, cwd=cwd, env=env,
+        execute_with_pipes(
+            cmd, env, task_id, cwd=cwd, echo=attach_console,
             creationflags=0 if attach_console else CREATE_NO_WINDOW,
-            stdout=None if attach_console else subprocess.PIPE,
-            stderr=subprocess.PIPE if attach_console else subprocess.STDOUT,
-            text=True, encoding=None if attach_console else 'utf-8', errors='replace', bufsize=1,
-        ) as process:
-            stopper = lambda: _terminate_process(process)
-            try:
-                if task_id and not task_manager.set_stopper(task_id, stopper):
-                    raise TaskCancelledError('用户已取消此任务。')
-                if attach_console and sys.platform == 'win32' and task_id:
-                    monitor = threading.Thread(
-                        target=_monitor_windows_console_translate_progress,
-                        args=(task_id, stop_event), daemon=True,
-                    )
-                    monitor.start()
-                stream = process.stderr if attach_console else process.stdout
-                for line in stream:
-                    if attach_console:
-                        sys.stderr.write(line)
-                        sys.stderr.flush()
-                    tail.append(line)
-                    _record_engine_text(line, task_id)
-                    _parse_progress(line, task_id)
-                return_code = process.wait()
-            except BaseException:
-                _terminate_process(process)
-                raise
-            finally:
-                stop_event.set()
-                if monitor is not None and monitor.ident is not None:
-                    monitor.join(timeout=1.5)
-                task_manager.clear_stopper(task_id, stopper)
-        task_manager.check_cancelled(task_id)
-        if return_code:
-            detail = redact_secrets(''.join(tail))
-            value_error = self._extract_value_error(detail)
-            if value_error:
-                raise ValueError(value_error)
-            raise RuntimeError(f"pdf2zh.exe 执行失败，退出码: {return_code}\n{detail}")
+        )
 
     def _translate_pdf_next(self, input_path, config, task_id, glossary_path, runtime_config):
         self._prepare_next_assets(task_id)
@@ -1879,6 +2009,16 @@ class PDFTranslator:
             '--lang-out', str(config.targetLang),
             '--config-file', runtime_config,
         ]
+        from utils.chat_providers import BASE, FLAG as CHAT_FLAG
+        if config.service in BASE and config.engine_service == "openai":
+            if not self._supports_bing_edge():
+                raise ValueError("Use a local pdf2zh_next Python engine for " + config.service)
+            cmd.extend([CHAT_FLAG, config.chat_provider])
+        if config.service == "bing-edge" and config.engine_service == "bing":
+            if not self._supports_bing_edge():
+                raise ValueError("Bing (Edge) requires the local pdf2zh_next Python engine.")
+            from utils.bing_edge import FLAG as EDGE_FLAG
+            cmd.append(EDGE_FLAG)
         if glossary_path:
             cmd.extend(['--glossaries', glossary_path])
         # pdf2zh-next reads known PDF2ZH_ variables and ignores unknown ones.
@@ -1959,19 +2099,17 @@ class PDFTranslator:
         if effects and task_id:
             task_manager.update_task(task_id, {"effects": effects})
 
-        # Each request has a private job directory. Accept only the two known
-        # names for this input, language and requested product.
-        stem = Path(input_path).stem
+        workspace = getattr(config, "job_files", None)
+        folder = Path(job_output)
+        private = workspace is not None and workspace.directory == folder
         markers = ('.no_watermark', '') if config.no_watermark else ('', '.no_watermark')
-        output_paths = []
-        for kind, disabled in [('mono', config.no_mono), ('dual', config.no_dual)]:
-            if disabled:
-                continue
-            names = [Path(job_output) / f'{stem}{marker}.{config.targetLang}.{kind}.pdf' for marker in markers]
-            # Report the expected name if the engine produced neither file.
-            path = next((p for p in names if p.is_file() and p.stat().st_size > 0), names[0])
-            output_paths.append(str(path))
-        existing = self._require_output_files(output_paths, task_id)
+        output_paths = [
+            str(_next_output_path(folder, Path(input_path), markers, config.targetLang, kind, private))
+            for kind, disabled in [('mono', config.no_mono), ('dual', config.no_dual)] if not disabled
+        ]
+        existing = self._require_output_files(
+            output_paths, task_id, source=input_path, workspace=workspace,
+        )
 
         for f in existing:
             size = os.path.getsize(f)

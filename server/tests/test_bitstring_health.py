@@ -33,19 +33,24 @@ class BitstringHealthTests(unittest.TestCase):
         return command[-1]
 
     @staticmethod
-    def _run_probe(code: str, *, has_bitstream: bool) -> dict:
+    def _run_probe(code: str, *, has_bitstream: bool, pymupdf_state="ok") -> dict:
         modules = {}
         for name in (
             "pydantic",
             "pydantic_core",
             "pydantic_core._pydantic_core",
             "bitstring",
+            "pymupdf",
         ):
             module = types.ModuleType(name)
             module.__file__ = str(
                 Path(sys.prefix) / "share" / (name.replace(".", "_") + ".py")
             )
             modules[name] = module
+        if pymupdf_state == "namespace":
+            modules["pymupdf"].__file__ = None
+        elif pymupdf_state == "ok":
+            modules["pymupdf"].Document = contextlib.nullcontext
         if has_bitstream:
             class BitStream:
                 pass
@@ -67,6 +72,66 @@ class BitstringHealthTests(unittest.TestCase):
         result = self._run_probe(self._probe_code(), has_bitstream=True)
         self.assertEqual(result["reason"], "ok")
         self.assertTrue(result["ok"])
+
+    def test_partial_pymupdf_installations_fail_health_check(self):
+        for state in ("namespace", "missing_document"):
+            with self.subTest(state=state):
+                result = self._run_probe(self._probe_code(), has_bitstream=True, pymupdf_state=state)
+                self.assertFalse(result["ok"])
+                self.assertIn("pymupdf", result["reason"])
+
+    def test_partial_uv_wheel_repair_preserves_other_packages(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "pyvenv.cfg").touch()
+            python = root / "Scripts" / "python.exe"
+            versions = {"PyMuPDF": "1.28.2", "BabelDOC": "0.7.1"}
+            error = "ImportError: cannot import name 'Document' from 'pymupdf' (unknown location)"
+            with (
+                patch.object(lifecycle, "managed_runtime_health", return_value=(False, error)),
+                patch.object(lifecycle, "read_versions", return_value=versions),
+                patch.object(lifecycle, "load_requirements", return_value=("3.12", ["PyMuPDF==1.28.2"])),
+                patch.object(lifecycle, "probe_indexes", return_value=[]),
+                patch.object(lifecycle, "usable_indexes", return_value=[SimpleNamespace(url="https://first.test/simple")]),
+                patch.object(lifecycle.shutil, "which", return_value="uv"),
+                patch.object(lifecycle.subprocess, "run") as run,
+            ):
+                self.assertTrue(lifecycle.repair_uv_pymupdf(python, None, None))
+                command = run.call_args.args[0]
+                for arg in ("--no-deps", "--no-cache", "--reinstall", "PyMuPDF==1.28.2", str(python)):
+                    self.assertIn(arg, command)
+                self.assertNotIn("babeldoc", " ".join(command).lower())
+                versions["PyMuPDF"] = "1.28.1"
+                self.assertIsNone(lifecycle.repair_uv_pymupdf(python, None, None))
+                run.assert_called_once()
+
+    def test_upgrade_selects_repair_only_for_unhealthy_managed_uv(self):
+        from utils.venv import VirtualEnvManager
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            existing = ("uv", root, root / "Scripts" / "python.exe")
+            for skip, checks, repaired, expected in (
+                (False, [True], None, True),
+                (True, [], None, True),
+                (False, [False, True], True, True),
+                (False, [False, False], True, False),
+                (False, [False], False, False),
+            ):
+                manager = VirtualEnvManager(str(root / "venv.json"), None, "uv", skip_install=True)
+                manager.skip_install = skip
+                with (
+                    self.subTest(skip=skip, checks=checks, repaired=repaired),
+                    patch.object(manager, "_existing", return_value=existing),
+                    patch.object(manager, "_requirements_ok", side_effect=checks) as check,
+                    patch("utils.venv.repair_uv_pymupdf", return_value=repaired) as repair,
+                    patch.object(manager, "install_packages") as full,
+                ):
+                    self.assertEqual(manager.ensure_env("pdf2zh_next"), expected)
+                    self.assertEqual(bool(manager.ensured_env.get("pdf2zh_next")), expected)
+                    self.assertEqual(check.call_count, len(checks))
+                    self.assertEqual(repair.call_count, int(repaired is not None))
+                    full.assert_not_called()
 
     def test_old_custom_config_gets_compatibility_constraint(self):
         config = {

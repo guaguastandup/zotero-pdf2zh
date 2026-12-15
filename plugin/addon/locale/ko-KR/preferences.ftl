@@ -80,6 +80,7 @@ pref-dualMode-tb =
     .label = 원문과 번역을 한 페이지씩 번갈아 표시
 pref-saveGlossary = 자동 추출한 용어집 저장
 pref-disableGlossary = 용어 자동 추출 끄기
+pref-glossary-auto-help = 용어 자동 추출은 기본적으로 꺼져 있습니다. 가져온 CSV 용어집은 계속 사용할 수 있습니다. 체크를 해제하면 자동 추출이 켜져 API 사용량과 비용이 늘어날 수 있습니다.
 
 pref-glossary-file-choose = CSV 선택
 pref-glossary-file-template = 서식
@@ -137,3 +138,11 @@ pref-notice-docs-label = 🌷 문서
 pref-notice-free = 🌷 이 플러그인은 무료 오픈 소스입니다. 프로젝트 홈페이지에서 커뮤니티 링크를 확인하세요.
 
 pref-ocrConflict = 강제 OCR 사용 시 기존 설정을 유지한 채 고급 표와 수식 호환을 일시 중지합니다. 기본 표 텍스트 번역은 사용할 수 있습니다.
+
+pref-openai-compatible =
+    .label = OpenAI 호환
+pref-load-error = PDF2zh 설정 일부를 불러올 수 없습니다. 설정 창을 닫았다가 다시 여세요. 문제가 계속되면 도움말 메뉴에서 오류 보고서를 확인하세요.
+
+pref-index-translate-note = 실험 기능입니다. 추출한 텍스트를 Bilibili에 전송합니다. 키가 필요 없으며 사고 모드는 꺼집니다.
+
+pref-opencode-go-note = 실험 기능입니다. Go는 코딩용입니다. 문서 번역이 허용되는지 확인하세요. Go 키가 필요하며 할당량을 사용합니다.

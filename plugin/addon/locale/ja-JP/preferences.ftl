@@ -80,6 +80,7 @@ pref-dualMode-tb =
     .label = 原文と訳文を交互に表示
 pref-saveGlossary = 自動抽出した用語集を保存
 pref-disableGlossary = 用語の自動抽出を無効化
+pref-glossary-auto-help = 用語の自動抽出は初期設定でオフです。読み込んだ CSV 用語集はそのまま使えます。チェックを外すと自動抽出が有効になり、API の使用量や料金が増える場合があります。
 
 pref-glossary-file-choose = CSV を選択
 pref-glossary-file-template = テンプレート
@@ -137,3 +138,11 @@ pref-notice-docs-label = 🌷 ドキュメント
 pref-notice-free = 🌷 このプラグインは無料のオープンソースです。コミュニティへのリンクはプロジェクトページにあります。
 
 pref-ocrConflict = 強制 OCR 中は表の最適化と数式互換を一時停止し、設定は保持します。標準の表テキスト翻訳は使用できます。
+
+pref-openai-compatible =
+    .label = OpenAI 互換
+pref-load-error = PDF2zh の一部の設定を読み込めませんでした。設定画面を閉じて開き直してください。解決しない場合は、ヘルプメニューのエラー報告をご確認ください。
+
+pref-index-translate-note = 試験機能。抽出したテキストを Bilibili に送信します。キー不要、思考は無効です。
+
+pref-opencode-go-note = 試験機能。Go はコーディング用です。文書翻訳が許可されているかご確認ください。Go キーと利用枠を使用します。

@@ -266,6 +266,8 @@ class TaskManager:
                 return
             task["active"] = False
             task["finished"] = True
+            task.pop("retryNotice", None)
+            task.pop("engineEvidence", None)
             task.pop("queuePosition", None)
             task["status"] = (
                 "已取消" if status == "cancelled"
@@ -313,6 +315,9 @@ class TaskManager:
                 history_item["filePaths"] = list(file_paths)
             if output_dir:
                 history_item["outputDir"] = output_dir
+            for key in ("pluginVersion", "endpoint"):
+                if key in task:
+                    history_item[key] = task[key]
             if result:
                 history_item["result"] = result
             if error:

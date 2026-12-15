@@ -194,11 +194,12 @@
 
 | 类型 | 服务名称 | 特点与建议 |
 | --- | --- | --- |
-| **免 Key 体验** | `siliconflowfree` | 免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。<br />1. 初次试译可保留插件默认 QPS<br />2. 此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持 pdf2zh_next 引擎 |
+| **免 Key 体验** | SiliconFlow Free（`siliconflowfree`） | 免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。<br />1. 初次试译可保留插件默认 QPS<br />2. 此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持 pdf2zh_next 引擎 |
+| **可选入口（本地测试版）** | Bing (Edge) | 需配套插件和本地 Python 版 `pdf2zh_next` Server。段落会发送给 Microsoft Edge 翻译服务，建议先试一页。原 Bing 设置保持不变。 |
 | **自有 API** | `zhipu` | 推荐 `glm-4.7-flash`（[获取 Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [官方公告](https://www.zhipuai.cn/zh/news/148)） |
 | **高质量推荐** | `deepseek` | 质量高且支持缓存命中；推荐 `deepseek-v4-flash`（思考开关默认关闭，需 `pdf2zh_next >= 2.9.0`） |
 | **OpenAI 兼容接口** | `openailiked` / 自定义服务 | 填写支持 OpenAI 格式的服务地址（如火山引擎 `https://ark.cn-beijing.volces.com/api/v3`） |
-| **其他常用** | `AliyunDashScope` / `silicon` / `bing` / `google` | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`；`bing/google` 易限流，并发请设 ≤ 2 |
+| **其他常用** | `AliyunDashScope` / SiliconFlow（`silicon`） / `bing` / `google` | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`；`bing/google` 易限流，并发请设 ≤ 2 |
 
 ### 填写并激活自己的 API
 
@@ -261,7 +262,7 @@
 1. 在插件设置的「术语表」里下载 CSV 模板。
 2. 按照模板填写原文术语和对应译法。
 3. 点击「选择 CSV」，导入编辑好的文件。
-4. 只想使用自己的术语表时，勾选「禁用自动术语提取」。
+4. 只想使用自己的术语表时，保持「禁用自动术语提取」勾选即可。
 
 导入后可以移动原文件。以后改了 CSV，记得重新导入。
 
@@ -620,7 +621,7 @@ python update_packages.py
 
 - **Token 消耗多**
 
-  在 `pdf2zh_next` 设置里勾选「禁用自动术语提取」，可减少术语提取产生的额外请求。
+  从 4.3.1 起，`pdf2zh_next` 默认关闭自动术语提取。升级后可在「术语表」里确认「禁用自动术语提取」已勾选。取消勾选会增加额外请求，可能产生费用。
 
 <a id="关于翻译效果"></a>
 

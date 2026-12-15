@@ -80,6 +80,7 @@ pref-dualMode-tb =
     .label = 上下对照（原文/译文交替页）
 pref-saveGlossary    = 保存自动提取术语表
 pref-disableGlossary = 禁用自动术语提取
+pref-glossary-auto-help = 自动提取默认关闭，不影响导入的 CSV 术语表。取消勾选后会自动提取术语，可能增加 API 用量和费用。
 
 pref-glossary-file-choose = 选择 CSV
 pref-glossary-file-template = 下载模板
@@ -137,3 +138,11 @@ pref-notice-docs-label = 🌷 文档：
 pref-notice-free = 🌷 本插件免费开源，请勿在任何渠道付费购买；QQ 群号与入群口令见仓库主页。
 
 pref-ocrConflict = 强制 OCR 期间暂停增强表格和数学兼容，保留原有设置。仍可使用原生表格文本翻译。
+
+pref-openai-compatible =
+    .label = OpenAI 兼容接口
+pref-load-error = PDF2zh 的部分设置未能加载。请关闭设置窗口后重新打开。可在「帮助 → 报告错误」中查看详情，无需提交。
+
+pref-index-translate-note = 实验性服务。提取的文本将发送至 Bilibili 公网翻译，无需密钥，默认关闭思考。
+
+pref-opencode-go-note = 实验性服务。OpenCode Go 面向编程助手，请确认订阅允许文档翻译。使用 Go 专用密钥，可能消耗额度。

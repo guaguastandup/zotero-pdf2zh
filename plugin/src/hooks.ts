@@ -27,7 +27,20 @@ async function onMainWindowLoad(win: Window): Promise<void> {
 async function onPrefsEvent(type: string, data: { [key: string]: any }) {
     switch (type) {
         case "load":
-            await registerPrefsScripts(data.window);
+            try {
+                await registerPrefsScripts(data.window);
+            } catch (error) {
+                const win = data.window as Window;
+                if (!addon.data.alive || win.closed) return;
+                // Keep the settings visible even if a widget failed to initialize.
+                const notice = win.document.getElementById(
+                    "zotero-prefpane-pdf2zh-load-error",
+                );
+                if (notice) notice.removeAttribute("hidden");
+                Zotero.logError(
+                    error instanceof Error ? error : new Error(String(error)),
+                );
+            }
             break;
         default:
             return;

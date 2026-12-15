@@ -175,9 +175,17 @@ with the Server/bridge stopped and a backup if continued translation/export is n
 These directories contain private documents and logs; do not upload them wholesale.
 Do not overwrite this adaptation with an upstream Server package that does not yet support Wenyi.
 
+### Bing and Bing (Edge)
+
+- Existing Bing settings keep their original route. Bing (Edge) is an experimental option requiring a matching plugin and local Python `pdf2zh_next` Server.
+- This option sends text to `edge.microsoft.com`. Requests can still be refused or rate limited. Try a single non-sensitive page first.
+- The routes never switch automatically. Changing the selection leaves saved API profiles intact.
+
 ## LLM API Configuration
 
 Create or edit providers in **LLM API Configuration Management**.
+
+**For DeepSeek via SiliconFlow**, select `pdf2zh_next` and the built-in **SiliconFlow (silicon)** provider. Starting in 4.3.1, **Thinking mode** defaults to **Off**. Check this setting if you previously enabled thinking or chose to omit the parameter. Try one page and review your SiliconFlow usage before translating a batch. [Compare the three modes](./extra-params.md#siliconflow).
 
 | Field | Description |
 |---|---|
@@ -209,7 +217,7 @@ Plugin and Server logs mask API keys, tokens, secrets and password-like fields i
 
 ## Custom glossary
 
-In Zotero Settings → PDF2zh, select `pdf2zh_next` and click **Choose Glossary CSV…**. Use a UTF-8 CSV up to 1 MiB with `source` and `target` columns. For example:
+In Zotero Settings → PDF2zh, select `pdf2zh_next` and click **Choose CSV**. Use a UTF-8 CSV up to 1 MiB with `source` and `target` columns. For example:
 
 ```csv
 source,target
@@ -217,7 +225,22 @@ domain adaptation,领域自适应
 attention mechanism,注意力机制
 ```
 
-An optional `tgt_lng` column limits an entry to a target language, such as `zh-CN`. The plugin stores the selected CSV content in its settings and sends it to the configured Server when translating. Moving or deleting the original file does not affect translation. Click **Remove** to stop using it. This requires a Server that supports glossary uploads and can be used independently of automatic term extraction. The selected file takes precedence over the Server's `glossaries` setting.
+An optional `tgt_lng` column limits an entry to a target language, such as `zh-CN`. The plugin stores the selected CSV content in its settings and sends it to the configured Server when translating. Moving or deleting the original file does not affect translation. Click **Remove** to stop using it. This requires a Server that supports glossary uploads. The selected file takes precedence over the Server's `glossaries` setting.
+
+**Automatic glossary extraction is off by default starting in 4.3.1.** Leave **Disable automatic glossary extraction** checked to use only your CSV. To extract additional terms from the paper, clear that checkbox. You can then select **Save automatically extracted glossary**. Extraction may increase API usage and cost.
+
+## Bilibili Index-Translate and OpenCode Go
+
+Update both the plugin and Server. Select the local Python version of `pdf2zh_next` and try one non-sensitive page at 1 QPS.
+
+- **Bilibili Index-Translate** sends extracted text to Bilibili. Select it directly in the service menu. No API key or separate proxy is needed. If rate limited, try again later.
+- **OpenCode Go (experimental)** is intended for coding agents. [Check that your plan allows this use](https://opencode.ai/docs/console/go/#where-can-i-use-it). In LLM API settings, select OpenCode Go, enter a Go key, choose a Chat Completions model, save and activate the configuration. Loading the public model list does not validate your key. Translation may consume your quota.
+
+Under OpenCode Go, DeepSeek V4 models request thinking off by default. Selecting an effort enables reasoning. “Use model default” sends no reasoning parameters. Fetch models to refresh the available levels. Some models only offer effort controls. The provider determines the actual behavior.
+
+Under Extra parameters, add `temperature`, `top_p`, `top_k`, `max_tokens`, `frequency_penalty`, `presence_penalty`, `seed` or `stop` as needed. A stop sequence can be text or a JSON array of up to four strings. Support varies by model. Hidden options are omitted on save. The connection probe caps output separately from translation.
+
+`openai_timeout` sets the engine request timeout in seconds. `openai_enable_json_mode` applies only to engine steps requesting JSON. Bilibili uses non-streaming translation with thinking off, temperature 0 and an output limit of 4096 tokens per request.
 
 ## DeepSeek
 

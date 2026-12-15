@@ -36,7 +36,7 @@ _INLINE_KV_RE = re.compile(
     r"""["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:bearer\s+|basic\s+)?[^\s,;\]}&]+)"""
 )
 _BEARER_RE = re.compile(r"(?i)(\b(?:Bearer|Basic)\s+)([A-Za-z0-9._~\-+/=]+)")
-_SK_TOKEN_RE = re.compile(r"\b(sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,})\b")
+_SK_TOKEN_RE = re.compile(r"\b((?:sk|pk)-(?:proj-|ant-)?[A-Za-z0-9_-]{12,})\b")
 _URL_RE = re.compile(r"https?://[^\s'\"<>]+")
 
 
@@ -142,10 +142,14 @@ def redact_command(cmd: Iterable[object]) -> str:
     return " ".join(safe)
 
 
+def current_task_id():
+    return _current_task_id.get()
+
+
 @contextmanager
 def task_log_context(task_id: Optional[str]):
     """Bind a task_id to all logs emitted inside the current context/thread."""
-    token = _current_task_id.set(_short_id(task_id))
+    token = _current_task_id.set(task_id or "-")
     try:
         yield
     finally:
@@ -174,7 +178,7 @@ class ContextFilter(logging.Filter):
     """Inject task_id, request_id, and concise console tag into every record."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        task_id = _current_task_id.get()
+        task_id = _short_id(_current_task_id.get())
         request_id = _current_request_id.get()
         record.task_id = task_id
         record.request_id = request_id

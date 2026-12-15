@@ -41,6 +41,17 @@ class RequestConfigTest(unittest.TestCase):
             return json.loads(Path(path).read_text())['translators'][0]['envs']
         return toml.load(path)['openaicompatible_detail']
 
+    def test_keyless_services_keep_worker_and_output_settings(self):
+        for service in ("bing", "google"):
+            with self.subTest(service=service):
+                config = Config(dict(engine="pdf2zh_next", next_service=service,
+                                     poolSize=2, translateTableText=True))
+                with config.runtime_config_file(self.source("pdf2zh_next")) as path:
+                    data = toml.load(path)
+                    self.assertEqual(data["translation"]["pool_max_workers"], 2)
+                    self.assertTrue(data["pdf"]["translate_table_text"])
+                    self.assertEqual(config.pool_size, 0)
+
     def test_five_extra_fields_then_two_and_then_empty(self):
         for engine in ('pdf2zh', 'pdf2zh_next'):
             with self.subTest(engine=engine):
@@ -230,6 +241,51 @@ class RequestConfigTest(unittest.TestCase):
                 patch.object(server, 'execute_legacy_pdf_with_font_fallback', side_effect=execute):
             result = translator.translate_pdf('paper.pdf', config)
         self.assertEqual(result, [str(output) for output in outputs])
+
+    def test_automatic_terms_are_opt_in_and_independent_of_csv_upload(self):
+        import server
+        source = self.source('pdf2zh_next')
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        translator._args = SimpleNamespace(enable_venv=False)
+        template = Path(__file__).resolve().parents[1] / 'config' / 'config.toml.example'
+        self.assertIs(toml.load(template)['translation']['no_auto_extract_glossary'], True)
+        for value, disabled in [(None, True), ('', True), ('true', True), (True, True),
+                                ('false', False), (False, False)]:
+            with self.subTest(disableGlossary=value):
+                # Simulate a saved configuration with the opposite choice.
+                source.write_text(toml.dumps({
+                    'term_openai': True,
+                    'translation': {'no_auto_extract_glossary': not disabled,
+                                    'save_auto_extracted_glossary': True, 'term_qps': 9},
+                }))
+                original = source.read_bytes()
+                service = 'google' if isinstance(value, bool) else 'openai'
+                data = dict(engine='pdf2zh_next', next_service=service, noDual=True,
+                            qps=3, saveGlossary=True)
+                if value is not None:
+                    data['disableGlossary'] = value
+                config = Config(data)
+                config.glossary_csv = 'source,target\nattention,注意力\n'
+                config.output_dir = self.directory
+
+                def execute(command, *_):
+                    self.assertEqual('--no-auto-extract-glossary' in command, disabled)
+                    self.assertEqual('--save-auto-extracted-glossary' in command, not disabled)
+                    csv = Path(command[command.index('--glossaries') + 1])
+                    self.assertEqual(csv.read_text(encoding='utf-8-sig'), config.glossary_csv)
+                    runtime = toml.load(command[command.index('--config-file') + 1])
+                    options = runtime['translation']
+                    self.assertIs(options['no_auto_extract_glossary'], disabled)
+                    self.assertIs(options['save_auto_extracted_glossary'], not disabled)
+                    self.assertIs(runtime['term_openai'], not disabled)
+                    self.assertEqual(options['term_qps'], 3 if disabled else 9)
+                    Path(self.directory, 'paper.no_watermark.zh-CN.mono.pdf').write_bytes(b'%PDF-test')
+
+                with patch.object(server, 'config_path', {'pdf2zh_next': str(source)}), \
+                        patch.object(server, 'execute_with_progress', side_effect=execute) as run:
+                    translator.translate_pdf_next('paper.pdf', config)
+                run.assert_called_once()
+                self.assertEqual(source.read_bytes(), original)
 
     def test_next_ocr_mode_is_unambiguous_and_preserves_saved_settings(self):
         import server

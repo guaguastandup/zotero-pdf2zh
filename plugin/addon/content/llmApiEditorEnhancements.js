@@ -1,5 +1,5 @@
 /* eslint-disable no-restricted-globals */
-/* global t, Zotero, DEFAULT_SERVICES, bindInputSelectValue, currentData, document, fetch, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, updateDeepSeekReasoningEffortState, updateModelOptions, window */
+/* global appendSelectOption, t, Zotero, DEFAULT_SERVICES, bindInputSelectValue, currentData, document, fetch, findExtraFieldRow, mergedServices, navigator, removeExtraFieldRow, updateDeepSeekReasoningEffortState, updateModelOptions, window */
 
 (() => {
     "use strict";
@@ -9,7 +9,206 @@
         "deepseek-reasoner",
     ]);
 
+    const GO_URL = "https://opencode.ai/inference/go/openai/v1";
+    // Offline defaults for known models. Refresh from Go's public model list.
+    const efforts = ["none", "low", "medium", "high", "xhigh", "max"];
+    const goCapabilities = new Map();
+    const goModels = new Map();
+    const ranges = {
+        temperature: [0, 2],
+        top_p: [0, 1],
+        top_k: [1, 2147483647],
+        max_tokens: [1, 2147483647],
+        frequency_penalty: [-2, 2],
+        presence_penalty: [-2, 2],
+        seed: [-2147483648, 2147483647],
+    };
+    function goFields(model) {
+        const id = model.trim().toLowerCase();
+        const caps = goModels.get(id)?.capabilities;
+        const off = [
+            "kimi-k3",
+            "kimi-k3.1-pro",
+            "minimax-m4",
+            "iceman-contributor-free",
+        ].includes(id);
+        const fields = [...Object.keys(ranges), "stop"]
+            .filter((key) => {
+                if (!["temperature", "top_p", "top_k"].includes(key))
+                    return true;
+                if (caps) return caps[key] === true;
+                if (off) return false;
+                if (key === "temperature" && id === "longcat-2.5") return false;
+                return !(key === "top_k" && id === "minimax-m3.1-flash");
+            })
+            .map((key) => ({ key, labelKey: "go_" + key }));
+        fields.push({ key: "openai_timeout", labelKey: "timeout" });
+        if (caps?.structured_output !== false)
+            fields.push({
+                key: "openai_enable_json_mode",
+                type: "bool",
+                labelKey: "json",
+            });
+        return fields;
+    }
+    function goParameters(model, extra) {
+        const allowed = new Set(goFields(model).map((field) => field.key));
+        const result = {};
+        for (const [key, raw] of Object.entries(extra)) {
+            if (raw === "" || key === "go_reasoning") continue;
+            const invalid = () => new Error(t("goInvalid", key));
+            if (!allowed.has(key)) throw invalid();
+            if (key === "openai_timeout") {
+                if (!Number.isFinite(Number(raw)) || Number(raw) <= 0)
+                    throw invalid();
+                result[key] = String(Number(raw));
+                continue;
+            }
+            if (key === "openai_enable_json_mode") {
+                if (!["true", "false"].includes(String(raw))) throw invalid();
+                result[key] = String(raw) === "true";
+                continue;
+            }
+            if (key === "stop") {
+                let stop = raw;
+                if (typeof raw === "string" && raw.trim().startsWith("[")) {
+                    try {
+                        stop = JSON.parse(raw);
+                    } catch {
+                        throw invalid();
+                    }
+                }
+                const list = Array.isArray(stop) ? stop : [stop];
+                if (
+                    !list.length ||
+                    list.length > 4 ||
+                    list.some((v) => typeof v !== "string" || !v.length)
+                )
+                    throw invalid();
+                result.stop = stop;
+                continue;
+            }
+            const [min, max] = ranges[key];
+            const n = Number(raw);
+            const bound =
+                key === "max_tokens"
+                    ? (goModels.get(model.toLowerCase())?.limit?.output ?? max)
+                    : max;
+            if (
+                !String(raw).trim() ||
+                !Number.isFinite(n) ||
+                n < min ||
+                n > bound ||
+                (["seed", "top_k", "max_tokens"].includes(key) &&
+                    !Number.isInteger(n))
+            )
+                throw invalid();
+            result[key] = n;
+        }
+        return result;
+    }
+    function goChoices(model) {
+        const capability = goCapabilities.get(model);
+        const deepseek = model.startsWith("deepseek-v4");
+        let levels = capability?.effort;
+        if (!capability) {
+            if (model === "deepseek-v4-pro") levels = ["high", "max"];
+            else if (
+                [
+                    "deepseek-v4.1-flash",
+                    "glm-5.3",
+                    "glm-5.3-flash",
+                    "glm-5.4",
+                    "kimi-k3.1-pro",
+                ].includes(model)
+            )
+                levels = ["low", "high", "max"];
+            else if (
+                [
+                    "minimax-m3.1-flash",
+                    "minimax-m4",
+                    "step-5",
+                    "beam-contributor",
+                ].includes(model)
+            )
+                levels = efforts.slice(1);
+            else if (model === "kimi-k3") levels = ["max"];
+            else if (["hy4", "hy4-flash"].includes(model))
+                levels = ["none", "high"];
+        }
+        const choices = ["provider"];
+        if (
+            deepseek ||
+            capability?.toggle ||
+            (!capability && model === "longcat-2.5")
+        )
+            choices.push("disabled", "enabled");
+        return choices.concat(
+            efforts.filter((level) => levels?.includes(level)),
+        );
+    }
+
+    function refreshGoReasoning(service, saved) {
+        const group = document.getElementById("go-options");
+        group.hidden = service !== "opencode-go";
+        if (group.hidden) return;
+        const select = document.getElementById("go-reasoning");
+        const model = document
+            .getElementById("model")
+            .value.trim()
+            .toLowerCase();
+        const previous =
+            saved ?? (select.dataset.model === model ? select.value : "");
+        const choices = goChoices(model);
+        // Preserve a saved setting for a newer model when the list is offline.
+        if (
+            !goCapabilities.has(model) &&
+            (efforts.includes(previous) ||
+                ["disabled", "enabled"].includes(previous)) &&
+            !choices.includes(previous)
+        )
+            choices.push(previous);
+        select.dataset.model = model;
+        select.replaceChildren();
+        document.getElementById("go-label").textContent =
+            t("thinkingMode") + " · OpenCode Go";
+        document.getElementById("go-hint").textContent = t("goReasoningHint");
+        for (const choice of choices) {
+            const label =
+                choice === "provider"
+                    ? t("siliconflowDefault")
+                    : choice === "none"
+                      ? t("disabled")
+                      : efforts.includes(choice)
+                        ? t("thinkingEffort") + " · " + choice
+                        : t(choice);
+            appendSelectOption(select, choice, label);
+        }
+        select.value = choices.includes(previous)
+            ? previous
+            : model.startsWith("deepseek-v4")
+              ? "disabled"
+              : "provider";
+    }
+
+    function goOptions(model, choice) {
+        const deepseek = model.toLowerCase().startsWith("deepseek-v4");
+        choice ||= deepseek ? "disabled" : "provider";
+        if (choice === "provider") return {};
+        if (["enabled", "disabled"].includes(choice))
+            return { thinking: { type: choice } };
+        if (!efforts.includes(choice))
+            throw new Error("Invalid OpenCode Go reasoning setting");
+        return {
+            reasoning_effort: choice,
+            ...(deepseek && choice !== "none"
+                ? { thinking: { type: "enabled" } }
+                : {}),
+        };
+    }
+
     const DEFAULT_CHAT_URLS = {
+        "opencode-go": GO_URL,
         deepseek: "https://api.deepseek.com/v1",
         openai: "https://api.openai.com/v1",
         silicon: "https://api.siliconflow.cn/v1",
@@ -50,6 +249,11 @@
             };
         }
 
+        if (service === "opencode-go")
+            return {
+                url: "https://opencode.ai/inference/go/v1/models",
+                headers: {},
+            };
         if (service === "openai") {
             if (!apiKey) throw new Error(t("apiKeyRequired"));
             return {
@@ -147,6 +351,7 @@
     }
 
     function diagnoseProbeFailure(status, rawText, model, service) {
+        if (service === "opencode-go" && status === 403) return t("goDenied");
         const lower = `${status} ${rawText || ""}`.toLowerCase();
         if (
             status === 402 ||
@@ -173,6 +378,11 @@
         }
         if (
             lower.includes("model_not_found") ||
+            lower.includes("modelnotfound") ||
+            lower.includes("model can not be found") ||
+            /\bthe model [`'"]?[a-z0-9._:/-]+[`'"]? does not exist\b/.test(
+                lower,
+            ) ||
             lower.includes("model not exist") ||
             lower.includes("does not exist or you do not have access") ||
             lower.includes("not supported for generatecontent") ||
@@ -371,7 +581,14 @@
         const payload = {
             model: targetModel,
             messages: [{ role: "user", content: "Hi" }],
-            max_tokens: 1,
+            ...(lowerService === "qwen-mt"
+                ? {
+                      translation_options: {
+                          source_lang: "English",
+                          target_lang: "Chinese",
+                      },
+                  }
+                : { max_tokens: 1 }),
         };
         if (
             lowerService === "deepseek" &&
@@ -380,12 +597,34 @@
         ) {
             payload.thinking = { type: "disabled" };
         }
+        if (cleanService === "silicon" && !opts.useProviderDefault) {
+            // A connectivity check never needs paid reasoning.
+            payload.enable_thinking = false;
+        }
 
         const headers = { Authorization: `Bearer ${apiKey}` };
+        if (cleanService === "opencode-go") {
+            if (base !== GO_URL)
+                return { kind: "error", message: t("testInvalidUrl") };
+            headers["User-Agent"] = "Zotero-PDF2zh/4.3.1";
+            headers["x-opencode-session"] = window.crypto.randomUUID();
+            const controls = goParameters(targetModel, opts.goExtra || {});
+            // Never turn a connection check into a full generation.
+            delete controls.max_tokens;
+            // These are translator settings, not Chat Completions body keys.
+            delete controls.openai_timeout;
+            delete controls.openai_enable_json_mode;
+            Object.assign(
+                payload,
+                controls,
+                goOptions(targetModel, opts.goReasoning),
+            );
+        }
         let res = await requestRaw("POST", endpoint, headers, payload);
         const error = res.json?.error ?? res.json;
         const errorMessage = error?.message ?? res.rawText;
         if (
+            lowerService !== "qwen-mt" &&
             res.status === 400 &&
             ((error?.code === "unsupported_parameter" &&
                 error.param === "max_tokens") ||
@@ -547,6 +786,14 @@
                     model,
                     baseUrl,
                     apiKey,
+                    goExtra:
+                        service === "opencode-go"
+                            ? window.readExtraFields()
+                            : {},
+                    goReasoning: document.getElementById("go-reasoning")?.value,
+                    useProviderDefault:
+                        document.getElementById("siliconflow-thinking")
+                            ?.value === "provider",
                 });
                 setStatusFeedback(
                     status,
@@ -578,7 +825,32 @@
             try {
                 const spec = modelRequestSpec(service, baseUrl, apiKey);
                 const payload = await requestJson(spec.url, spec.headers);
-                let models = extractModelIds(payload);
+                if (service === "opencode-go") {
+                    for (const item of payload?.data || []) {
+                        if (
+                            item.api?.["chat-completions"]?.base_url === GO_URL
+                        ) {
+                            goModels.set(item.id, item);
+                            goCapabilities.set(
+                                item.id,
+                                item.capabilities?.reasoning || {},
+                            );
+                        }
+                    }
+                    window.refreshExtraFieldSuggestions();
+                    window.refreshGoReasoning(
+                        document.getElementById("service").value,
+                    );
+                }
+                let models = extractModelIds(
+                    service === "opencode-go"
+                        ? (payload?.data || []).filter(
+                              (item) =>
+                                  item.api?.["chat-completions"]?.base_url ===
+                                  GO_URL,
+                          )
+                        : payload,
+                );
                 if (service === "deepseek") {
                     models = models.filter(
                         (model) => !DEPRECATED_DEEPSEEK_MODELS.has(model),
@@ -655,6 +927,9 @@
     }
 
     if (typeof window !== "undefined") {
+        window.goFields = goFields;
+        window.goParameters = goParameters;
+        window.refreshGoReasoning = refreshGoReasoning;
         window.__pdf2zhRunAdvisoryConnectionProbe = runAdvisoryConnectionProbe;
     }
 

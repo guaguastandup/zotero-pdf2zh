@@ -194,6 +194,25 @@ def coerce_pdf2zh_next_extra_value(key, value):
     return value
 
 
+def _apply_siliconflow_thinking(detail, extra, prefix=''):
+    """Send an explicit false unless the user selected another mode."""
+    enable = prefix + 'siliconflow_enable_thinking'
+    send = prefix + 'siliconflow_send_enable_thinking_param'
+    # Older templates set both fields to false. That omitted enable_thinking
+    # entirely, leaving the model free to use (potentially paid) reasoning.
+    # Only a per-request opt-out should select the provider's own default.
+    requested_send = coerce_pdf2zh_next_extra_value(send, extra.get(send))
+    requested_enable = coerce_pdf2zh_next_extra_value(enable, extra.get(enable))
+    if requested_enable is None and requested_send is None:
+        # Preserve explicit opt-in for installations configured via TOML only.
+        requested_enable = (
+            coerce_pdf2zh_next_extra_value(enable, detail.get(enable)) is True
+            and coerce_pdf2zh_next_extra_value(send, detail.get(send)) is True
+        )
+    detail[send] = requested_send is not False
+    detail[enable] = requested_enable is True and detail[send]
+
+
 class Config:
     def __init__(self, request_data):
         self.engine = request_data.get('engine', 'pdf2zh')
@@ -288,8 +307,14 @@ class Config:
             request_data.get('autoOcr', '')
         ).lower() in ('false', '0')
         self.no_watermark = stringToBoolean(request_data.get('noWatermark', True))
-        self.save_auto_extracted_glossary = stringToBoolean(request_data.get('saveGlossary', False))
-        self.disable_glossary = stringToBoolean(request_data.get('disableGlossary', False))
+        # Only an explicit opt-in should trigger extra term extraction requests.
+        self.disable_glossary = (
+            self.engine == pdf2zh_next
+            and str(request_data.get('disableGlossary')).strip().lower() not in _FALSE_VALUES
+        )
+        self.save_auto_extracted_glossary = (
+            not self.disable_glossary and stringToBoolean(request_data.get('saveGlossary', False))
+        )
         self.no_dual = stringToBoolean(request_data.get('noDual', False))
         self.no_mono = stringToBoolean(request_data.get('noMono', False))
         self.skip_clean = stringToBoolean(request_data.get('skipClean', False))
@@ -326,6 +351,13 @@ class Config:
                 raw_api[field] = ''
             if not isinstance(raw_api[field], str):
                 raise ValueError(f"LLM API 的 {field} 必须是文本。")
+        from utils.chat_providers import BASE, GO, provider_config, provider_argument, generation_options
+        if self.engine == pdf2zh_next and self.service in BASE and not raw_api.get("apiType"):
+            if self.service == GO:
+                self.go_generation = generation_options(raw_api.get('extraData') or {})
+            self.chat_provider = provider_argument(self.service, raw_api)
+            raw_api = provider_config(self.service, raw_api)
+            self.qps = self.pool_size = self.thread_num = 1
         self.api_type = raw_api.get('apiType')
         if self.api_type not in (None, '', 'openai-compatible'):
             raise ValueError("不支持的 LLM API 接口类型。")
@@ -429,6 +461,23 @@ class Config:
         logger.warning("⚠️ %s", warning)
         return warning
 
+    def _configure_next_glossary(self, settings):
+        # A missing CLI flag alone cannot override an older TOML in either direction.
+        translation = settings.setdefault('translation', {})
+        translation['no_auto_extract_glossary'] = self.disable_glossary
+        translation['save_auto_extracted_glossary'] = self.save_auto_extracted_glossary
+        if settings.get('term_siliconflow') is True:
+            _apply_siliconflow_thinking(
+                settings.setdefault('term_siliconflow_detail', {}), {}, 'term_'
+            )
+        if self.disable_glossary:
+            # Next initializes and probes a separate term translator before
+            # checking this flag. Reuse the main translator for this job.
+            for key, value in settings.items():
+                if key.startswith('term_') and value is True:
+                    settings[key] = False
+            translation['term_qps'] = self.qps
+
     @contextmanager
     def runtime_config_file(self, source_file):
         # Each subprocess reads its own immutable settings until it exits.
@@ -439,6 +488,8 @@ class Config:
                 # Send the legacy watermark preference in the child environment.
                 # A runtime which dropped that field must not see it in its TOML.
                 settings = toml.load(str(source_file))
+                # This also covers keyless services without an API config map.
+                self._configure_next_glossary(settings)
                 pdf_settings = settings.setdefault('pdf', {})
                 pdf_settings.pop('watermark_output_mode', None)
                 if self.ocr or self.auto_ocr or self.skip_scanned_detection:
@@ -451,6 +502,8 @@ class Config:
             else:
                 shutil.copyfile(source_file, path)
             self.update_config_file(str(path))
+            if getattr(self, 'go_generation', None):
+                path.with_suffix('.go.json').write_text(json.dumps(self.go_generation), encoding='utf-8')
             yield str(path)
 
     def update_config_file(self, config_file):
@@ -538,7 +591,7 @@ class Config:
         elif engine == pdf2zh_next: # toml文件, 格式参考server/config/config.toml.example
             service = resolve_pdf2zh_next_service(service)
             config_map = pdf2zh_next_config_map.get(service, {})
-            if not config_map:
+            if not config_map and service not in ("bing", "google"):
                 logger.warning("✏️ No config_map found for service: %s, 如果是新的服务, 请联系开发者更新config_map", service)
                 return
 
@@ -650,6 +703,10 @@ class Config:
                         logger.info("✏️ 更新 extraData: %s = %s", key, _safe_log_value(key, coerced))
                     else:
                         logger.info("✏️ 跳过 extraData: %s = %s (empty or null)", key, value)
+
+            if service == 'siliconflow':
+                extra = self.llm_api.get('extraData')
+                _apply_siliconflow_thinking(translator, extra if isinstance(extra, dict) else {})
 
             # 将translator中, 所有不在translator_keys中的key删除
             for key in list(translator.keys()):
