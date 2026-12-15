@@ -1,0 +1,35 @@
+import sys
+import zotero_pdf2zh.server
+import os
+import babeldoc.assets.assets
+import pathlib
+import asyncio
+import multiprocessing
+
+WAIT_FOR_INPUT = False
+if len(sys.argv) == 1:
+    sys.argv.append("--gui")  # 无参数时自动添加 --gui 参数
+    WAIT_FOR_INPUT = True
+
+multiprocessing.set_executable(os.path.join(os.path.dirname(__file__), 'runtime', 'pythonw.exe'))
+os.environ.setdefault('ZOTERO_PDF2ZH_WINEXE_DIR', os.path.dirname(__file__))
+os.environ.setdefault('ZOTERO_PDF2ZH_DATA_DIR', os.path.dirname(__file__))
+
+files = os.listdir(os.path.dirname(__file__))
+for file in files:
+    if file.endswith(".zip") and file.startswith("offline_assets_"):
+        print('find offline_assets_zip file: ', file, ' try restore...')
+        babeldoc.assets.assets.restore_offline_assets_package(pathlib.Path(os.path.dirname(__file__)))
+
+try:
+    code = asyncio.run(zotero_pdf2zh.server.main())
+    print(f"zotero_pdf2zh.server.main() return code: {code}")
+    if WAIT_FOR_INPUT:
+        input("Press Enter to continue...")
+    sys.exit(code)
+except Exception:
+    import traceback
+    traceback.print_exc()
+    if WAIT_FOR_INPUT:
+        input("Press Enter to continue...")
+    sys.exit(1)
