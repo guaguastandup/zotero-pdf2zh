@@ -78,9 +78,9 @@
 2. **完整解压**到一个你能写入、以后也不会随意移动的文件夹。
 3. 打开解压后的文件夹，找到 `server.py` 和 `requirements.txt`。如果还有一层 `server`，继续点进去。
 
-下载中断时可用 [4.3.0 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.0/server.zip)。
+下载中断时可用 [4.3.1 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.1/server.zip)。
 
-> [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。4.3.0 发布时，该镜像仍为 4.1.9。请使用上表的同版文件，避免新版插件连到旧 Server。
+> [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。请使用上表的同版文件，避免新版插件连到旧 Server。
 
 <a id="start-server"></a>
 
@@ -195,7 +195,9 @@
 | 类型 | 服务名称 | 特点与建议 |
 | --- | --- | --- |
 | **免 Key 体验** | SiliconFlow Free（`siliconflowfree`） | 免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。<br />1. 初次试译可保留插件默认 QPS<br />2. 此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持 pdf2zh_next 引擎 |
-| **可选入口（本地测试版）** | Bing (Edge) | 需配套插件和本地 Python 版 `pdf2zh_next` Server。段落会发送给 Microsoft Edge 翻译服务，建议先试一页。原 Bing 设置保持不变。 |
+| **免密钥（实验性）** | Bilibili Index-Translate | 使用本地 Python 版 `pdf2zh_next`，选择后即可试译。提取的文字会发送至 B 站公网服务，请勿用于敏感文档。 |
+| **订阅服务（实验性）** | OpenCode Go | 在「LLM API 配置管理」中填写 Go 专用密钥并选择模型。请先[确认订阅允许文档翻译](https://opencode.ai/docs/console/go/#where-can-i-use-it)，使用会消耗额度。 |
+| **可选入口（实验性）** | Bing (Edge) | 需配套插件和本地 Python 版 `pdf2zh_next` Server。段落会发送给 Microsoft Edge 翻译服务，建议先试一页。原 Bing 设置保持不变。 |
 | **自有 API** | `zhipu` | 推荐 `glm-4.7-flash`（[获取 Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [官方公告](https://www.zhipuai.cn/zh/news/148)） |
 | **高质量推荐** | `deepseek` | 质量高且支持缓存命中；推荐 `deepseek-v4-flash`（思考开关默认关闭，需 `pdf2zh_next >= 2.9.0`） |
 | **OpenAI 兼容接口** | `openailiked` / 自定义服务 | 填写支持 OpenAI 格式的服务地址（如火山引擎 `https://ark.cn-beijing.volces.com/api/v3`） |
@@ -544,7 +546,7 @@ python update_packages.py
 
 | 插件与 Server | pdf2zh_next | BabelDOC | 使用建议 |
 | --- | --- | --- | --- |
-| 4.3.0 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
+| 4.3.0 / 4.3.1 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
 | 4.2.0 | 2.10.2 | 0.7.1 | 可以继续使用配套环境。升级时请同时核对插件、Server 和引擎 |
 
 技术细节见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)、[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)和[依赖基线说明](./server/doc/dependency-baseline.md)。
