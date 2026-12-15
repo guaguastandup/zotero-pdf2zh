@@ -143,6 +143,7 @@ pref-openai-compatible =
     .label = OpenAI 互換
 pref-load-error = PDF2zh の一部の設定を読み込めませんでした。設定画面を閉じて開き直してください。解決しない場合は、ヘルプメニューのエラー報告をご確認ください。
 
-pref-index-translate-note = 試験機能。抽出したテキストを Bilibili に送信します。キー不要、思考は無効です。
+pref-hybrid-free-note = 各段落はまず Bilibili で翻訳します。利用制限、タイムアウト、無効な訳文の場合に限り、未翻訳の段落を予備サービス（既定は Microsoft Bing (Edge)）に送信します。用語集は使用しません。
+pref-index-translate-note = 試験機能。抽出したテキストを Bilibili に送信します。キー不要、思考は無効です。 推奨は 3～5 QPS です。QPS またはプールサイズが 5 を超える場合、両方に 5 と正の設定値のうち最小の値を適用します。プールサイズ 0 は QPS に従います。
 
 pref-opencode-go-note = 試験機能。Go はコーディング用です。文書翻訳が許可されているかご確認ください。Go キーと利用枠を使用します。

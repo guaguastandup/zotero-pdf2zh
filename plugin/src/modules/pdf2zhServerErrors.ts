@@ -17,6 +17,12 @@ export interface ServerHealthResult {
     message?: string;
     supportsGlossaryUpload?: true;
     engines?: string[];
+    chatProviders?: string[];
+    nextRuntime?: {
+        state: string;
+        pdf2zhNext?: string;
+        babeldoc?: string;
+    };
 }
 
 export interface DiscoveredServerHealthResult extends ServerHealthResult {
@@ -142,6 +148,11 @@ export async function withServerTransport<T>(
     }
 }
 
+const versionField = (value: unknown) =>
+    typeof value === "string" && /^[a-zA-Z0-9.+_-]{1,48}$/.test(value)
+        ? value
+        : undefined;
+
 // A short GET probe is safe to repeat. Translation POSTs are never retried here.
 // The transport is injected so this module works with Zotero's existing Axios
 // adapter, without requiring AbortController in the plugin sandbox.
@@ -168,6 +179,8 @@ export async function probeServerHealth(
         message?: unknown;
         supportsGlossaryUpload?: unknown;
         engines?: unknown;
+        chatProviders?: unknown;
+        nextRuntime?: Record<string, unknown>;
     } | null;
     if (
         !data ||
@@ -186,9 +199,26 @@ export async function probeServerHealth(
             "Unexpected health response",
         );
     }
+    const runtime = data.nextRuntime;
     return {
         serverUrl,
         version: data.version,
+        ...(Array.isArray(data.chatProviders)
+            ? {
+                  chatProviders: data.chatProviders.filter(
+                      (e) => typeof e === "string",
+                  ),
+              }
+            : {}),
+        ...(typeof runtime?.state === "string"
+            ? {
+                  nextRuntime: {
+                      state: runtime.state,
+                      pdf2zhNext: versionField(runtime.pdf2zhNext),
+                      babeldoc: versionField(runtime.babeldoc),
+                  },
+              }
+            : {}),
         ...(typeof data.message === "string" ? { message: data.message } : {}),
         ...(data.supportsGlossaryUpload === true
             ? { supportsGlossaryUpload: true as const }
@@ -555,4 +585,85 @@ export async function readLocalPortDiscoveryFile(): Promise<number | null> {
         // Silently ignore missing/unreadable discovery file.
     }
     return null;
+}
+
+/** Display version mismatches separately from per-feature compatibility checks. */
+// Older Servers publish installed versions in /api/doctor, not /health.
+// Read only the named engine. Never retain reports, logs, paths or keys.
+export async function readLegacyComponents(
+    health: ServerHealthResult,
+    get: (url: string) => Promise<{ status: number; data: unknown }>,
+): Promise<ServerHealthResult> {
+    if (health.nextRuntime) return health;
+    try {
+        const response = await get(health.serverUrl + "/api/doctor");
+        const data = response.data as {
+            status?: string;
+            system?: {
+                serverVersion?: string;
+                enableVenv?: boolean;
+                enableWinexe?: boolean;
+            };
+            engines?: { engine?: string; versions?: Record<string, unknown> }[];
+        } | null;
+        if (
+            response.status !== 200 ||
+            data?.status !== "success" ||
+            data.system?.serverVersion !== health.version
+        )
+            return health;
+        if (data.system.enableWinexe || data.system.enableVenv === false)
+            return { ...health, nextRuntime: { state: "external" } };
+        if (!Array.isArray(data.engines)) return health;
+        const info = data.engines.find((row) => row?.engine === "pdf2zh_next");
+        const versions = info?.versions;
+        const pdf2zhNext = versionField(versions?.["pdf2zh-next"]);
+        const babeldoc = versionField(versions?.BabelDOC);
+        if (pdf2zhNext || babeldoc)
+            return {
+                ...health,
+                nextRuntime: { state: "detected", pdf2zhNext, babeldoc },
+            };
+    } catch {
+        // The optional report can be slow or absent. /health already succeeded.
+    }
+    return health;
+}
+
+export function componentStatus(
+    health: ServerHealthResult,
+    plugin: string,
+    service: string,
+) {
+    const runtime = health.nextRuntime;
+    const states: Record<string, string> = {
+        "environment-error": "components-dependency",
+        "warmup-error": "components-assets",
+        checking: "components-checking",
+        external: "components-external",
+        ready: "components-ready",
+        detected: "components-detected",
+        reading: "components-reading",
+    };
+    const state =
+        runtime && Object.prototype.hasOwnProperty.call(states, runtime.state)
+            ? states[runtime.state]
+            : "components-unknown";
+    const unavailable =
+        ["hybrid-free", "index-translate", "opencode-go"].includes(service) &&
+        !health.chatProviders?.includes(service);
+    return {
+        versions: {
+            plugin,
+            server: health.version,
+            next: runtime?.pdf2zhNext || "—",
+            babel: runtime?.babeldoc || "—",
+        },
+        state,
+        hint: unavailable
+            ? "components-unsupported"
+            : health.version !== plugin
+              ? "components-mismatch"
+              : "",
+    };
 }

@@ -243,45 +243,8 @@ def _windows_visible_console_size():
     """Visible window size, not the (often much wider) screen buffer."""
     if sys.platform != "win32":
         return None
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        class COORD(ctypes.Structure):
-            _fields_ = [("X", wintypes.SHORT), ("Y", wintypes.SHORT)]
-
-        class SMALL_RECT(ctypes.Structure):
-            _fields_ = [
-                ("Left", wintypes.SHORT),
-                ("Top", wintypes.SHORT),
-                ("Right", wintypes.SHORT),
-                ("Bottom", wintypes.SHORT),
-            ]
-
-        class CONSOLE_SCREEN_BUFFER_INFO(ctypes.Structure):
-            _fields_ = [
-                ("dwSize", COORD),
-                ("dwCursorPosition", COORD),
-                ("wAttributes", wintypes.WORD),
-                ("srWindow", SMALL_RECT),
-                ("dwMaximumWindowSize", COORD),
-            ]
-
-        kernel32 = ctypes.windll.kernel32
-        handle = kernel32.GetStdHandle(-11)
-        if handle in (None, 0, ctypes.c_void_p(-1).value):
-            return None
-        csbi = CONSOLE_SCREEN_BUFFER_INFO()
-        if not kernel32.GetConsoleScreenBufferInfo(handle, ctypes.byref(csbi)):
-            return None
-        win = csbi.srWindow
-        width = int(win.Right - win.Left + 1)
-        height = int(win.Bottom - win.Top + 1)
-        if width > 0 and height > 0:
-            return width, height
-    except Exception:
-        return None
-    return None
+    from utils.windows_console import visible_size
+    return visible_size()
 
 
 def _detect_terminal_size(default_cols=80, default_rows=24):
@@ -299,7 +262,7 @@ def _detect_terminal_size(default_cols=80, default_rows=24):
                 rows = size.lines
         except (OSError, ValueError, AttributeError):
             pass
-    return max(40, int(cols)), max(10, int(rows))
+    return max(1, int(cols)), max(1, int(rows))
 
 
 def _apply_terminal_size_env(env, cols, rows):
@@ -308,10 +271,10 @@ def _apply_terminal_size_env(env, cols, rows):
 
 
 def _child_terminal_size(cols, rows):
-    # POSIX terminals wrap when a line uses every column. rich then emits
-    # another update with \r, which only returns to the wrapped line, so
-    # `translate` appears to reprint. Draw one column narrower than the
-    # parent tty so in-place updates stay on one row.
+    # Windows can advance to the next row on writing the last cell. Rich
+    # rewinds by logical lines, so even a single wrapped row accumulates.
+    if sys.platform == "win32":
+        return max(1, int(cols) - 1), max(1, int(rows))
     return max(40, int(cols) - 1), max(10, int(rows))
 
 
@@ -332,38 +295,6 @@ _RICH_ROW = re.compile(
 _RICH_CURSOR = re.compile(r"\x1b\[(?:\?25[lh]|\d*[AK])")
 
 
-def _windows_panel_available():
-    if sys.platform != "win32" or not getattr(sys.stdout, "draw_progress", None) or not sys.stdout.isatty():
-        return False
-    try:
-        import ctypes
-        import msvcrt
-        from ctypes import wintypes
-        kernel = ctypes.windll.kernel32
-        handle = wintypes.HANDLE(msvcrt.get_osfhandle(sys.stdout.fileno()))
-        mode = wintypes.DWORD()
-        return bool(kernel.GetConsoleMode(handle, ctypes.byref(mode))
-                    and kernel.SetConsoleMode(handle, mode.value | 4))
-    except (ValueError, OSError, AttributeError):
-        return False
-
-
-def _panel_lines(counts, cols):
-    entries = list(counts.items())
-    main = [item for item in entries if item[0].lower() == "translate"]
-    steps = [item for item in entries if item[0].lower() != "translate"]
-    lines = []
-    for label, count in main + steps[-9:]:
-        current, total = count.split("/")
-        width = min(48, max(6, cols // 3))
-        filled = int(current) * width // max(1, int(total)) if total.isdigit() else 0
-        filled = min(width, filled)
-        bar = "#" * filled + "-" * (width - filled)
-        name = label[:max(1, cols - width - len(count) - 6)]
-        lines.append(f"{name} [{bar}] {count}")
-    return lines
-
-
 class _EngineStream:
     """Process complete lines so a chunk boundary cannot split a secret or error."""
     LIMIT = 1024 * 1024
@@ -371,7 +302,6 @@ class _EngineStream:
     def __init__(self, task_id, echo=True, *, compact=True):
         self.compact = compact
         self.counts = {}
-        self.panel = object() if compact and echo and _windows_panel_available() else None
         self.after_cr = False
         self.task_id = task_id
         self.echo = echo
@@ -387,6 +317,36 @@ class _EngineStream:
         line = _clean_engine_line(text)
         if not line:
             return
+        if self.service == "hybrid-free" and "[Hybrid Free]" in line:
+            totals = re.search(r"\[Hybrid Free\] totals Bilibili=(\d{1,9}) Bing=(\d{1,9}) unresolved=(\d{1,9})", line)
+            if totals:
+                task = task_manager.get_task(self.task_id) or {}
+                previous = task.get("hybridStats") or {}
+                stats = {k: previous.get(k, 0) + int(v) for k, v in
+                         zip(("bilibili", "bing", "unresolved"), totals.groups())}
+                update = {"hybridStats": stats}
+                if stats["unresolved"]:
+                    warning = "Hybrid Free 有部分请求未取得有效译文，请检查文件中是否有段落保留原文。"
+                    warnings = list(task.get("warnings") or [])
+                    if warning not in warnings:
+                        warnings.append(warning)
+                    update["warnings"] = warnings
+                task_manager.update_task(self.task_id, update)
+                return
+            event = re.search(r"\[Hybrid Free\] (Bilibili|unavailable) (.+)", line)
+            if event:
+                self.fragments = ""
+                label, reason = event.groups()
+                if label == "unavailable":
+                    task_manager.update_task(self.task_id, {
+                        "engineEvidence": "FREE_POOL_UNAVAILABLE", "hybridRoute": "unavailable",
+                        "hybridReason": reason[:96]})
+                else:
+                    cause, _, fallback = reason.partition(" -> ")
+                    route = "bing-edge" if fallback else "index-translate"
+                    task_manager.update_task(self.task_id, {
+                        "engineEvidence": None, "hybridRoute": route, "hybridReason": cause[:24]})
+                return
         progress = MAIN_PROGRESS_RE.search(line)
         if progress:
             task = task_manager.get_task(self.task_id) or {}
@@ -491,11 +451,6 @@ class _EngineStream:
         safe = redact_secrets(text)
         if self.echo and sys.stdout is not None:
             try:
-                if self.panel and row:
-                    size = _detect_terminal_size()
-                    sys.stdout.draw_progress(self.panel, _panel_lines(self.counts, size[0]), size)
-                    log_raw_text(safe)
-                    return
                 sys.stdout.write(safe.replace("\r\n", "\n"))
                 sys.stdout.flush()
                 return
@@ -510,25 +465,28 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         final_cmd = cmd
         final_env = os.environ.copy()
         final_env["PYTHONUNBUFFERED"] = "1"
-        final_env["FORCE_COLOR"] = "1"
-        final_env["FORCE_TERMINAL"] = "1"
-        final_env.pop("NO_COLOR", None)
-        final_env["TERM"] = "xterm-256color"
+        native = (sys.platform == "win32" and cmd[0] == "pdf2zh_next"
+                  and getattr(sys.stdout, "isatty", lambda: False)())
+        if not native:
+            final_env["FORCE_COLOR"] = "1"
+            final_env["FORCE_TERMINAL"] = "1"
+            final_env.pop("NO_COLOR", None)
+            final_env["TERM"] = "xterm-256color"
 
         cols, rows = _detect_terminal_size()
         child_cols, child_rows = _child_terminal_size(cols, rows)
-        _apply_terminal_size_env(final_env, child_cols, child_rows)
 
         if args.enable_venv and env_manager:
             venv_cmd, venv_env = env_manager.get_command_and_env(cmd)
             final_cmd = venv_cmd
             final_env.update(venv_env)
             final_env = managed_python_env(final_env)
-            # venv env is copied from os.environ and would undo COLUMNS/LINES.
-            _apply_terminal_size_env(final_env, child_cols, child_rows)
-
         if extra_env:
             final_env.update(extra_env)
+
+        # Match the 4.1.8 window contract even on the native path. A stale
+        # COLUMNS inherited from a launcher/venv can exceed the viewport.
+        _apply_terminal_size_env(final_env, child_cols, child_rows)
 
         # DeepSeek V4 is special: the plugin stores the user's choice in generic
         # extraData, while pdf2zh_next 2.9+ exposes that choice as explicit CLI
@@ -540,7 +498,7 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         )
         if not delegated:
             final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
-            final_cmd = prepare_table_runtime_command(final_cmd)
+            final_cmd = prepare_table_runtime_command(final_cmd, native_console=native)
         logger.info("🚀 [execute_with_progress] %s", redact_command(final_cmd))
         append_task_log(task_id, "[执行命令] " + redact_command(final_cmd))
 
@@ -555,7 +513,7 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
         if sys.platform != "win32":
             _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
         else:
-            execute_with_pipes(final_cmd, final_env, task_id)
+            execute_with_pipes(final_cmd, final_env, task_id, native_console=native and not delegated)
 
 def _engine_message(curr, total):
     # Reserve 95-99 for layout, cropping, joining and finalization.
@@ -592,7 +550,7 @@ def _parse_progress(text, task_id):
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
             task = task_manager.get_task(task_id) or {}
-            pct = min(94, int((curr / total) * 100))
+            pct = min(94, curr * 100 // total)
             task_manager.update_task(task_id, {
                 "progress": pct,
                 "status": "running",
@@ -620,7 +578,7 @@ def _parse_progress(text, task_id):
         curr, total = int(tqdm_matches[-1][0]), int(tqdm_matches[-1][1])
         if total > 0:
             task_manager.update_task(task_id, {
-                "progress": min(94, int((curr / total) * 100)),
+                "progress": min(94, curr * 100 // total),
                 "status": "running",
                 "message": _engine_message(curr, total),
             })
@@ -631,7 +589,7 @@ def _parse_progress(text, task_id):
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
-            pct = min(94, int((curr / total) * 100))
+            pct = min(94, curr * 100 // total)
             task_manager.update_task(task_id, {
                 "progress": pct,
                 "status": "running",
@@ -789,17 +747,20 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         os.close(master_fd)
 
 
-def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=0):
+def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=0, native_console=False):
     """Capture both channels of this child only, never the shared Windows console."""
     task_manager.check_cancelled(task_id)
     _begin_engine_run(task_id)
     child_env = {**env, "PYTHONIOENCODING": "utf-8", "PYTHONUNBUFFERED": "1"}
-    if echo:
-        # Rich otherwise suppresses live updates on a redirected handle.
-        child_env.update(TTY_COMPATIBLE="1", TTY_INTERACTIVE="1")
+    if native_console:
+        # Rich owns the real console. Only the diagnostic copy travels back.
+        child_env["ZOTERO_NATIVE_CONSOLE"] = "1"
+    else:
+        child_env.pop("ZOTERO_NATIVE_CONSOLE", None)
     with subprocess.Popen(
         cmd, cwd=cwd, env=child_env, creationflags=creationflags,
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        stdout=None if native_console else subprocess.PIPE,
+        stderr=subprocess.PIPE if native_console else subprocess.STDOUT,
         start_new_session=sys.platform != "win32",
     ) as process:
         tree = PipeTree(process)
@@ -809,8 +770,9 @@ def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=
                 raise TaskCancelledError("用户已取消此任务。")
             # Preserve CR progress updates, decode across pipe reads and drain
             # the final unterminated line before recording the exit status.
-            stream = _EngineStream(task_id, echo=echo)
-            while chunk := process.stdout.read1(4096):
+            stream = _EngineStream(task_id, echo=echo and not native_console)
+            source = process.stderr if native_console else process.stdout
+            while chunk := source.read1(4096):
                 stream.feed(chunk)
             stream.flush()
             code = process.wait()

@@ -92,6 +92,7 @@ class VirtualEnvManager:
         enable_mirror=True,
         skip_install=False,
         mirror_source=None,
+        prompt_update=True,
     ):
         self._environment_lock = threading.RLock()
         self.is_windows = platform.system() == "Windows"
@@ -114,7 +115,7 @@ class VirtualEnvManager:
 
         # Respect the user's selected manager when checking the existing env.
         # Only explicit `auto` may discover either uv or conda.
-        if not self.skip_install:
+        if not self.skip_install and prompt_update:
             try:
                 maybe_prompt_existing_user_update(
                     env_tool=self.default_env_tool,

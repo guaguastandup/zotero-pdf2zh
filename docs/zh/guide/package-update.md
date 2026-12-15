@@ -2,12 +2,12 @@
 
 4.3.0 适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。旧版 **4.2.0** 安装包以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
 
-Zotero PDF2zh 从 **v4.1.0** 起将 **Server/插件源码更新** 与 **Python 翻译环境更新** 分开处理。当前版本在已有 conda/uv 环境里**直接安装依赖**，不再创建 staging 或 backup 环境。
+[Server 启动时按 Y 更新](./installation.md)只更新 Server。插件由 Zotero 管理。本页介绍单独的 Python 翻译环境更新。
 
 ::: tip 当前更新方式
-- 已有环境：在 `zotero-pdf2zh-next-venv` 里直接 `pip` / `uv pip` 安装。
+- 4.3.3 的托管 uv 环境会在备用目录安装并验证 pdf2zh_next，成功后才切换。请保留带 `.alt` 的目录。Conda 仍在原环境更新。
 - Windows Conda 会先查 `<env>\\python.exe`，找不到时再用 `conda run -n ... python` 询问真实路径。
-- 以前残留的 `*-staging` / `*-backup` 环境会在更新时清理，翻译只使用正式环境。
+- 旧版留下的 `*-staging` 和 `*-backup` 与正在使用的备用目录不同。
 - 托管环境不会继承系统 `PYTHONPATH` / `PYTHONHOME`；代理、CUDA 和 PATH 等其他设置保持不变。
 - 如果发现 `pydantic_core` 等关键二进制依赖损坏或来自全局 Python，会重新安装完整依赖，而不是继续使用混合环境。
 :::

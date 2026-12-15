@@ -41,6 +41,7 @@ class BitstringHealthTests(unittest.TestCase):
             "pydantic_core._pydantic_core",
             "bitstring",
             "pymupdf",
+            "openai",
         ):
             module = types.ModuleType(name)
             module.__file__ = str(

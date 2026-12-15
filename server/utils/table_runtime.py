@@ -6,7 +6,7 @@ replaced by an upstream table-policy API when one becomes available.
 
 import copy
 import logging
-from utils.hook_report import record as report_effect
+from utils.hook_report import emit_marker, record as report_effect
 import re
 import shutil
 from pathlib import Path
@@ -81,14 +81,15 @@ def warn_native_table_fallback():
     )
     # 短标记走 stdout, server 端翻译成任务消息, 用户知道降级原因。
     report_effect("tables", "native")
-    print("[ZOTERO:TABLE-SKIP] native")
+    emit_marker("[ZOTERO:TABLE-SKIP] native")
 
 
-def prepare_table_runtime_command(command):
+def prepare_table_runtime_command(command, *, native_console=False):
     from utils.chat_providers import FLAG as CHAT_FLAG, parse_provider
     from utils.bing_edge import FLAG as EDGE_FLAG
     if (
-        CHAT_FLAG not in command
+        not native_console
+        and CHAT_FLAG not in command
         and EDGE_FLAG not in command
         and FLAG not in command
         and REFERENCE_FLAG not in command
@@ -102,9 +103,13 @@ def prepare_table_runtime_command(command):
     if CHAT_FLAG in args:
         i = args.index(CHAT_FLAG)
         chat = args[i:i+2]
-        if len(chat) != 2 or "--openai" not in args:
+        from utils.free_routes import ROUTES
+        if len(chat) != 2 or ROUTES.get(chat[1], "--openai") not in args:
             raise ValueError("Invalid chat provider")
-        parse_provider(chat[1])
+        if chat[1] not in ROUTES:
+            parse_provider(chat[1])
+        elif EDGE_FLAG in args:
+            raise ValueError("Conflicting free translation routes")
         del args[i:i+2]
     edge = EDGE_FLAG in args
     if edge:
@@ -127,7 +132,7 @@ def prepare_table_runtime_command(command):
             raise ValueError("Missing table mode")
         mode = parse_table_mode(args[index + 1])
         del args[index : index + 2]
-    if not chat and not edge and not mode and not reference_skip and not flash_patch and not math_compat:
+    if not native_console and not chat and not edge and not mode and not reference_skip and not flash_patch and not math_compat:
         return args
     if not args:
         raise ValueError("Missing engine command")

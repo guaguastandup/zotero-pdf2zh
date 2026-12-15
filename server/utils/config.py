@@ -8,6 +8,7 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
+from utils.chat_providers import BASE, GO, INDEX, provider_config, provider_argument, generation_options
 from utils.table_mode import parse_table_mode, validate_table_runtime
 
 from utils.config_map import (
@@ -351,13 +352,24 @@ class Config:
                 raw_api[field] = ''
             if not isinstance(raw_api[field], str):
                 raise ValueError(f"LLM API 的 {field} 必须是文本。")
-        from utils.chat_providers import BASE, GO, provider_config, provider_argument, generation_options
+        if self.engine == pdf2zh_next and self.service == "hybrid-free" and not raw_api.get("apiType"):
+            raw_api = dict(configMode="replace", model="Bilibili → Bing (Edge)")
+            self.qps = min(3, self.qps)
+            self.pool_size = min(self.pool_size or self.qps, self.qps)
+            self.disable_glossary = True
+            self.save_auto_extracted_glossary = False
         if self.engine == pdf2zh_next and self.service in BASE and not raw_api.get("apiType"):
             if self.service == GO:
                 self.go_generation = generation_options(raw_api.get('extraData') or {})
             self.chat_provider = provider_argument(self.service, raw_api)
             raw_api = provider_config(self.service, raw_api)
-            self.qps = self.pool_size = self.thread_num = 1
+            if self.service == INDEX:
+                # Zero workers means "follow QPS", never a zero rate.
+                if max(self.qps, self.pool_size) > 5:
+                    self.qps = self.pool_size = min(5, self.qps, self.pool_size or self.qps)
+                self.thread_num = self.pool_size or self.qps
+            else:
+                self.qps = self.pool_size = self.thread_num = 1
         self.api_type = raw_api.get('apiType')
         if self.api_type not in (None, '', 'openai-compatible'):
             raise ValueError("不支持的 LLM API 接口类型。")
@@ -490,6 +502,18 @@ class Config:
                 settings = toml.load(str(source_file))
                 # This also covers keyless services without an API config map.
                 self._configure_next_glossary(settings)
+                if self.service == "hybrid-free" and self.engine_service == "bing":
+                    settings["translation"].update(glossaries="null", qps=self.qps)
+                if getattr(self, 'chat_provider', None) == INDEX:
+                    # Keep the temporary file consistent with --qps, even with
+                    # an old config that specifies separate glossary workers.
+                    translation = settings['translation']
+                    translation['qps'] = self.qps
+                    for field, bound in (('term_qps', self.qps),
+                                         ('term_pool_max_workers', self.pool_size or self.qps)):
+                        value = translation.get(field)
+                        if str(value).isdigit() and int(value) > bound:
+                            translation[field] = bound
                 pdf_settings = settings.setdefault('pdf', {})
                 pdf_settings.pop('watermark_output_mode', None)
                 if self.ocr or self.auto_ocr or self.skip_scanned_detection:

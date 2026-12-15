@@ -32,9 +32,12 @@ class PackageTests(unittest.TestCase):
             output = root / 'dist/server.zip'
             package.build(root, output)
             with zipfile.ZipFile(output) as archive:
-                self.assertEqual(set(archive.namelist()), set(public))
+                self.assertEqual(set(archive.namelist()), set(public) | {'server/upgrade-files.json'})
                 self.assertEqual(archive.read('server/Start-Server.cmd'), b'@echo off\r\nexit /b 0\r\n')
-                for name in ('Start-Server.command', 'Start-Server.desktop'):
+                import json, hashlib
+                hashes = json.loads(archive.read('server/upgrade-files.json'))
+                self.assertEqual(hashes, {n[7:]: hashlib.sha256(archive.read(n)).hexdigest() for n in public})
+                for name in ('Start-Server.command', 'Start-Server.desktop', 'Update-Server.command'):
                     info = archive.getinfo('server/' + name)
                     self.assertEqual(info.create_system, 3)
                     self.assertEqual(info.external_attr >> 16, 0o100755)

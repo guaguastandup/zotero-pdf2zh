@@ -1070,6 +1070,7 @@
       // Localize view data only. Keep the original task payload for log export,
       // language changes, and clients that share the same running Server.
       const EN_DIAGNOSIS = {
+        FREE_POOL_UNAVAILABLE: ["Neither Bilibili nor Bing (Edge) returned a usable translation.", "Retry later or choose another service. No API key is needed."],
         FREE_RATE_LIMIT: ["The free service limited translation requests (HTTP 429).", "Try again later or switch services. No API key or reinstall is needed."],
         FREE_FORBIDDEN: ["The free service rejected the translation request (HTTP 403).", "Try again later or switch services. No reinstall is needed."],
         ASSET_DISK_FULL: ["BabelDOC ran out of disk space while saving resources.", "Free space on the drive containing the resource cache and retry. Translation has not started."],
@@ -1081,6 +1082,7 @@
         ASSET_NETWORK_FAILED: ["The network connection failed while downloading BabelDOC resources.", "Check the network and proxy settings and try again. Translation has not started."],
         ENGINE_EXIT_WITHOUT_OUTPUT: ["The engine exited with code 0, but some requested PDFs were missing or empty.", "Copy the task log for this task before submitting it again."],
         OUTPUT_INCOMPLETE: ["Some requested PDFs were missing or empty.", "Copy the task log for this task before submitting it again."],
+        OPENAI_SDK_INCOMPLETE: ["OpenAI Python package import failed.", "Restart the updated Server to check and repair the managed environment. If it fails again, copy the installation log. Your API key does not need to change."],
         PYMUPDF_IMPORT_FAILED: ["The translation engine could not load PyMuPDF.", "Check PyMuPDF in the engine environment. For managed environments, restart the Server to try automatic repair."],
         ASSET_PREPARATION_FAILED: ["First-use resources are not ready.", "Retry later. If the download fails again, check the task log."],
         API_KEY_MISSING: ["The translation engine did not receive an API key.", "In Zotero Settings → PDF2zh → LLM API Configuration, enter your provider’s key and activate the matching service."],
@@ -1119,7 +1121,7 @@
         return res;
       }
       function serviceLabel(id) {
-        const names = { "index-translate": "Bilibili Index-Translate", "opencode-go": "OpenCode Go", silicon: "SiliconFlow", siliconflow: "SiliconFlow", siliconflowfree: "SiliconFlow Free", "bing-edge": "Bing (Edge)", bing: "Bing", google: "Google", openailiked: currentLang === "zh" ? "OpenAI 兼容接口" : "OpenAI-compatible" };
+        const names = { "hybrid-free": "Hybrid Free", "index-translate": "Bilibili Index-Translate", "opencode-go": "OpenCode Go", silicon: "SiliconFlow", siliconflow: "SiliconFlow", siliconflowfree: "SiliconFlow Free", "bing-edge": "Bing (Edge)", bing: "Bing", google: "Google", openailiked: currentLang === "zh" ? "OpenAI 兼容接口" : "OpenAI-compatible" };
         return Object.hasOwn(names, id) ? names[id] : id || "-";
       }
       function modelLabel(item) {
@@ -1151,6 +1153,16 @@
         "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译": "This BabelDOC version has not been verified for enhanced tables. Using the default table layout.",
       };
       function taskMessage(item) {
+        if (item.finished && item.hybridStats && ["完成", "success"].includes(item.status)) {
+          const s = item.hybridStats;
+          const counts = "Bilibili " + s.bilibili + " · Bing " + s.bing;
+          return (currentLang === "zh" ? "已生成文件。有效返回（含连通检查） " : "Files ready. Valid results (including checks) ") + counts +
+            (s.unresolved ? (currentLang === "zh" ? " · 未取得有效译文 " + s.unresolved + " 次，请检查有无漏译。" : " · " + s.unresolved + " unsuccessful. Check for untranslated passages.") : "");
+        }
+        if (!item.finished && item.hybridRoute === "bing-edge" && item.progress < 95) {
+          const provider = "Bing (Edge)";
+          return currentLang === "zh" ? "最近一次由 " + provider + " 补译，后续仍优先使用 Bilibili。" : "Last fallback: " + provider + ". Bilibili remains first.";
+        }
         if (!item.finished && item.retryNotice) return item.retryNotice + (currentLang === "zh" ? " 后自动重试，请勿重复提交。" : " until automatic retry. Do not resubmit.");
         const raw = String(item.message || item.error || "");
         if (currentLang === "zh") return raw;

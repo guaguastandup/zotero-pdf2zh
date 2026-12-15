@@ -99,7 +99,7 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(output.count("Server Python:"), 1, output)
             cwd, args, version = json.loads((folder / "probe.json").read_text())
             self.assertEqual(Path(cwd).resolve(), folder.resolve())
-            self.assertEqual(args, ["--reuse-running", "--update-mode=notify", "--port=8891"])
+            self.assertEqual(args, ["--reuse-running", "--update-mode=prompt", "--port=8891"])
             self.assertEqual(version, [3, 12])
 
 
@@ -178,4 +178,4 @@ class AutomaticMirrorTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 7)
                 self.assertIn("ustc.edu.cn", lines[3])
                 self.assertIn("--offline", lines[3])
-                self.assertIn("server.py --reuse-running --update-mode=notify --port=8891", lines[3])
+                self.assertIn("server.py --reuse-running --update-mode=prompt --port=8891", lines[3])

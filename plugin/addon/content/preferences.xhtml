@@ -65,6 +65,16 @@
                 Open web monitor
             </html:button>
         </hbox>
+        <html:div
+            id="zotero-prefpane-__addonRef__-components"
+            class="pref-note"
+            style="
+                white-space: pre-line;
+                margin: 6px 0 10px;
+                overflow-wrap: anywhere;
+            "
+            role="status"
+        />
         <!-- 设置翻译的目标语言和源语言 -->
         <hbox align="center" flex="1">
             <html:label
@@ -229,6 +239,7 @@
                             value="siliconflowfree"
                             label="SiliconFlow Free"
                         />
+                        <menuitem value="hybrid-free" label="Hybrid Free" />
                         <menuitem
                             value="index-translate"
                             label="Bilibili Index-Translate"
@@ -274,6 +285,12 @@
             </hbox>
         </hbox>
 
+        <html:p
+            id="zotero-prefpane-__addonRef__-hybrid-free-note"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-hybrid-free-note"
+        />
         <html:p
             id="zotero-prefpane-__addonRef__-index-translate-note"
             class="pref-note"

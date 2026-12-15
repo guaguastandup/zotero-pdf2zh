@@ -143,6 +143,7 @@ pref-openai-compatible =
     .label = OpenAI 兼容接口
 pref-load-error = PDF2zh 的部分设置未能加载。请关闭设置窗口后重新打开。可在「帮助 → 报告错误」中查看详情，无需提交。
 
-pref-index-translate-note = 实验性服务。提取的文本将发送至 Bilibili 公网翻译，无需密钥，默认关闭思考。
+pref-hybrid-free-note = 每段优先由哔哩哔哩翻译。遇到限流、超时或无效译文时，仅将未完成的段落交给备用服务。默认备用服务为微软 Bing (Edge)。此模式不使用术语表。
+pref-index-translate-note = 实验性服务。提取的文本将发送至 Bilibili 公网翻译，无需密钥，默认关闭思考。 建议 3–5 QPS。QPS 或 Pool Size 超过 5 时，两项均取 5 与两项正数设置中的最小值。Pool Size 为 0 时跟随 QPS。
 
 pref-opencode-go-note = 实验性服务。OpenCode Go 面向编程助手，请确认订阅允许文档翻译。使用 Go 专用密钥，可能消耗额度。

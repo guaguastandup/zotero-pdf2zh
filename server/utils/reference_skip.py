@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import logging
-from utils.hook_report import record as report_effect
+from utils.hook_report import emit_marker, record as report_effect
 import re
 from importlib.metadata import PackageNotFoundError, version
 
@@ -55,10 +55,10 @@ def warn_native_fallback() -> None:
         "参考文献跳过仅验证 pdf2zh-next 2.9.0/BabelDOC 0.6.4 和 2.10.2/(0.7.1、0.8.2)；"
         "当前环境未经验证，本次使用原生翻译（不会修改安装的引擎）。",
     )
-    # 短标记走 stdout, server 端据此更新任务消息, 用户在 Zotero 里就能
+    # 短标记单独发给 Server, 用于更新任务消息, 用户在 Zotero 里就能
     # 看到"为什么开关没生效"; 长日志会被 rich 按终端宽度折行, 不能当信号。
     report_effect("references", "native")
-    print("[ZOTERO:REF-SKIP] native")
+    emit_marker("[ZOTERO:REF-SKIP] native")
 
 
 def _normalize(text: str) -> str:
@@ -353,7 +353,7 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
                 ratio * 100, len(skipped), total,
             )
             report_effect("references", "fuse")
-            print("[ZOTERO:REF-SKIP] fuse")
+            emit_marker("[ZOTERO:REF-SKIP] fuse")
             return frozenset()
     logger.info(
         "Reference Skip: %s section(s), %s paragraph(s) preserved",
@@ -362,11 +362,11 @@ def find_reference_paragraph_ids(document) -> frozenset[int]:
     # 只在真的保留了段落时上报; 空集(无参考文献/已被保险丝拦下)无需打扰用户。
     report_effect("references", "applied" if skipped else "none", count=len(skipped))
     if skipped:
-        print(f"[ZOTERO:REF-SKIP] ok:{len(skipped)}")
+        emit_marker(f"[ZOTERO:REF-SKIP] ok:{len(skipped)}")
     elif not sections:
         # 用户明确开启了跳过却一个标题都没识别到: 静默会让用户以为开关
         # 坏了(实际是本篇样式不匹配)。给一条可操作的提示。
-        print("[ZOTERO:REF-SKIP] none")
+        emit_marker("[ZOTERO:REF-SKIP] none")
     return frozenset(skipped)
 
 

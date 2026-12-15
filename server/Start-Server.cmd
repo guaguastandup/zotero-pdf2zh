@@ -53,7 +53,7 @@ goto :finish
 exit /b %errorlevel%
 
 :run_server
-"%launcher_uv%" run --offline --isolated --no-project --python 3.12 --with-requirements requirements.txt python -E -s -X utf8 server.py --reuse-running --update-mode=notify %*
+"%launcher_uv%" run --offline --isolated --no-project --python 3.12 --with-requirements requirements.txt python -E -s -X utf8 server.py --reuse-running --update-mode=prompt %*
 set "result=%errorlevel%"
 :finish
 popd

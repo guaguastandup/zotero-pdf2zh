@@ -143,6 +143,7 @@ pref-openai-compatible =
     .label = Compatible OpenAI
 pref-load-error = Certains paramètres PDF2zh n’ont pas pu être chargés. Fermez puis rouvrez les paramètres. Si le problème persiste, consultez le rapport d’erreurs dans le menu Aide.
 
-pref-index-translate-note = Expérimental. Le texte extrait est envoyé à Bilibili sans clé ni raisonnement.
+pref-hybrid-free-note = Bilibili traite chaque paragraphe en premier. En cas de limitation, de délai dépassé ou de réponse invalide, seuls les passages non traduits sont transmis au service de secours, par défaut Microsoft Bing (Edge). Aucun glossaire n’est utilisé.
+pref-index-translate-note = Expérimental. Le texte extrait est envoyé à Bilibili sans clé ni raisonnement. Essayez 3 à 5 QPS. Si le QPS ou la taille du pool dépasse 5, les deux prennent la plus petite valeur entre 5 et les réglages positifs. À 0, la taille du pool suit le QPS.
 
 pref-opencode-go-note = Expérimental. Go cible les agents de programmation. Vérifiez que votre abonnement autorise la traduction. Clé Go requise, quota consommé.

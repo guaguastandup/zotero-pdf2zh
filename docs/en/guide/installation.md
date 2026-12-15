@@ -4,19 +4,19 @@
 Use desktop Zotero 7–11 and a writable folder. The bundled launcher prepares uv, Python and dependencies. Follow [Quick start](./quick-start.md) to install and translate one page. The commands below are for manual setups and troubleshooting.
 :::
 
-Version 4.3.2 targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. Version **4.2.0** uses BabelDOC 0.7.1. Check the version you downloaded. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
+Version 4.3.3 targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. Version **4.2.0** uses BabelDOC 0.7.1. Check the version you downloaded. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
 
-This guide covers 4.3.2. For other versions, check the bundled configuration. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
+This guide covers 4.3.3. For other versions, check the bundled configuration. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
 
 ::: warning Windows Conda users
 Use **v4.1.1** or later. v4.1.0 looked for Conda Python at `<env>\\Scripts\\python.exe` and could treat a healthy environment as broken. The correct path is `<env>\\python.exe` at the environment root.
 :::
 
-By default, version 4.3.2 prepares the managed `pdf2zh_next` environment and checks its assets in the background after startup. The first translation with this engine waits for the assets. Warmup requires no PDF or translation API call. Keep the Server window open. The Server stays accessible if warmup fails.
+By default, version 4.3.3 prepares the managed `pdf2zh_next` environment and checks its assets in the background after startup. The first translation with this engine waits for the assets. Warmup requires no PDF or translation API call. Keep the Server window open. The Server stays accessible if warmup fails.
 
 ## 1. Download the Server
 
-Download `server.zip` from the same GitHub Release as the plugin. If the download fails, use the [4.3.2 fallback](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.2/server.zip) for version 4.3.2. The Gitee mirror may lag behind GitHub. Check both versions before starting.
+Download `server.zip` from the same GitHub Release as the plugin. If the download fails, use the [4.3.3 fallback](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.3/server.zip) for version 4.3.3. The Gitee mirror may lag behind GitHub. Check both versions before starting.
 
 ```text
 https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
@@ -110,34 +110,37 @@ Version 4.2.0 may wait until the first translation to prepare the environment. T
 2. Finds or creates the managed environment.
 3. Checks PyPI, USTC, TUNA, Aliyun and any custom index.
 4. Installs the engine and dependencies specified by the Server package.
-5. Validates dependencies and DeepSeek V4 thinking support. Version 4.3.2 also warms up BabelDOC assets.
+5. Validates dependencies and DeepSeek V4 thinking support. Version 4.3.3 also warms up BabelDOC assets.
 
 If installation fails, retry later with `python update_packages.py`.
 
 ## 6. Upgrading from an older version
 
-If an existing uv or conda translation environment is found, the new Server asks once whether to perform a safe refresh:
+### Normal updates
 
-```text
-Existing Python translation environment detected
-Current pdf2zh_next: ...
+1. Finish active jobs and stop the Server. Open **Start-Server** as usual. From 4.3.3, an interactive terminal asks when a newer release is available.
+2. Type **`Y` and press Enter** to check the package, back up changed files, migrate settings and start the new Server in the same terminal. Type `N` or press Enter to skip the update.
+3. Zotero updates the plugin separately. Check for updates in **Tools → Plugins** or install the matching XPI. Use **Check connection** in the plugin settings to verify the versions. Older Servers may need a few seconds to report engine versions.
 
-[Y] Check and update (recommended)
-[N] Keep current environment
+### Older launchers that only show a notification
 
-Choose [Y/n]:
-```
+For the first upgrade from 4.1.9 through 4.3.2, **keep the old Server running** so the new launcher can identify its folder.
 
-Press Enter to select `Y`.
+1. Extract the new `server.zip` outside the original directory. Run the new `Start-Server-Windows.cmd`, `Start-Server-macOS.command` or `Start-Server-Linux.desktop`.
+2. Check that the displayed folder is your trusted installation. Finish all jobs and close the old Server window. Type `Y` and press Enter in the new window.
+3. Keep using the original shortcut after the upgrade. Your settings, translations, glossaries and logs stay in place.
 
-The update path is:
+### Recovering from an interruption
 
-```text
-install in the current conda/uv environment
-→ validation
-```
+- A download or integrity check failure leaves the installed files untouched. If the new Server fails its startup check, the updater attempts to restore the backup. After a crash, reopen the original launcher first.
+- Only if the original folder cannot be detected or startup fails, keep the original directory and backups, close the Server and run `Update-Server.cmd` (macOS or Linux, `sh ./Update-Server.command`) from a separate fresh package. Provide the original directory when prompted.
+- Containers and noninteractive services do not wait for input. Continue using your container update process for Docker.
 
-Staging / backup environments are no longer created. If you choose `N`, other supported capabilities continue to work. Both enabling and disabling DeepSeek V4 thinking require a capable runtime. The Server checks before an API request and asks you to update if the controls are unsupported.
+### Translation runtime
+
+An interactive startup may prompt if the installed versions differ from the tested versions. Select `Y` to update dependencies or `N` to keep the current environment. Some features require newer dependencies.
+
+Managed uv installations of pdf2zh_next prepare and validate an alternate environment before switching. Allow extra disk space and keep folders ending in `.alt`. Conda still updates in place. The updater checks the Server via `/health`. Engine and BabelDOC asset checks run at startup.
 
 To retry later:
 

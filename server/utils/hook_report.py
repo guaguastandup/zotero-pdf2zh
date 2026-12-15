@@ -3,12 +3,28 @@ from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
+import sys
 import tempfile
 
 ENV = "ZOTERO_PDF2ZH_REPORT_DIR"
 COUNTERS = {"references": ("count",), "tables": ("count", "preserved"),
             "math": ("count", "rules", "fonts")}
 STATES = {"none", "native", "applied", "ocr", "fuse", "rotated"}
+
+
+def emit_marker(message):
+    """Keep machine-readable hook events out of the shared Windows console."""
+    pipe = sys.__stderr__
+    if os.environ.get("ZOTERO_NATIVE_CONSOLE") == "1" and pipe and not pipe.isatty():
+        # table_runner reserves the original stderr for the per-job observer.
+        # A spawned worker has no access to the CLI's live cursor position.
+        try:
+            pipe.write("\n" + message + "\n")
+            pipe.flush()
+        except (OSError, ValueError):
+            pass
+        return
+    print(message, flush=True)
 
 
 def record(kind, status, **counts):

@@ -98,14 +98,14 @@ jobs:
           gh release upload ${{ github.ref_name }} plugin/build/zotero-pdf-2-zh.xpi --clobber
           gh release upload ${{ github.ref_name }} server.zip --clobber
 
-      - name: Preserve maintainer credit in generated notes
+      - name: Credit contributors to this release series
+        if: "!contains(github.ref_name, '-')"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           notes="$RUNNER_TEMP/release-notes.md"
-          gh release view "$GITHUB_REF_NAME" --json body --jq .body > "$notes"
-          if ! grep -qw '@guaguastandup' "$notes"; then
-            printf '\nMaintained by @guaguastandup.\n' >> "$notes"
-            gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
-          fi
+          python tools/release_contributors.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > "$notes"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
 
       - name: Notify release
         uses: apexskier/github-release-commenter@v1

@@ -4,6 +4,10 @@ FLAG = "--zotero-bing-edge"
 ENDPOINT = "https://edge.microsoft.com/translate/translatetext"
 
 
+class InvalidResponse(RuntimeError):
+    pass
+
+
 def translate(self, text, rate_limit_params=None):
     if not text.strip():
         return text
@@ -21,7 +25,7 @@ def translate(self, text, rate_limit_params=None):
             return result
     except (ValueError, TypeError, KeyError, IndexError):
         pass
-    raise RuntimeError("BingEdgeInvalidResponse: no translated text")
+    raise InvalidResponse("BingEdgeInvalidResponse: no translated text")
 
 
 def install_bing_edge():

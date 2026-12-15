@@ -2,6 +2,19 @@
 # guaguastandup
 # zotero-pdf2zh
 import os
+
+# A previous update may have been interrupted between module replacements.
+# Restore before importing the engine, config or Flask application.
+_trial_start = False
+if __name__ == "__main__":
+    from update_server import PENDING, recover_on_start
+    _here = os.path.dirname(os.path.abspath(__file__))
+    if os.path.lexists(os.path.join(_here, PENDING)):
+        try:
+            _trial_start = recover_on_start(_here)
+        except Exception as error:
+            raise SystemExit(f"恢复未完成，已保留备份 / Recovery incomplete, backup retained: {error}")
+
 from flask import Flask, request, jsonify, send_file, Response, g
 from werkzeug.serving import WSGIRequestHandler
 import base64
@@ -20,6 +33,8 @@ from utils.hook_report import job_report
 from utils.venv import VirtualEnvManager
 from utils.environment_lifecycle import (
     ENGINE_ENV_NAMES,
+    _installation_lock,
+    managed_runtime_health,
     find_existing_environment,
     format_versions,
     pdf2zh_next_meets_minimum,
@@ -42,7 +57,7 @@ import threading
 import uuid    # 用于生成任务唯一标识
 from datetime import datetime  # 用于记录任务开始/结束时间
 # 导入自动更新模块
-from utils.auto_update import check_for_updates, fetch_and_show_notices, perform_update_optimized
+from utils.auto_update import check_for_updates, download_and_start, fetch_and_show_notices
 from utils.update_interaction import source_update_requested, update_mode
 # 导入任务管理器（用于 index.html 前端进度显示）
 from utils.task_manager import task_manager
@@ -137,7 +152,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.3.2"
+__version__ = "4.3.3"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -364,6 +379,9 @@ class PDFTranslator:
 
     def __init__(self, args):
         self._args = args
+        self.next_runtime = {"state": "checking" if args.enable_venv and not self._uses_winexe() else "external"}
+        self._runtime_probe_lock = threading.Lock()
+        self._checked_python = None
         self.asset_warmup = AssetWarmup()
         self.app = Flask(__name__)
         max_jobs = getattr(args, 'max_concurrent_jobs', None)
@@ -374,7 +392,8 @@ class PDFTranslator:
         if max_jobs is not None:
             task_manager.configure_concurrency(clamp_max_concurrent_jobs(max_jobs))
         if args.enable_venv:
-            self.env_manager = VirtualEnvManager(config_path[venv], venv_name, args.env_tool, args.enable_mirror, args.skip_install, args.mirror_source)
+            self.env_manager = VirtualEnvManager(config_path[venv], venv_name, args.env_tool, args.enable_mirror, args.skip_install, args.mirror_source,
+                                                  prompt_update=not getattr(args, "source_update_offered", False))
         self.cropper = Cropper()
         python = getattr(args, 'wenyi_python', None)
         bridge_url = getattr(args, 'wenyi_bridge_url', None)
@@ -477,6 +496,7 @@ class PDFTranslator:
             'status': 'ok',
             'version': __version__,
             'message': 'PDF2zh Server is running',
+            'nextRuntime': getattr(self, 'next_runtime', {'state': 'external'}),
             'outputDir': os.path.abspath(output_folder),
             'tableModes': list(TABLE_MODES),
             'referenceSkip': True,  # Protocol support; engine version checked per job.
@@ -485,7 +505,7 @@ class PDFTranslator:
             'supportsGlossaryUpload': True,
             'customServices': True,
             'bingEdge': self._supports_bing_edge(),
-            'chatProviders': ['index-translate', 'opencode-go'] if self._supports_bing_edge() else [],
+            'chatProviders': ['index-translate', 'opencode-go', 'hybrid-free'] if self._supports_bing_edge() else [],
             'requestScopedConfig': True,
         }), 200
 
@@ -699,6 +719,11 @@ class PDFTranslator:
         # Engines write derived files before publish(), so leave room here for
         # their language, layout, glossary and job-ID suffixes or prefixes.
         limit = 255 - 64
+        if sys.platform == "win32":
+            # Allow for the job UUID and a long product suffix. Byte limiting
+            # is conservative for UTF-16 and preserves the existing hash scheme.
+            used = len(str(Path(output_folder).resolve()).encode("utf-16-le")) // 2
+            limit = min(limit, max(32, 259 - used - 80))
         encoded = name.encode('utf-8')
         if len(encoded) <= limit:
             return name
@@ -706,7 +731,7 @@ class PDFTranslator:
         # cropping. Distinguish papers that share the same long title prefix.
         ending = next((s for s, _ in cls._PRODUCT_SUFFIXES if lower_name.endswith(s)), '.pdf')
         tail = '-' + hashlib.sha256(encoded).hexdigest()[:12] + name[-len(ending):]
-        prefix = encoded[:limit - len(tail.encode('utf-8'))].decode('utf-8', errors='ignore')
+        prefix = encoded[:max(0, limit - len(tail.encode('utf-8')))].decode('utf-8', errors='ignore')
         return prefix.rstrip() + tail
 
     def process_request(self, task_id=None):
@@ -1326,7 +1351,7 @@ class PDFTranslator:
                     reason = "ASSET_TIMEOUT"
                 else:
                     cause = classify_error_message(line)["errorCode"]
-                    if cause in ("PYMUPDF_IMPORT_FAILED", "BITSTRING_INCOMPATIBLE"):
+                    if cause in ("PYMUPDF_IMPORT_FAILED", "BITSTRING_INCOMPATIBLE", "OPENAI_SDK_INCOMPLETE"):
                         reason = cause
                     elif cause == "NETWORK_CONNECTION_FAILED" and reason == "ASSET_PREPARATION_FAILED":
                         reason = "ASSET_NETWORK_FAILED"
@@ -1384,6 +1409,11 @@ class PDFTranslator:
                     payload['userMessage'] = '本次需要的双语译文 PDF（Dual）缺失或为空。'
                 elif len(missing) == 1 and missing[0].lower().endswith(('.mono.pdf', '-mono.pdf')):
                     payload['userMessage'] = '本次需要的单语译文 PDF（Mono）缺失或为空。'
+            if payload["errorCode"] == "FREE_POOL_UNAVAILABLE":
+                reason = str(task_meta.get("hybridReason") or "")
+                if re.fullmatch(r"Bilibili=(?:HTTP-\d{3}|timeout|network|invalid) Bing=(?:HTTP-\d{3}|timeout|network|invalid)", reason):
+                    payload["hybridReason"] = reason
+                    payload["userMessage"] += " " + reason
             if payload["errorCode"].startswith(("FREE_", "API_", "NETWORK_")):
                 label = FREE_SERVICES.get(service) or {
                     "opencode-go": "OpenCode Go", "deepseek": "DeepSeek", "openai": "OpenAI", "silicon": "SiliconFlow",
@@ -1965,18 +1995,60 @@ class PDFTranslator:
         if not self._args.enable_venv or self._uses_winexe():
             return
         self.asset_warmup.check_cancelled(task_id)
-        python, env = self.env_manager.get_python_and_env(pdf2zh_next)
-        self.asset_warmup.prepare(python, env, task_id=task_id)
+        try:
+            python, env = self.env_manager.get_python_and_env(pdf2zh_next)
+            self._check_next_runtime(python, env)
+        except TaskCancelledError:
+            raise
+        except Exception:
+            self.next_runtime = {**self.next_runtime, "state": "environment-error"}
+            raise
+        try:
+            self.asset_warmup.prepare(python, env, task_id=task_id)
+        except AssetWarmupError:
+            self.next_runtime = {**self.next_runtime, "state": "warmup-error"}
+            raise
+        if self.next_runtime.get("state") != "ready":
+            self.next_runtime = {**self.next_runtime, "state": "ready"}
+            logger.info(console_text("翻译环境自检通过，BabelDOC 资源已就绪。", "Engine checks passed. BabelDOC assets are ready."))
+
+    def _check_next_runtime(self, python, env):
+        # Keep /health cheap. Startup and the first request can race.
+        with self._runtime_probe_lock:
+            if self._checked_python == python and self.next_runtime.get("state") != "environment-error":
+                return
+            versions = read_versions(python, pdf2zh_next)
+            # Normal managed installs have already run this check in VirtualEnvManager.
+            if self._args.skip_install:
+                ok, reason = managed_runtime_health(pdf2zh_next, python)
+                if not ok:
+                    raise RuntimeError(reason)
+            self.next_runtime = {
+                "state": "checking", "pdf2zhNext": versions.get("pdf2zh-next"),
+                "babeldoc": versions.get("BabelDOC"), "pymupdf": versions.get("PyMuPDF"),
+            }
+            probe = subprocess.run(
+                [str(python), "-I", "-B", "-X", "utf8", "-c", "import pdf2zh_next"],
+                cwd=root_path, env=env, capture_output=True, timeout=90,
+            )
+            if probe.returncode:
+                detail = probe.stderr.decode("utf-8", "replace").strip()
+                raise RuntimeError("pdf2zh_next: " + sanitize_log_text(detail or str(probe.returncode)))
+            self._checked_python = python
+            logger.info(console_text("翻译环境自检 | %s | PyMuPDF、OpenAI SDK 导入正常",
+                                     "Engine checks | %s | PyMuPDF and OpenAI SDK imported"), format_versions(versions))
 
     def _warmup_default_engine(self):
         try:
             self._prepare_next_assets()
         except TaskCancelledError:
             pass
+        except AssetWarmupError as exc:
+            logger.warning("%s", str(exc).rstrip().rsplit("\n", 1)[-1])
         except Exception as exc:
             logger.warning(console_text(
-                "首次翻译资源尚未就绪，Server 仍可使用；下次翻译将重新检查: %s",
-                "First-use resources are not ready. The server will check again on the next translation. Details: %s",
+                "翻译环境初始化失败，Server 仍可使用；下次翻译将重新检查: %s",
+                "Engine setup failed. The Server will check again on the next translation. Details: %s",
             ), exc)
 
     def _run_winexe(self, cmd, cwd, env, task_id, attach_console):
@@ -2019,6 +2091,14 @@ class PDFTranslator:
                 raise ValueError("Bing (Edge) requires the local pdf2zh_next Python engine.")
             from utils.bing_edge import FLAG as EDGE_FLAG
             cmd.append(EDGE_FLAG)
+        from utils.free_routes import ROUTES, HYBRID
+        if ROUTES.get(config.service) == '--' + config.engine_service:
+            if self._supports_bing_edge():
+                cmd.extend([CHAT_FLAG, config.service])
+            elif config.service == HYBRID:
+                raise ValueError("Hybrid Free requires the local pdf2zh_next Python engine.")
+            if config.service == HYBRID:
+                glossary_path = None
         if glossary_path:
             cmd.extend(['--glossaries', glossary_path])
         # pdf2zh-next reads known PDF2ZH_ variables and ignores unknown ones.
@@ -2138,6 +2218,8 @@ class PDFTranslator:
                         # Flask 先打印 Running on，再进入服务循环。稍等一下，
                         # 让这行出现在它下面。
                         time.sleep(0.2)
+                        if _trial_start and (Path(root_path) / PENDING).exists():
+                            continue
                         print(console_text(
                             "\n✅ Server 已就绪，可以在 Zotero 里开始翻译了。翻译期间请不要关闭此窗口。\n",
                             "\n✅ Server ready. Start translating in Zotero and keep this window open.\n",
@@ -2212,7 +2294,16 @@ if __name__ == '__main__':
     parser.add_argument('--max_concurrent_jobs', type=int, default=None, help='最大并发执行翻译任务数（默认读取 config/server_prefs.json 或 1，也可在网页端随时切换）')
     parser.add_argument('--log-level', type=str.upper, choices=['DEBUG', 'INFO', 'WARNING', 'ERROR'], default='INFO', help='日志级别 (默认 INFO；排查问题时可设为 DEBUG)')
     parser.add_argument('--log-file', default=None, help='额外的结构化日志路径。不填时，终端输出仍写入 logs/server.log')
+    parser.add_argument('--upgrade-from-package', nargs='?', const='', metavar='OLD_SERVER')
     args = parser.parse_args()
+    if args.upgrade_from_package is not None:
+        from update_server import main as upgrade
+        sys.exit(upgrade(args.upgrade_from_package))
+    from update_server import offer_running_upgrade, restore_launcher_permissions, wait_for_server
+    try:
+        restore_launcher_permissions(root_path)
+    except OSError as exc:
+        logger.warning("Launcher permissions: %s", exc)
     if args.max_concurrent_jobs is None:
         saved_jobs = load_server_prefs(config_folder).get('max_concurrent_jobs')
         args.max_concurrent_jobs = clamp_max_concurrent_jobs(saved_jobs if saved_jobs is not None else 1)
@@ -2279,6 +2370,13 @@ if __name__ == '__main__':
             f"✅ PDF2zh Server {existing_version} is already running at http://127.0.0.1:{resolved_port}.",
         ))
         if existing_version != __version__:
+            try:
+                upgraded = offer_running_upgrade(root_path, observed_outputs.get(resolved_port),
+                                                  existing_version, __version__, resolved_port)
+            except (OSError, RuntimeError, ValueError) as exc:
+                sys.exit(console_text(f"未完成原地更新：{exc}", f"In-place update did not finish: {exc}"))
+            if upgraded is not None:
+                sys.exit(wait_for_server(upgraded, __version__))
             print(console_text(
                 f"⚠️ 当前目录为 {__version__}，本次未启动。请先在原窗口停止旧版 Server，再双击新版启动器。",
                 f"⚠️ This copy ({__version__}) did not start. Stop the previous Server in its original window, then launch this copy again.",
@@ -2452,10 +2550,11 @@ if __name__ == '__main__':
     print(console_text("💡 请保持此窗口开启，翻译期间请勿关闭\n", "💡 Keep this window open while translating.\n"))
 
     # 5. 拉取仓库通知（失败则跳过，不影响启动）
-    try:
-        fetch_and_show_notices(__version__, args.update_source)
-    except Exception:
-        pass
+    if not _trial_start:
+        try:
+            fetch_and_show_notices(__version__, args.update_source)
+        except Exception:
+            pass
 
     # 6. 启动时自动检查 Server 源码更新
     if update_mode() != 'off':
@@ -2467,13 +2566,39 @@ if __name__ == '__main__':
                 f"🎉 发现新版本！当前版本: {local_v}, 最新版本: {remote_v}",
                 f"🎉 Server update available: {local_v} → {remote_v}",
             ))
+            args.source_update_offered = True
             if source_update_requested():
-                perform_update_optimized(root_path, __version__, expected_version=remote_v, update_source=args.update_source)
+                try:
+                    updated_server = download_and_start(root_path, local_v, remote_v, args.update_source, args.port)
+                except (Exception, KeyboardInterrupt) as exc:
+                    if (Path(root_path) / PENDING).exists():
+                        sys.exit(console_text(f"更新中断，已保留备份，请重新启动以恢复：{exc}",
+                                              f"Update interrupted. Backup retained. Restart to recover: {exc}"))
+                    from utils.auto_update import _server_version_from_file
+                    if _server_version_from_file(__file__) != __version__:
+                        sys.exit(console_text("安装目录已变化，请重新启动。", "Installation changed. Please restart."))
+                    print(console_text(f"⚠️ 更新未完成，继续启动原版 {local_v}。原因：{exc}",
+                                       f"⚠️ Update did not finish. Starting the original {local_v}. Reason: {exc}"))
+                else:
+                    sys.exit(wait_for_server(updated_server, remote_v))
             else:
                 print(console_text("👌 继续使用当前 Server 版本。", "👌 Keeping the current server version."))
 
     # 7. 配置迁移 + 正常启动。VirtualEnvManager 会在这里对已有用户
     #    每个 Server 版本最多询问一次是否安全更新翻译环境。
-    prepare_path()
+    if not _trial_start:
+        with _installation_lock(Path(config_folder)):
+            if (Path(root_path) / PENDING).exists():
+                sys.exit(console_text("更新尚未完成，请重新启动。", "An update is pending. Restart the Server."))
+            prepare_path()
+    else:
+        # The parent owns the install lock and has already migrated the config.
+        os.makedirs(output_folder, exist_ok=True)
+        args.debug = False
     translator = PDFTranslator(args)
+    if _trial_start:
+        @translator.app.before_request
+        def wait_for_update_commit():
+            if request.path != "/health" and (Path(root_path) / PENDING).exists():
+                return jsonify(status="updating"), 503
     translator.run(args.host, args.port, debug=args.debug)

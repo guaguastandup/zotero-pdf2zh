@@ -222,6 +222,7 @@ export class PDF2zhHelperFactory {
                 }
                 if (
                     (glossaryStored || glossaryPath) &&
+                    task.config.next_service !== "hybrid-free" &&
                     task.config.engine === "pdf2zh_next" &&
                     (task.endpoint === "translate" ||
                         ((task.endpoint === "compare" ||
@@ -664,7 +665,9 @@ export class PDF2zhHelperFactory {
             const wantsProvider =
                 config.engine === "pdf2zh_next" &&
                 !wantsCustomService &&
-                ["index-translate", "opencode-go"].includes(provider);
+                ["hybrid-free", "index-translate", "opencode-go"].includes(
+                    provider,
+                );
             if (
                 wantsProvider &&
                 provider === "opencode-go" &&
@@ -787,7 +790,13 @@ export class PDF2zhHelperFactory {
                 delete requestBody.skipReferences;
             }
             // 如果有激活的 LLM API 配置，添加到请求中
-            if (llmApiConfig) {
+            delete requestBody.hybridUseGLM;
+            if (wantsProvider && provider === "hybrid-free") {
+                delete requestBody.llm_api;
+                delete requestBody.glossaryCsv;
+                requestBody.disableGlossary = "true";
+                requestBody.saveGlossary = "false";
+            } else if (llmApiConfig) {
                 requestBody.llm_api = llmApiConfig;
             }
             const options = {
@@ -919,23 +928,30 @@ export class PDF2zhHelperFactory {
             )
                 continue;
             const noticeKey = `${serverUrl}|${warning}`;
-            if (this.serverWarningsShown.has(noticeKey)) {
+            const incompleteHybrid =
+                warning.startsWith("Hybrid Free 有部分请求");
+            if (!incompleteHybrid && this.serverWarningsShown.has(noticeKey)) {
                 continue;
             }
             this.serverWarningsShown.add(noticeKey);
             const savedKey = warning.match(
                 /^未收到插件下发的 (.+?) API Key.*复用/,
             );
-            const text = savedKey
-                ? getString("warning-saved-key", {
-                      args: { service: savedKey[1] },
-                  })
-                : warning;
+            const text = incompleteHybrid
+                ? getString("hybrid-check-result")
+                : savedKey
+                  ? getString("warning-saved-key", {
+                        args: { service: savedKey[1] },
+                    })
+                  : warning;
             ztoolkit.log("[server warning]", text);
             new ztoolkit.ProgressWindow(getString("operation-progress-title"), {
                 closeOtherProgressWindows: false,
             })
-                .createLine({ text, type: "fail" })
+                .createLine({
+                    text,
+                    type: incompleteHybrid ? "default" : "fail",
+                })
                 .show();
         }
     }
@@ -1269,11 +1285,14 @@ export class PDF2zhHelperFactory {
                 onRunning?.({
                     percent: Number.isFinite(raw) ? raw : 0,
                     message:
-                        typeof task.retryNotice === "string" && task.retryNotice
-                            ? task.retryNotice +
-                              " " +
-                              getString("engine-retrying")
-                            : String(task.message || task.status || ""),
+                        task.hybridRoute === "bing-edge" && raw < 95
+                            ? getString("hybrid-fallback")
+                            : typeof task.retryNotice === "string" &&
+                                task.retryNotice
+                              ? task.retryNotice +
+                                " " +
+                                getString("engine-retrying")
+                              : String(task.message || task.status || ""),
                 });
             }
             await Zotero.Promise.delay(1000);

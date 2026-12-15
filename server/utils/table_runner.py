@@ -1,14 +1,82 @@
 """Run the installed pdf2zh_next engine with optional runtime policies."""
 
 import json
+import os
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 
+class _ConsoleMirror:
+    """Let Rich write directly to the console and send a copy to Server."""
+
+    def __init__(self, console, diagnostics):
+        self.console = console
+        self.diagnostics = diagnostics
+        self.rich_console = None
+        self.viewport = None
+        self.frames = None
+
+    def follow_window(self, rich_console):
+        # Adapt the renderer to the window. Never resize the user's terminal.
+        from utils.windows_console import native_frames
+        self.frames = native_frames()
+        self.rich_console = rich_console
+        self._sync_size()
+
+    def _sync_size(self):
+        try:
+            cols, rows = os.get_terminal_size(self.console.fileno())
+        except (OSError, ValueError, AttributeError):
+            return
+        if cols > 0 and rows > 0 and (cols, rows) != self.viewport:
+            self.viewport = cols, rows
+            self.rich_console.size = (max(1, cols - 1), rows)
+            if self.frames:
+                self.frames.reset()
+
+    def __getattr__(self, name):
+        return getattr(self.console, name)
+
+    def write(self, text):
+        rewind = ""
+        if self.rich_console is not None:
+            self._sync_size()
+            if self.frames:
+                try:
+                    rewind = self.frames.rewind(text)
+                except (OSError, ValueError):
+                    self.frames = None
+        result = self.console.write(rewind + text)
+        if self.diagnostics is not None:
+            try:
+                self.diagnostics.write(text)
+                self.diagnostics.flush()
+            except (OSError, ValueError):
+                # Losing the observer must not stop a translation.
+                self.diagnostics = None
+        return result if not rewind else max(0, result - len(rewind))
+
+    def writelines(self, lines):
+        for line in lines:
+            self.write(line)
+
+
+# Windows spawn imports this script as __mp_main__. Hook markers use the
+# original stderr directly, so they cannot interrupt the main Rich display.
+if (__name__ in ("__main__", "__mp_main__")
+        and os.environ.get("ZOTERO_NATIVE_CONSOLE") == "1"
+        and sys.stdout is not None and sys.stderr is not None and not sys.stderr.isatty()):
+    sys.stdout = sys.stderr = _ConsoleMirror(sys.stdout, sys.stderr)
+
+
 def main():
     from importlib.metadata import distribution
+
+    if sys.platform == "win32" and isinstance(sys.stdout, _ConsoleMirror):
+        from rich import get_console
+        sys.stdout.follow_window(get_console())
 
     from utils.table_process import install_table_process_policy
     from utils.table_mode import parse_table_mode
@@ -47,7 +115,11 @@ def main():
     if sys.argv[1:2] == [CHAT_FLAG]:
         sys.argv.pop(1)
         provider = sys.argv.pop(1)
-        if parse_provider(provider)[0] == GO and '--config-file' in sys.argv:
+        from utils.free_routes import ROUTES
+        if provider in ROUTES:
+            if ROUTES[provider] not in sys.argv or edge:
+                raise ValueError("Unexpected free translation route")
+        elif parse_provider(provider)[0] == GO and '--config-file' in sys.argv:
             # Keep stop sequences out of argv and pass settings to spawned workers.
             path = Path(sys.argv[sys.argv.index('--config-file') + 1]).with_suffix('.go.json')
             if path.is_file():

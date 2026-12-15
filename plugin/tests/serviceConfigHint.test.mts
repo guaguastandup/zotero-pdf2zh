@@ -26,6 +26,7 @@ function visible(
             },
         },
         config: { addonRef: "pdf2zh" },
+        renderComponents() {},
         getPref: (key: string) => prefs[key],
         llmApiManager: {
             getActiveLLMApiByService: (name: string) =>
@@ -63,6 +64,7 @@ test("keyless services do not ask for an API key", () => {
         "siliconflowfree",
         "bing",
         "bing-edge",
+        "hybrid-free",
         "google",
         "ollama",
         "xinference",

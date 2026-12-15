@@ -143,6 +143,7 @@ pref-openai-compatible =
     .label = OpenAI-compatible
 pref-load-error = Some PDF2zh settings could not load. Close and reopen Settings. If the problem persists, check Help → Report Errors for details.
 
-pref-index-translate-note = Experimental. Extracted text goes to Bilibili. No key needed. Thinking is off.
+pref-hybrid-free-note = Bilibili is tried first for each paragraph. Only unresolved text goes to a fallback after a rate limit, timeout or invalid result. The default fallback is Microsoft Bing (Edge). No glossary is used.
+pref-index-translate-note = Experimental. Extracted text goes to Bilibili. No key needed. Thinking is off. Try 3–5 QPS. If QPS or Pool Size exceeds 5, both use the lowest of 5 and the positive settings. Pool Size 0 follows QPS.
 
 pref-opencode-go-note = Experimental. Go is intended for coding agents. Check that your plan allows document translation. Requires a Go key and uses quota.

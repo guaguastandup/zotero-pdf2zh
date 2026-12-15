@@ -118,11 +118,24 @@ attention mechanism,注意力机制
 
 愿意配置自己 API 的用户可以试用智谱 GLM-4.7-Flash。官方提供免费调用，需要用户注册 BigModel 并创建自己的 API Key。在「LLM API 配置管理」中选择 `zhipu`，填写 Key 和模型 `glm-4.7-flash`，激活并保存，再在当前 `pdf2zh_next` 引擎的翻译服务下拉框选择 `zhipu`。先用一页原文验证，QPS 和并发按账号实际限制设置。[官方公告](https://www.zhipuai.cn/zh/news/148) · [开放平台](https://bigmodel.cn/) · [模型文档](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)
 
+## Hybrid Free（4.3.3 测试功能）
+
+在插件中选择本地 Python 版 `pdf2zh_next`，再选择 **Hybrid Free**。首次使用建议用一页非敏感文档试译。无需配置 Key。
+
+- **每段都优先用哔哩哔哩。** 某段超时、返回无效译文或遇到服务故障时，仅该段交给 Bing (Edge) 补译。下一段重新尝试哔哩哔哩。遇到服务明确拒绝内容时不会转发。
+- 连续两次超时后，后续请求的连接和读取超时从 6 秒和 30 秒缩短至 2 秒和 5 秒。哔哩哔哩恢复响应后自动还原。Hybrid 不会调用其他服务的密钥。
+- **限流处理。** Hybrid 任务最高 3 QPS，必应最高 2 QPS。哔哩哔哩返回 429 时，对后续请求依次等待 3、6、12 秒。服务明确要求等待更久时遵守 `Retry-After`。剩余等待超过 30 秒时直接使用备用服务，避免整篇停滞。
+- **核对译文。** 终端中的 `--bing` 是引擎入口。查看 `[Hybrid Free] totals` 了解各服务返回有效译文的次数，含引擎连通检查，不含缓存命中。若 `unresolved` 大于零，请检查保留原文的段落。引擎生成的文件仍会交付。
+- **文档隐私。** 补译会把未完成的原文段落发给对应服务。只允许一家服务接收文本时，请直接选择该服务。Hybrid 不使用自定义术语表或自动术语提取。
+
 ## Bilibili Index-Translate 和 OpenCode Go
 
-请同时更新插件和 Server，选择本地 Python 版 `pdf2zh_next`，先用一页非敏感文档试译。建议从 1 QPS 开始。
+请同时更新插件和 Server，选择本地 Python 版 `pdf2zh_next`，先用一页非敏感文档试译。
 
 - **Bilibili Index-Translate** 直接在翻译服务中选择，无需填写密钥或单独启动代理。提取的文字会发往 B 站的在线服务。遇到限流请稍后重试。
+  - 建议使用 3–5 QPS。Pool Size 设为 0 表示跟随 QPS。
+  - 从 4.3.3 起，两项都不超过 5 时保持原值。任一项超过 5 时，两项都取 5、QPS 和非零 Pool Size 中的最小值。
+  - 例如，QPS 为 10、Pool Size 为 3 时，本次任务按 3 和 3 运行。插件保存的设置不变。
 - **OpenCode Go（实验性）** 面向编程助手。请先[确认订阅允许此用途](https://opencode.ai/docs/console/go/#where-can-i-use-it)。在 LLM API 配置中选择 OpenCode Go，填写 Go 专用密钥，选择支持 Chat Completions 的模型，保存并激活。模型列表能加载不代表密钥可用，翻译可能消耗订阅额度。
 
 在 OpenCode Go 的「思考模式」中，DeepSeek V4 系列默认请求关闭思考。选强度会开启思考，选「跟随模型默认值」则不发送思考参数。点击「获取模型列表」刷新可用档位。部分模型只提供强度设置，最终行为取决于服务端。

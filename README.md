@@ -78,9 +78,15 @@
 2. **完整解压**到一个你能写入、以后也不会随意移动的文件夹。
 3. 打开解压后的文件夹，找到 `server.py` 和 `requirements.txt`。如果还有一层 `server`，继续点进去。
 
-下载中断时可用 [4.3.2 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.2/server.zip)。
+下载中断时可用 [4.3.3 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.3/server.zip)。
 
 > [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。请使用上表的同版文件，避免新版插件连到旧 Server。
+
+#### 已安装用户怎么更新？
+
+**平时照常双击启动文件。** 从 4.3.3 起，发现新版时，终端会询问是否更新。输入 `Y` 并回车，等待新版在原窗口启动。输入 `N` 或直接回车可以继续使用当前版本。
+
+**第一次从 4.1.9～4.3.2 升级**，部分启动器只显示通知。请先让旧 Server 保持运行，完整解压新版到另一个文件夹，双击新版的 [Start-Server 启动文件](#start-server)。看到原安装目录后，等任务结束，关闭旧窗口，在新窗口确认目录无误后输入 `Y`。以后继续用原来的快捷方式即可。
 
 <a id="start-server"></a>
 
@@ -96,7 +102,7 @@
 
 - **第一次启动**会自动准备 uv、Python 3.12 和运行依赖。看到类似 `http://127.0.0.1:8890` 的地址就可以继续。
 - **翻译期间请保持 Server 窗口打开。** 下次使用只需再次双击，不用重新安装。
-- 提示「已有 Server 在运行」时，可以关闭新弹出的提示窗口，保留原来的服务窗口。刚更新过版本的朋友请先[确认启动的是新版](#update)。
+- 提示「已在运行」且版本一致时，可以关闭新窗口，保留原来的服务窗口。刚更新过版本的朋友请先[确认启动的是新版](#update)。
 
 <a id="try-translate"></a>
 
@@ -195,6 +201,7 @@
 | 类型 | 服务名称 | 特点与建议 |
 | --- | --- | --- |
 | **免 Key 体验** | SiliconFlow Free（`siliconflowfree`） | 免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。<br />1. 初次试译可保留插件默认 QPS<br />2. 此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持 pdf2zh_next 引擎 |
+| **免密钥（实验性）** | Hybrid Free | 选择本地 Python 版 `pdf2zh_next`。优先用哔哩哔哩，超时、限流或译文无效时由微软 Bing (Edge) 补译。仅使用这两家服务，不读取其他服务的密钥。可能漏译，请勿用于敏感文档。 |
 | **免密钥（实验性）** | Bilibili Index-Translate | 使用本地 Python 版 `pdf2zh_next`，选择后即可试译。提取的文字会发送至 B 站公网服务，请勿用于敏感文档。 |
 | **订阅服务（实验性）** | OpenCode Go | 在「LLM API 配置管理」中填写 Go 专用密钥并选择模型。请先[确认订阅允许文档翻译](https://opencode.ai/docs/console/go/#where-can-i-use-it)，使用会消耗额度。 |
 | **可选入口（实验性）** | Bing (Edge) | 需配套插件和本地 Python 版 `pdf2zh_next` Server。段落会发送给 Microsoft Edge 翻译服务，建议先试一页。原 Bing 设置保持不变。 |
@@ -379,7 +386,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 **启动 Server**
 
 ```sh
-uv run --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=notify
+uv run --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=prompt
 ```
 
 需要手动指定清华 PyPI 镜像时，在同一终端先执行对应的一行，再运行上述启动命令。
@@ -427,7 +434,7 @@ python server.py --env_tool=conda
 | `--enable_winexe` | 使用 Windows 预编译 exe（需配合 `--winexe_path`） | `False` |
 | `--env_tool` | `auto` 沿用已有 uv 或 Conda 环境，新建时优先 uv | `auto` |
 | `--reuse-running` | 发现已运行的本机 PDF2zh 服务时复用 | 手动启动默认关闭，双击启动器开启 |
-| `--update-mode` | `notify` 仅通知，`prompt` 交互询问，`off` 不检查 | 命令行 `prompt`，双击启动器 `notify` |
+| `--update-mode` | `notify` 仅通知，`prompt` 交互询问，`off` 不检查 | 命令行和双击启动器默认 `prompt`，Docker 默认 `notify` |
 
 <a id="docker"></a>
 
@@ -520,16 +527,27 @@ python server.py --enable_venv=False
 
 ## 🔄 从旧版更新
 
-**插件、Server 和 Python 翻译环境分别更新。** 只更新 XPI 不会改变电脑里运行的 Server 或 BabelDOC。
+### 正常更新
 
-1. 等当前翻译任务结束，关闭旧 Server。
-2. 保留旧目录，备份配置和译文。
-3. 打开 Zotero 的 **工具 → 插件**，检查更新，或[手动安装新版 XPI](#download)。
-4. 把同一版本的 `server.zip` 完整解压到新目录。
-5. 双击新目录里的[启动文件](#start-server)。
-6. 查看终端里的 Server 版本。仍显示旧版本时，先确认旧服务是否已经退出。
-7. 打开网页自检，核对引擎版本。已有环境提示升级时，按提示更新。
-8. 回到 Zotero 点击 **检查连接**，试译一页，确认附件能导入。
+1. 等任务结束，关闭 Server。下次照常双击 `Start-Server`，发现新版时终端会询问是否更新。
+2. 输入 **`Y` 并回车**。程序会核对版本和文件、备份受影响的文件、迁移配置，并在原端口启动新版。看到「Server 已就绪」后即可继续使用。输入 `N` 或直接回车则跳过本次更新。
+3. 插件由 Zotero 单独更新。在 **工具 → 插件** 检查更新，或安装同版 XPI。打开 PDF2zh 设置，点击「检查连接」核对插件、Server 和引擎版本。旧版自检可能需要几秒。
+
+### 旧启动器只显示通知，没有 Y/N
+
+4.1.9～4.3.2 的双击启动器只会通知。**这次先保留旧窗口**，让新版识别旧目录。
+
+1. 把新版 `server.zip` 完整解压到旧目录之外，双击新版的 `Start-Server-Windows.cmd` 或 `Start-Server-macOS.command`。Linux 使用 `Start-Server-Linux.desktop`。
+2. 看到旧版本和原安装路径后，先确认是自己的安装目录。等所有任务结束，关闭旧 Server 窗口，在新窗口输入 `Y` 并回车。请勿同时启动两个更新。
+3. 更新完成后继续使用原目录里的启动文件。已有配置、译文、术语表和日志留在原位置。
+
+### 更新中断怎么办？
+
+- 下载失败、文件校验不通过时，原安装保持不变。原地更新时，如果新版启动检查失败，程序会尝试恢复备份。断电或意外退出后，先重新打开原来的启动文件。
+- 仅在无法识别旧目录或无法正常启动时，保留原目录和备份，关闭服务，用单独解压的新版 `Update-Server.cmd`（macOS 或 Linux 使用 `sh ./Update-Server.command`）指定原目录进行修复。
+- Docker 和后台服务不会停下来等待输入。Docker 用户沿用容器更新方式。
+
+**4.3.3 的依赖更新**　已有的托管 uv 环境更新 pdf2zh_next 时，会在备用目录准备新版，检查通过后切换。请等任务结束再更新，并为备用环境预留磁盘空间。不要单独移动或删除带 `.alt` 的目录，它可能是正在使用的环境。Conda 和自管环境沿用原有更新方式。
 
 需要手动检查或更新时，在 Server 目录用能运行 Server 的 Python 环境执行。使用启动器的新用户通常无需运行这些命令。
 
@@ -546,7 +564,7 @@ python update_packages.py
 
 | 插件与 Server | pdf2zh_next | BabelDOC | 使用建议 |
 | --- | --- | --- | --- |
-| 4.3.0 – 4.3.2 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
+| 4.3.0 – 4.3.3 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
 | 4.2.0 | 2.10.2 | 0.7.1 | 可以继续使用配套环境。升级时请同时核对插件、Server 和引擎 |
 
 技术细节见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)、[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)和[依赖基线说明](./server/doc/dependency-baseline.md)。
@@ -582,6 +600,12 @@ python update_packages.py
 <a id="关于环境"></a>
 
 ### Windows 和环境报错
+
+#### 为什么虚拟环境没有出现在 Server 目录里？
+
+- Windows 下，默认启动器会优先复用可用的旧环境。预计安装路径过长时，新建或修复的 uv 环境会放在 `%LOCALAPPDATA%\PDF2zh\envs` 下，终端会显示实际位置。
+- 在同一目录更新 Server 可以继续使用这个环境。解压到不同目录的 Server 各自管理依赖，可能会分别占用磁盘空间。无需手动复制虚拟环境。
+- 只有新环境通过检查后才会从旧目录切换过去。配置、日志和译文仍保存在原来的位置。Conda 和自行管理的 Python 环境不受此规则影响。
 
 #### 提示缺少 Flask 或出现路径转义警告
 

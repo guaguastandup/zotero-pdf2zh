@@ -412,3 +412,24 @@ test("a missing paragraph is not conclusive evidence of a scan", () => {
         /扫描件/,
     );
 });
+
+test("OpenAI SDK import failure takes precedence over a generic warmup failure", () => {
+    const raw =
+        "ModuleNotFoundError: No module named 'openai.types.responses.response_computer_tool_call_output_screenshot_param'\nBabelDOC assets 资源准备未完成";
+    const original = (globalThis as any).Zotero.locale;
+    try {
+        for (const locale of locales) {
+            (globalThis as any).Zotero.locale = locale;
+            for (const errorCode of [
+                "ASSET_PREPARATION_FAILED",
+                "OPENAI_SDK_INCOMPLETE",
+            ]) {
+                const message = presentableError(raw, { errorCode });
+                assert.match(errorDialogSummary(message), /OpenAI/);
+                assert.ok(message.includes(raw));
+            }
+        }
+    } finally {
+        (globalThis as any).Zotero.locale = original;
+    }
+});

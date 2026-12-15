@@ -2,12 +2,12 @@
 
 Version 4.3.0 targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. Version **4.2.0** uses BabelDOC 0.7.1. Check the version you downloaded. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
 
-Since **v4.1.0**, Zotero PDF2zh keeps **Server/plugin source updates** separate from **Python translation environment updates**. The current release installs packages **in the existing conda/uv environment**. It no longer creates staging or backup environments.
+[Pressing Y during Server startup](./installation.md) updates the Server. Zotero manages plugin updates. This page covers the separate Python translation environment.
 
 ::: tip Current update flow
-- Existing environments: install with `pip` / `uv pip` inside `zotero-pdf2zh-next-venv`.
+- From 4.3.3, managed uv installations of pdf2zh_next validate a separate copy before switching. Keep folders ending in `.alt`. Conda updates in place.
 - Windows Conda first looks for `<env>\\python.exe`, then asks conda itself via `conda run -n ... python`.
-- Leftover `*-staging` / `*-backup` environments are removed during update. Translation uses only the canonical environment.
+- Older `*-staging` and `*-backup` directories are separate from the active environment.
 - Managed runtimes do not inherit system `PYTHONPATH` / `PYTHONHOME`; proxy, CUDA, PATH, and other unrelated settings are preserved.
 - If a critical native dependency such as `pydantic_core` is damaged or resolves from global Python, the updater reinstalls the complete dependency set instead of running a mixed environment.
 :::

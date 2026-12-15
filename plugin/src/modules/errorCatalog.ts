@@ -23,6 +23,10 @@ const RULES: Rule[] = [
             l.includes("no module named 'pymupdf'"),
     },
     {
+        code: "OPENAI_SDK_INCOMPLETE",
+        test: (l) => l.includes("no module named 'openai.types."),
+    },
+    {
         code: "ASSET_PREPARATION_FAILED",
         test: (l) => /babeldoc assets 资源准备(?:未完成|超时)/.test(l),
     },
@@ -160,8 +164,14 @@ const RULES: Rule[] = [
         test: (l) => l.includes("translate process did not finish in time"),
     },
     {
+        code: "FREE_POOL_UNAVAILABLE",
+        test: (l) => l.includes("hybridfreeunavailable"),
+    },
+    {
         code: "FREE_INVALID_RESPONSE",
-        test: (l) => l.includes("bingedgeinvalidresponse"),
+        test: (l) =>
+            l.includes("bingedgeinvalidresponse") ||
+            l.includes("googleinvalidresponse"),
     },
     {
         code: "PDF_RESOURCE_LIMIT",
@@ -262,11 +272,14 @@ export function presentableError(
     const needsTranslation =
         !chinese && /[\u4e00-\u9fff]/.test(serverMessage + serverHint);
     // 4.3.0 wrapped import errors in a generic asset failure.
-    if (
-        code === "ASSET_PREPARATION_FAILED" &&
-        classifyErrorFromText(raw, text).errorCode === "PYMUPDF_IMPORT_FAILED"
-    ) {
-        code = "PYMUPDF_IMPORT_FAILED";
+    if (code === "ASSET_PREPARATION_FAILED") {
+        const cause = classifyErrorFromText(raw, text).errorCode;
+        if (
+            cause === "PYMUPDF_IMPORT_FAILED" ||
+            cause === "OPENAI_SDK_INCOMPLETE"
+        ) {
+            code = cause;
+        }
     }
     const known =
         RULES.some((rule) => rule.code === code) ||
@@ -291,7 +304,7 @@ export function presentableError(
     ) {
         const label =
             typeof data.serviceLabel === "string" &&
-            /^(SiliconFlow ?Free|Bing(?: \(Edge\))?|Google|DeepSeek|OpenAI|SiliconFlow|Bilibili Index-Translate|OpenCode Go|(?:AliyunDashScope|Qwen-MT)(?: \(qwen[0-9.-][a-z0-9.-]{0,58}\))?)$/.test(
+            /^(SiliconFlow ?Free|Bing(?: \(Edge\))?|Google|DeepSeek|OpenAI|SiliconFlow|Hybrid Free|Bilibili Index-Translate|OpenCode Go|(?:AliyunDashScope|Qwen-MT)(?: \(qwen[0-9.-][a-z0-9.-]{0,58}\))?)$/.test(
                 data.serviceLabel,
             )
                 ? data.serviceLabel
@@ -301,6 +314,15 @@ export function presentableError(
                 ? label + " · " + classified.userMessage
                 : classified.userMessage,
         ];
+        if (
+            classified.errorCode === "FREE_POOL_UNAVAILABLE" &&
+            typeof data.hybridReason === "string" &&
+            /^Bilibili=(?:HTTP-\d{3}|timeout|network|invalid) Bing=(?:HTTP-\d{3}|timeout|network|invalid)$/.test(
+                data.hybridReason,
+            )
+        ) {
+            parts[0] += "\n" + data.hybridReason;
+        }
         const missing = (data.outputCheck as { missing?: unknown })?.missing;
         if (
             Array.isArray(missing) &&

@@ -143,6 +143,7 @@ pref-openai-compatible =
     .label = OpenAI 호환
 pref-load-error = PDF2zh 설정 일부를 불러올 수 없습니다. 설정 창을 닫았다가 다시 여세요. 문제가 계속되면 도움말 메뉴에서 오류 보고서를 확인하세요.
 
-pref-index-translate-note = 실험 기능입니다. 추출한 텍스트를 Bilibili에 전송합니다. 키가 필요 없으며 사고 모드는 꺼집니다.
+pref-hybrid-free-note = 각 문단은 Bilibili에서 먼저 번역합니다. 요청 제한, 시간 초과 또는 잘못된 결과가 발생하면 미완료 문단만 대체 서비스(기본값 Microsoft Bing (Edge))로 보냅니다. 용어집은 사용하지 않습니다.
+pref-index-translate-note = 실험 기능입니다. 추출한 텍스트를 Bilibili에 전송합니다. 키가 필요 없으며 사고 모드는 꺼집니다. 권장값은 3~5 QPS입니다. QPS나 풀 크기가 5를 넘으면 두 값 모두 5와 양수 설정값 중 최솟값으로 제한됩니다. 풀 크기 0은 QPS를 따릅니다.
 
 pref-opencode-go-note = 실험 기능입니다. Go는 코딩용입니다. 문서 번역이 허용되는지 확인하세요. Go 키가 필요하며 할당량을 사용합니다.

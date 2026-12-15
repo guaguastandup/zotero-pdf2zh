@@ -29,7 +29,11 @@ def _install_policies(mode, reference_skip, flash_patch=False, math_compat=False
     try:
         if provider:
             from utils.chat_providers import install_provider
-            restores.append(install_provider(provider))
+            from utils import free_routes
+            if isinstance(provider, str) and provider in free_routes.ROUTES:
+                restores.append(free_routes.install(provider))
+            else:
+                restores.append(install_provider(provider))
         if edge:
             from utils.bing_edge import install_bing_edge
             restores.append(install_bing_edge())

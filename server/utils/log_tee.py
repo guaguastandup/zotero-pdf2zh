@@ -146,12 +146,6 @@ def task_output(task_id):
     return ""
 
 
-# stdout and stderr share one physical console. Never move the cursor back
-# over a diagnostic or a different task's output.
-_console_lock = threading.RLock()
-_last_panel = None
-
-
 class TeeStream:
     """Transparent wrapper around sys.stdout / sys.stderr."""
 
@@ -160,10 +154,7 @@ class TeeStream:
         self._sink = sink
 
     def write(self, data):
-        global _last_panel
-        with _console_lock:
-            _last_panel = None
-            result = self._wrapped.write(data)
+        result = self._wrapped.write(data)
         try:
             if isinstance(data, bytes):
                 text = data.decode(getattr(self._wrapped, "encoding", None) or "utf-8", errors="replace")
@@ -173,21 +164,6 @@ class TeeStream:
         except Exception:
             pass
         return result
-
-    def draw_progress(self, owner, lines, size):
-        """Render a bounded VT panel without copying cursor commands to disk."""
-        global _last_panel
-        cols, rows = size
-        with _console_lock:
-            move = ""
-            if _last_panel and _last_panel[:2] == (owner, size):
-                move = f"\033[{_last_panel[2]}A"
-            visible = lines[-min(10, rows - 2):]
-            self._wrapped.write(move + "".join(
-                "\r\033[2K" + line[:cols - 2] + "\n" for line in visible
-            ))
-            self._wrapped.flush()
-            _last_panel = (owner, size, len(visible))
 
     def writelines(self, lines):
         for line in lines:

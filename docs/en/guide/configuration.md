@@ -108,11 +108,24 @@ An optional `tgt_lng` column limits an entry to a target language, such as `zh-C
 
 **Automatic glossary extraction is off by default starting in 4.3.1.** Leave **Disable automatic glossary extraction** checked to use only your CSV. To extract additional terms from the paper, clear that checkbox. You can then select **Save automatically extracted glossary**. Extraction may increase API usage and cost.
 
+## Hybrid Free (4.3.3, experimental)
+
+Select the local Python `pdf2zh_next` engine and **Hybrid Free**. Try a non-sensitive page first. No API key is required.
+
+- **Bilibili is first for each paragraph.** A timeout, server failure or unusable response sends only the affected paragraph to Microsoft Bing (Edge). The next paragraph starts with Bilibili again. Explicit content refusals are not forwarded.
+- After two timeouts, connection and read timeouts drop from 6 and 30 seconds to 2 and 5 seconds until Bilibili responds. Hybrid never uses your API keys.
+- **Rate limits.** Hybrid jobs use at most 3 QPS, and Bing at most 2. After a Bilibili 429, subsequent requests wait 3, 6 and then 12 seconds. Longer `Retry-After` instructions take precedence. If more than 30 seconds remain, fallback services handle the text during that interval.
+- **Checking results.** The engine uses `--bing` as an adapter. In the terminal, `[Hybrid Free] totals` counts valid results by service, including connection checks and excluding cache hits. If `unresolved` is positive, check the delivered PDF for untranslated passages.
+- **Privacy.** Each fallback receives the untranslated source paragraph. Select an individual service if only one provider may receive it. Hybrid uses neither a custom glossary nor automatic term extraction.
+
 ## Bilibili Index-Translate and OpenCode Go
 
-Update both the plugin and Server. Select the local Python version of `pdf2zh_next` and try one non-sensitive page at 1 QPS.
+Update both the plugin and Server. Select the local Python version of `pdf2zh_next` and try one non-sensitive page.
 
 - **Bilibili Index-Translate** sends extracted text to Bilibili. Select it directly in the service menu. No API key or separate proxy is needed. If rate limited, try again later.
+  - Try 3–5 QPS. Pool Size 0 follows QPS.
+  - From 4.3.3, if either setting exceeds 5, the Server sets both to the lowest of 5, QPS and any nonzero Pool Size. Otherwise it keeps both settings.
+  - For example, QPS 10 and Pool Size 3 become 3 and 3 for that job. Saved preferences stay unchanged.
 - **OpenCode Go (experimental)** is intended for coding agents. [Check that your plan allows this use](https://opencode.ai/docs/console/go/#where-can-i-use-it). In LLM API settings, select OpenCode Go, enter a Go key, choose a Chat Completions model, save and activate the configuration. Loading the public model list does not validate your key. Translation may consume your quota.
 
 Under OpenCode Go, DeepSeek V4 models request thinking off by default. Selecting an effort enables reasoning. “Use model default” sends no reasoning parameters. Fetch models to refresh the available levels. Some models only offer effort controls. The provider determines the actual behavior.

@@ -341,6 +341,9 @@ class JobLifecycleTest(unittest.TestCase):
             ("google", "Babeldoc translation error: d expected 2 operands, got 1.", "PDF_OPERATOR_INVALID"),
             ("google", "Babeldoc translation error: d expected 2 oper\nands, got 1.", "PDF_OPERATOR_INVALID"),
             ("silicon", "KeyError: 'SILICON_API_KEY'", "API_KEY_MISSING"),
+            ("google", "Google HTTP 429", "FREE_RATE_LIMIT"),
+            ("google", "GoogleInvalidResponse: no translated text", "FREE_INVALID_RESPONSE"),
+            ("hybrid-free", "HybridFreeUnavailable Bilibili=timeout Bing=HTTP-503", "FREE_POOL_UNAVAILABLE"),
             ("bing-edge", "BingEdgeInvalidResponse: no translated text", "FREE_INVALID_RESPONSE"),
             ("index-translate", "HTTP 429 Too Many Requests", "FREE_RATE_LIMIT"),
             ("opencode-go", "HTTP 401 Unauthorized", "API_AUTH_FAILED"),
@@ -481,6 +484,24 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertEqual(payload['errorCode'], 'OUTPUT_INCOMPLETE')
         self.assertNotIn('exitCode', payload)
         self.assertIsNone(payload['outputCheck']['observed'])
+
+    def test_hybrid_switch_recovery_and_exhaustion(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, dict(taskId=task_id, service="hybrid-free", progress=0))
+        self.addCleanup(task_manager.complete_task, task_id, "failed")
+        stream = execute._EngineStream(task_id)
+        stream.observe("translate 50/100[Hybrid Free] Bilibili HTTP-429 -> Bing (Edge)")
+        task = task_manager.get_task(task_id)
+        self.assertEqual(task["hybridRoute"], "bing-edge")
+        self.assertEqual(task["hybridReason"], "HTTP-429")
+        self.assertIsNone(task["engineEvidence"])
+        stream.observe("[Hybrid Free] Bilibili ready")
+        self.assertEqual(task_manager.get_task(task_id)["hybridRoute"], "index-translate")
+        stream.observe("[Hybrid Free] totals Bilibili=5 Bing=1 unresolved=0")
+        self.assertEqual(task_manager.get_task(task_id)["hybridStats"],
+                         {"bilibili": 5, "bing": 1, "unresolved": 0})
+        stream.observe("[Hybrid Free] unavailable Bilibili=timeout Bing=HTTP-503")
+        self.assertEqual(task_manager.get_task(task_id)["engineEvidence"], "FREE_POOL_UNAVAILABLE")
 
     def test_rich_redraws_do_not_bury_errors_or_repeat_completed_steps(self):
         task_id = str(uuid4())
