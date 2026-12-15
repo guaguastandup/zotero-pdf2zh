@@ -162,7 +162,10 @@ class WenyiCoreContractTests(unittest.TestCase):
                             "book_understanding": False,
                             "polish": False,
                             "review": False,
-                        }
+                        },
+                        # Differs from the preset (thinking on, high effort) so a
+                        # discarded override is visible.
+                        "model": {"thinking": False, "reasoning_effort": "low"},
                     },
                 }
             )
@@ -248,14 +251,27 @@ class WenyiCoreContractTests(unittest.TestCase):
             self.submit()
         self.assertEqual(sum(kind == "extract" for kind, _ in self.bridge.requests), 1)
         # Rich can wrap the bridge message across lines at the current console width.
+        # Core words the failure differently across releases; the bridge detail is stable.
         logs = [" ".join(path.read_text().split()) for path in self.adapter.task_root.glob("*/wenyi.log")]
-        self.assertTrue(any("session not found" in log and "404" in log for log in logs))
+        self.assertTrue(any("session not found" in log for log in logs))
         statuses = [
             json.loads(path.read_text())["status"]
             for path in self.adapter.task_root.glob("*/result.json")
         ]
         self.assertCountEqual(statuses, ["success", "failed"])
         self.assertEqual(len(list(self.adapter.output_root.iterdir())), 1)
+
+    def test_settings_pass_strict_validation_and_keep_model_choices(self):
+        from wenyi_core.config import Config as CoreConfig
+
+        attempt, _ = self.submit()
+        # The CLI rewrites settings it cannot validate, backs them up and falls
+        # back to defaults; the plugin's file must reach Core unchanged.
+        self.assertEqual(list(attempt.glob("config.yaml.backup-*")), [])
+        settings = CoreConfig.from_dict(json.loads((attempt / "config.yaml").read_text()))
+        options = settings.llm.models["deepseek/deepseek-flash"].options
+        self.assertIs(options["thinking"], False)
+        self.assertEqual(options["reasoning_effort"], "low")
 
     def test_saved_physical_address_is_resolved_without_metadata_rewrite(self):
         self.submit()
