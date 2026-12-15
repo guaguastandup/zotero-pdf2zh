@@ -156,6 +156,9 @@ class WindowsShortEnvTests(unittest.TestCase):
     def test_windows_real_uv_can_import_long_nested_file(self):
         import subprocess
         import sys
+        # subprocess starts uv with cwd=SERVER_ROOT. The short venv lives
+        # elsewhere, so creating its parent does not create the fixture's cwd.
+        self.root.mkdir(parents=True, exist_ok=True)
         with patch.dict(os.environ, UV_OFFLINE="1", UV_NO_CACHE="1"):
             directory, python = life._ensure_canonical_environment(self.engine, "uv", sys.executable)
         self.assertEqual(directory, self.target)
