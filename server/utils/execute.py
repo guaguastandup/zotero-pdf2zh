@@ -9,6 +9,7 @@ import threading
 from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
+from utils.engine_process import PipeTree
 from utils.error_catalog import FREE_SERVICES, classify_error_message
 from utils.log_tee import log_raw_text, sanitize_log_text
 from utils.logging_setup import get_logger, redact_command, redact_secrets
@@ -320,11 +321,58 @@ _RETRY_STATUS = re.compile(r"retrying.{0,300}?in([0-9.]+)secondsasit(?:raised|ra
 _HTTP_DENIED = re.compile(r"(?:httperror:|http|statuscode[:=]?|errorcode[:=]?)403\b|403(?:clienterror|forbidden)", re.I)
 
 
+# Rich redraws the entire table even when only its clock has changed.
+# Match complete progress rows only. A diagnostic containing a counter must
+# always survive, including repeated warnings and text after the counter.
+_RICH_ROW = re.compile(
+    r"(?P<label>translate|(?!(?:warning|error|critical|exception|retrying)\b)[\w .&/+-]{1,120}\(\d+/\d+\))\s"
+    r"[━─╸╺█▓▒░▉-▏=><.\-…\s]*?(?P<count>\d+/(?:\d+|…))"
+    r"(?P<times>(?:\s+[0-9:…-]+){0,2})", re.I
+)
+_RICH_CURSOR = re.compile(r"\x1b\[(?:\?25[lh]|\d*[AK])")
+
+
+def _windows_panel_available():
+    if sys.platform != "win32" or not getattr(sys.stdout, "draw_progress", None) or not sys.stdout.isatty():
+        return False
+    try:
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+        kernel = ctypes.windll.kernel32
+        handle = wintypes.HANDLE(msvcrt.get_osfhandle(sys.stdout.fileno()))
+        mode = wintypes.DWORD()
+        return bool(kernel.GetConsoleMode(handle, ctypes.byref(mode))
+                    and kernel.SetConsoleMode(handle, mode.value | 4))
+    except (ValueError, OSError, AttributeError):
+        return False
+
+
+def _panel_lines(counts, cols):
+    entries = list(counts.items())
+    main = [item for item in entries if item[0].lower() == "translate"]
+    steps = [item for item in entries if item[0].lower() != "translate"]
+    lines = []
+    for label, count in main + steps[-9:]:
+        current, total = count.split("/")
+        width = min(48, max(6, cols // 3))
+        filled = int(current) * width // max(1, int(total)) if total.isdigit() else 0
+        filled = min(width, filled)
+        bar = "#" * filled + "-" * (width - filled)
+        name = label[:max(1, cols - width - len(count) - 6)]
+        lines.append(f"{name} [{bar}] {count}")
+    return lines
+
+
 class _EngineStream:
     """Process complete lines so a chunk boundary cannot split a secret or error."""
     LIMIT = 1024 * 1024
 
-    def __init__(self, task_id, echo=True):
+    def __init__(self, task_id, echo=True, *, compact=True):
+        self.compact = compact
+        self.counts = {}
+        self.panel = object() if compact and echo and _windows_panel_available() else None
+        self.after_cr = False
         self.task_id = task_id
         self.echo = echo
         self.pending = bytearray()
@@ -393,6 +441,12 @@ class _EngineStream:
 
     def feed(self, chunk):
         for part in chunk.splitlines(keepends=True):
+            if self.compact:
+                # A CRLF pair may straddle two pipe reads.
+                if self.after_cr and part == b"\n":
+                    self.after_cr = False
+                    continue
+                self.after_cr = part.endswith(b"\r")
             if len(self.pending) + len(part) > self.LIMIT:
                 self.oversize = True
             if not self.oversize:
@@ -408,8 +462,28 @@ class _EngineStream:
         self.oversize = False
         if not text.endswith(("\r", "\n")):
             text += "\n"
-        _record_engine_text(text, self.task_id)
         clean = sanitize_log_text(text)
+        row = None
+        if self.compact:
+            row = _RICH_ROW.fullmatch(clean.strip()) if len(clean) < 4096 else None
+            if row:
+                label, count, times = row.groups()
+                # BabelDOC always uses 100 for its overall counter. Rich
+                # truncates that denominator in narrow consoles (77/…).
+                if label.lower() == "translate" and count.endswith("…"):
+                    count = count[:-1] + "100"
+                if self.counts.get(label) == count:
+                    return
+                if len(self.counts) >= 128 and label not in self.counts:
+                    self.counts.clear()
+                self.counts[label] = count
+                text = clean = f"{label} {count}{times}\n"
+            else:
+                # Cursor-up and erase commands must not overwrite earlier logs.
+                if not clean.strip() and (text.endswith("\r") or "\x1b" in text):
+                    return
+                text = _RICH_CURSOR.sub("", text).rstrip("\r\n") + "\n"
+        _record_engine_text(text, self.task_id)
         self.observe(clean)
         _parse_progress(clean, self.task_id)
         # Preserve terminal colors and in-place updates. The parent's tee
@@ -417,6 +491,11 @@ class _EngineStream:
         safe = redact_secrets(text)
         if self.echo and sys.stdout is not None:
             try:
+                if self.panel and row:
+                    size = _detect_terminal_size()
+                    sys.stdout.draw_progress(self.panel, _panel_lines(self.counts, size[0]), size)
+                    log_raw_text(safe)
+                    return
                 sys.stdout.write(safe.replace("\r\n", "\n"))
                 sys.stdout.flush()
                 return
@@ -651,7 +730,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         raise
     finally:
         os.close(slave_fd)
-    stream = _EngineStream(task_id)
+    stream = _EngineStream(task_id, compact=not getattr(sys.stdout, "isatty", lambda: False)())
     stopper = lambda: _terminate_process(process)
 
     try:
@@ -721,8 +800,10 @@ def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=
     with subprocess.Popen(
         cmd, cwd=cwd, env=child_env, creationflags=creationflags,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        start_new_session=sys.platform != "win32",
     ) as process:
-        stopper = lambda: _terminate_process(process)
+        tree = PipeTree(process)
+        stopper = tree.stop
         try:
             if task_id and not task_manager.set_stopper(task_id, stopper):
                 raise TaskCancelledError("用户已取消此任务。")
@@ -735,9 +816,10 @@ def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=
             code = process.wait()
             _record_engine_exit(task_id, code)
         except BaseException:
-            _terminate_process(process)
+            tree.stop()
             raise
         finally:
+            tree.close()
             if task_id:
                 task_manager.clear_stopper(task_id, stopper)
     task_manager.check_cancelled(task_id)

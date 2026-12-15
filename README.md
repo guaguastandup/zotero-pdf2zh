@@ -78,7 +78,7 @@
 2. **完整解压**到一个你能写入、以后也不会随意移动的文件夹。
 3. 打开解压后的文件夹，找到 `server.py` 和 `requirements.txt`。如果还有一层 `server`，继续点进去。
 
-下载中断时可用 [4.3.1 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.1/server.zip)。
+下载中断时可用 [4.3.2 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.2/server.zip)。
 
 > [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。请使用上表的同版文件，避免新版插件连到旧 Server。
 
@@ -546,7 +546,7 @@ python update_packages.py
 
 | 插件与 Server | pdf2zh_next | BabelDOC | 使用建议 |
 | --- | --- | --- | --- |
-| 4.3.0 / 4.3.1 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
+| 4.3.0 – 4.3.2 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
 | 4.2.0 | 2.10.2 | 0.7.1 | 可以继续使用配套环境。升级时请同时核对插件、Server 和引擎 |
 
 技术细节见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)、[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)和[依赖基线说明](./server/doc/dependency-baseline.md)。

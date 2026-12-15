@@ -1146,6 +1146,7 @@
         "正在拼接裁剪后的双语页面...": "Joining cropped bilingual pages…",
         "正在裁剪并拼接双语对照...": "Cropping and joining bilingual pages…",
         "正在拼接左右双语对照...": "Joining pages side by side…",
+        "正在结束已取消的任务，释放后将自动开始。": "Stopping a cancelled task. This task will start automatically when a slot is free.",
         "用户已取消此任务。": "Cancelled by the user.",
         "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译": "This BabelDOC version has not been verified for enhanced tables. Using the default table layout.",
       };
@@ -1157,7 +1158,7 @@
         if (raw.startsWith("参考文献跳过未生效")) return "References could not be skipped. Using the standard translation process.";
         const count = raw.match(/^成功生成 (\d+) 个文件$/);
         if (count) return "Files created: " + count[1];
-        return raw.replace(/^排队等待中（前方还有 (\d+) 个任务）\.\.\.$/, "Queued. Tasks ahead: $1")
+        return raw.replace(/^排队等待中（队列第 (\d+) 位）/, "Queue position: $1").replace(/^排队等待中（前方还有 (\d+) 个任务）\.\.\.$/, "Queued. Tasks ahead: $1")
           .replace(/^首次运行：正在使用 (\w+) 安装 (\w+) 翻译引擎环境.*$/, "Installing $2 using $1. This may take a few minutes.")
           .replace(/^检测到 (\w+) 环境缺少依赖，正在自动修复.*$/, "Repairing missing dependencies for $1…")
           .replace(/^正在裁剪页面 \(([\w-]+)\)\.\.\.$/, "Cropping pages ($1)…")

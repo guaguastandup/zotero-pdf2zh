@@ -606,7 +606,7 @@
         if (cleanService === "opencode-go") {
             if (base !== GO_URL)
                 return { kind: "error", message: t("testInvalidUrl") };
-            headers["User-Agent"] = "Zotero-PDF2zh/4.3.1";
+            headers["User-Agent"] = "Zotero-PDF2zh/4.3.2";
             headers["x-opencode-session"] = window.crypto.randomUUID();
             const controls = goParameters(targetModel, opts.goExtra || {});
             // Never turn a connection check into a full generation.

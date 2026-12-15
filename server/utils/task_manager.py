@@ -55,12 +55,16 @@ class TaskManager:
                 pass
 
     def _refresh_waiting_positions_locked(self):
+        stopping = any(self.is_cancelled(tid) for tid in self._running_ids)
         for idx, waiting_id in enumerate(self._waiting_queue, start=1):
             task = self.active_tasks.get(waiting_id)
             if task and not task.get("finished"):
                 task["status"] = "排队中"
                 task["queuePosition"] = idx
-                task["message"] = f"排队等待中（前方还有 {idx} 个任务）..."
+                task["message"] = (
+                    "正在结束已取消的任务，释放后将自动开始。"
+                    if stopping and idx == 1 else f"排队等待中（队列第 {idx} 位）..."
+                )
 
     @contextmanager
     def execution_slot(self, task_id):
@@ -72,7 +76,7 @@ class TaskManager:
             if len(self._running_ids) >= self._max_concurrent or self._waiting_queue[0] != task_id:
                 self._refresh_waiting_positions_locked()
                 pos = list(self._waiting_queue).index(task_id) + 1
-                self._emit_stage_log(task_id, f"进入执行队列（前方还有 {pos} 个任务）")
+                self._emit_stage_log(task_id, f"进入执行队列（队列第 {pos} 位）")
 
             try:
                 while True:
@@ -246,6 +250,7 @@ class TaskManager:
                 self._waiting_queue.remove(task_id)
                 self._refresh_waiting_positions_locked()
             self.complete_task(task_id, 'cancelled', message=message)
+            self._refresh_waiting_positions_locked()
             self._queue_cond.notify_all()
         self._emit_stage_log(task_id, message)
         if callable(stopper):

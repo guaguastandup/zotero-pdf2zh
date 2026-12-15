@@ -118,7 +118,7 @@ def install_provider(argument):
         original(self, *args, **kwargs)
         if str(self.client.base_url).rstrip('/') != BASE[service]:
             raise ValueError('Unexpected translation endpoint for ' + service)
-        headers = {'User-Agent': 'Zotero-PDF2zh/4.3.1', 'x-opencode-session': session}
+        headers = {'User-Agent': 'Zotero-PDF2zh/4.3.2', 'x-opencode-session': session}
         if service == INDEX:
             # Same translation options and client header as the public Index client.
             headers = {'User-Agent': 'Index-Translate-Client/1.0'}

@@ -1,5 +1,6 @@
 """Controlled races between cancellation, post-processing and result publication."""
 import base64
+import io
 import json
 import os
 import subprocess
@@ -480,6 +481,46 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertEqual(payload['errorCode'], 'OUTPUT_INCOMPLETE')
         self.assertNotIn('exitCode', payload)
         self.assertIsNone(payload['outputCheck']['observed'])
+
+    def test_rich_redraws_do_not_bury_errors_or_repeat_completed_steps(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, dict(taskId=task_id, service="siliconflowfree", progress=0))
+        self.addCleanup(task_manager.complete_task, task_id, "failed")
+        stream = execute._EngineStream(task_id)
+        out = io.StringIO()
+        with patch.object(execute.sys, "stdout", out):
+            stream.feed(b"translate 77/100\r")
+            for i in range(50):
+                frame = (f"\x1b[2K\x1b[1Atranslate ━━╸ 77/… 0:00:{i:02} -:--:--\r\n"
+                         "Parse PDF and Create Intermediate Representation (1/1) ━━━ 8/8 0:00:00\n"
+                         "DetectScannedFile (1/1) --- 8/8 0:00:00\r")
+                for byte in frame.encode():
+                    stream.feed(bytes([byte]))
+                if i == 1:
+                    stream.feed(b"WARNING: translate 77/100 HTTP 429\n" * 2)
+                    stream.feed(b"Retrying in 120 seconds as it raised RateLimitError: .\n")
+            self.assertEqual(task_manager.get_task(task_id)["engineEvidence"], "FREE_RATE_LIMIT")
+            self.assertIn("RateLimitError", execute.last_child_output(task_id))
+            stream.feed(b"translate 78/100\r\nERROR: translate 78/100 failed")
+            stream.flush()
+        output = out.getvalue()
+        self.assertEqual(output.count("DetectScannedFile"), 1)
+        self.assertEqual(output.count("Parse PDF"), 1)
+        self.assertEqual(output.count("WARNING:"), 2)
+        self.assertEqual(output.count("\n"), 8)
+        self.assertNotIn("\x1b", output)
+        self.assertIn("ERROR: translate 78/100 failed", output)
+        self.assertEqual(task_manager.get_task(task_id)["progress"], 78)
+        self.assertEqual(sum("DetectScannedFile" in x for x in execute.get_task_log_lines(task_id)), 1)
+
+    def test_pipe_progress_preserves_changes_and_resets_between_engines(self):
+        out = io.StringIO()
+        with patch.object(execute.sys, "stdout", out):
+            for _ in range(2):
+                execute.execute_with_pipes(
+                    [sys.executable, "-c", "print('Parse Page Layout (1/1) ━ 1/2\\n' * 3 + 'Parse Page Layout (1/1) ━ 2/2')"],
+                    os.environ, None)
+        self.assertEqual(out.getvalue().splitlines(), ["Parse Page Layout (1/1) 1/2", "Parse Page Layout (1/1) 2/2"] * 2)
 
     def test_stream_preserves_chunked_errors_and_keeps_secrets_out_of_reports(self):
         task_id = str(uuid4())
