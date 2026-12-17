@@ -93,7 +93,7 @@
 
 下载中断时可用 [4.3.5 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.5/server.zip)。
 
-> [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。请使用上表的同版文件，避免新版插件连到旧 Server。
+> [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。若版本不一致，请从 [GitHub 发布页](https://github.com/guaguastandup/zotero-pdf2zh/releases)下载同一版本的插件和 Server。
 
 #### 已安装用户怎么更新？
 
@@ -137,7 +137,7 @@
 - **翻译服务**按需要选一个。
   - 想免 Key 试译普通论文，又不想下载模型，选 **Hybrid Free**。保持默认设置即可，先用哔哩哔哩，失败时由 Bing 补译。
   - 希望论文留在自己的电脑上，确认 Server 在本机运行，单独选[腾讯混元 Hy-MT3（本地）](#hymt-local)。首次使用会下载约 2 GB 的文件。
-  - 已有 API Key，可以[配置自己的翻译服务](#services)。
+  - 已有 API Key？**按申请 Key 的平台选服务**。例如用硅基流动的 Key 调用 DeepSeek 模型，仍选 **SiliconFlow**。[填写并激活 API](#填写并激活自己的-api)
 - **近期建议暂时避开 SiliconFlow Free 和 Google**，有用户反馈限流或连接异常。
 - **源语言和目标语言**按论文选择。例如，英文论文译成中文就选 English → 简体中文。
 - **输出文件**想只看译文就选 Mono，想对照原文就选 Dual。
@@ -152,7 +152,7 @@
 > [!NOTE]
 > 正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。
 
-4.3.0 默认会提前检查字体和版面模型。资源还没准备好时，首篇任务会等待，不用重复提交。准备资源不会读取论文或消耗翻译额度。
+Server 默认会提前检查字体和版面模型。资源还没准备好时，首篇任务会等待，不用重复提交。准备资源不会读取论文或消耗翻译额度。
 
 <a id="agent-install"></a>
 
@@ -372,7 +372,7 @@
 7. 试译一页，确认译文能导入 Zotero。
 
 - 日后切换服务，直接在顶部的「翻译服务」里选。
-- 如果兼容接口明确拒绝 `max_tokens`，4.3.0 会自动改用 `max_completion_tokens` 再测一次。
+- 测试连接时，如果兼容接口明确拒绝 `max_tokens`，插件会自动改用 `max_completion_tokens` 再测一次。
 - 密钥默认打码，分享截图前仍请检查其他字段。
 
 ---
@@ -671,7 +671,7 @@ python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0
 
 ### 自行管理翻译环境
 
-4.3.0 推荐使用托管环境。`pdf2zh_next 2.10.2` 的上游依赖声明与 BabelDOC 0.8.2 存在版本约束差异，项目只对经过验证的组合做兼容处理。
+建议优先使用托管环境。`pdf2zh_next 2.10.2` 的上游依赖声明与 BabelDOC 0.8.2 存在版本约束差异，项目只对经过验证的组合做兼容处理。
 
 升级请使用 `python update_packages.py --engine pdf2zh_next`，不要只改下面的 BabelDOC 版本号。
 
@@ -733,7 +733,7 @@ python server.py --enable_venv=False
 - 下载失败、文件校验不通过时，原安装保持不变。原地更新时，如果新版启动检查失败，程序会尝试恢复备份。断电或意外退出后，先重新打开原来的启动文件。
 - Docker 和后台服务不会停下来等待输入。Docker 用户沿用容器更新方式。
 
-**4.3.4 的依赖更新**
+**托管环境的依赖更新（从 4.3.4 起）**
 
 - 已有的托管 uv 环境更新 pdf2zh_next 时，会在备用目录准备新版，检查通过后切换。
 - 请等任务结束再更新，并为备用环境预留磁盘空间。不要单独移动或删除带 `.alt` 的目录，它可能是正在使用的环境。
@@ -754,7 +754,7 @@ python update_packages.py
 
 | 插件与 Server | pdf2zh_next | BabelDOC | 使用建议 |
 | --- | --- | --- | --- |
-| 4.3.0 – 4.3.4 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
+| 4.3.0 – 4.3.5 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
 | 4.2.0 | 2.10.2 | 0.7.1 | 可以继续使用配套环境。升级时请同时核对插件、Server 和引擎 |
 
 技术细节见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)、[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)和[依赖基线说明](./server/doc/dependency-baseline.md)。
@@ -885,8 +885,8 @@ Server 能启动，仍可能找不到运行翻译引擎的 Python。先看终端
 ### 提问前，请先做这几件事
 
 1. 查一下[常见问题](#faq)和[已有 Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)，重复问题可能不再回复。
-2. 打开 Server 网页的「翻译任务」，找到失败的那篇 PDF，点击「复制本次日志」。也可以在 `server/logs/server.log` 中按失败时间查找完整记录。
-3. 如果启动就失败了，请把终端里第一条具体报错及前后几行保存为 txt。
+2. **翻译失败**　打开 Server 网页的「翻译任务」，找到对应的 PDF，点击「复制本次日志」，保存为 `.txt`。也可以打开 `server/logs/server.log`，复制本次翻译开始到报错结束的完整记录。
+3. **Server 启动失败**　请把终端从启动到报错结束的完整输出保存为 `.txt`，不要只截最后几行。
 4. 分享前遮住 API Key、Token、文件名、论文内容和个人路径。
 
 **可以照着这个格式提问**
@@ -897,11 +897,24 @@ Server 能启动，仍可能找不到运行翻译引擎的 Python。先看终端
 翻译引擎 / 翻译服务：
 在哪一步出了问题：
 已经试过哪些办法：
-附件：脱敏日志、插件设置和报错截图
+附件：完整日志（.txt，已隐藏敏感信息）、插件设置和报错截图
 ```
 
-- **GitHub Issues**：[提交问题 / 功能建议](https://github.com/guaguastandup/zotero-pdf2zh/issues)
-- **QQ 交流群**（1–10 群已满，入群口令 `github`）：**11 群 `1043819190`** ｜ **12 群 `635857533`** ｜ **13 群 `817752536`**
+[在 GitHub Issues 提交问题或功能建议](https://github.com/guaguastandup/zotero-pdf2zh/issues)
+
+### QQ 交流群
+
+**入群口令 `github`**，欢迎加入新开的 **14 群**！老群也会不定期空出名额，遇到满员可以换一个群试试。
+
+| 群 | 群号 | 群 | 群号 |
+| --- | --- | --- | --- |
+| **14 群** | **`1140672119`** | 13 群 | `817752536` |
+| 12 群 | `635857533` | 11 群 | `1043819190` |
+| 10 群 | `1128045982` | 9 群 | `1108984892` |
+| 8 群 | `1093571926` | 7 群 | `930368730` |
+| 6 群 | `1083772600` | 5 群 | `1064435415` |
+| 4 群 | `443031486` | 3 群 | `1064375380` |
+| 2 群 | `897867369` | 1 群 | `971960014` |
 
 [回到页内导航](#contents)
 
