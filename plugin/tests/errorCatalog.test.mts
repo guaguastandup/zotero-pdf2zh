@@ -462,3 +462,19 @@ test("old interpreter errors and new preflight failures have localized remedies"
         }
     }
 });
+
+test("Hy-MT3 uses the actual free RAM and commit sample in the dialog", () => {
+    const summary = (memoryMiB?: unknown) =>
+        errorDialogSummary(
+            presentableError("exit code 1", {
+                errorCode: "HYMT_MEMORY",
+                memoryMiB,
+            }),
+        );
+    const result = summary({ ram: 4100, commit: 0 });
+    assert.match(result, /可用内存 4100 MiB · 系统提交余量 0 MiB/);
+    assert.doesNotMatch(result, /exit code/);
+    assert.doesNotMatch(summary({ ram: 900, commit: null }), /提交余量 null/);
+    assert.doesNotMatch(summary({ ram: "untrusted" }), /untrusted/);
+    assert.doesNotMatch(summary(), /MiB/);
+});

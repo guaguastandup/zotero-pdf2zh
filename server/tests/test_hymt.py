@@ -318,6 +318,48 @@ class WindowsAccelerationTest(unittest.TestCase):
             self.fail()
         self.launch.return_value.terminate.assert_called_once()
 
+    def test_windows_layout_reserve_releases_contexts_before_reloading(self):
+        before = rt._MemoryMiB(9471, 8079)
+        self.probe.return_value.stdout = b"Vulkan0: Intel Graphics (18000 MiB, 17579 MiB free)"
+        self.memory.side_effect = [before, before, rt._MemoryMiB(4200, 2600), before, 3600]
+        with self.runtime.session(None, workers=5, qps=10) as env:
+            self.assertEqual(env["ZOTERO_HY_WORKERS"], "1")
+            cmds = [call.args[0] for call in self.launch.call_args_list]
+            self.assertEqual([cmd[cmd.index("-np")+1] for cmd in cmds], ["4", "1"])
+            self.assertEqual([cmd[cmd.index("-c")+1] for cmd in cmds], ["32768", "8192"])
+            self.assertTrue(all(cmd[-1] == "Vulkan0" for cmd in cmds))
+            self.launch.return_value.terminate.assert_called_once()
+            self.launch.return_value.wait.assert_called_once()
+            self.assertEqual(self.runtime.status()["slots"], 1)
+
+    def test_reload_never_bypasses_capacity_or_loops(self):
+        self.memory.side_effect = [8079, 8079, 2400] + [3300] * 13
+        with patch.object(rt.time, "sleep"), self.assertRaises(rt.HyError) as error, self.runtime.session(None, workers=5):
+            self.fail()
+        self.assertEqual(error.exception.reason, "MEMORY")
+        self.assertEqual(error.exception.memory, 3300)
+        self.launch.assert_called_once()
+        self.assertIsNone(self.runtime.proc)
+
+    def test_only_unstarted_unshared_multislot_inference_is_recoverable(self):
+        sample = rt._MemoryMiB(4700, 410)
+        for slots, admitted, jobs, expected in [(4, False, 1, True), (1, False, 1, False),
+                                                 (4, True, 1, False), (4, False, 2, False)]:
+            with self.subTest(slots=slots, admitted=admitted, jobs=jobs):
+                with self.runtime.session(None, workers=slots) as env:
+                    q = self.runtime.scheduler
+                    if admitted:
+                        with q.admit(env["ZOTERO_HY_TICKET"]):
+                            pass
+                    if jobs == 2:
+                        self.runtime.users["other"] = self.root / "other"
+                    try:
+                        self.runtime._abort_model(self.runtime.proc, self.runtime._stopped, q, "MEMORY", sample)
+                        self.assertEqual(self.runtime.memory_stop(), (sample, expected))
+                    finally:
+                        self.runtime.users.pop("other", None)
+                self.assertEqual(self.runtime.memory_stop(), (None, False))
+
     def test_windows_budget_and_custom_parallelism(self):
         self.probe.return_value.stdout = b"Vulkan0: Intel Graphics (18000 MiB, 17579 MiB free)"
         for ram, commit, requested, expected in [(4841, 12000, 4, 1), (12000, 4841, 4, 1),
@@ -343,7 +385,7 @@ class WindowsAccelerationTest(unittest.TestCase):
                 self.assertEqual(cmd[cmd.index("-c")+1], str(slots*8192))
 
     def test_brief_dip_after_verification_recovers_with_one_slot(self):
-        self.memory.side_effect = [5200, 4091, 4006, 4100, 2500]
+        self.memory.side_effect = [5200, 3772, 4006, 4100, 2500]
         with patch.object(rt.time, "sleep") as sleep, self.runtime.session(None, workers=5) as env:
             self.assertEqual(sleep.call_count, 2)
             self.assertEqual(env["ZOTERO_HY_WORKERS"], "1")
@@ -535,6 +577,37 @@ class HyRequestTest(unittest.TestCase):
             result = self.client.post("/translate", json=dict(self.data, poolSize=5, qps=10))
         self.assertEqual(self.session.call_args.kwargs["workers"], 5)
         self.assertEqual(result.json["errorCode"], "HYMT_MEMORY", result.json)
+
+    def test_windows_layout_pressure_retries_once_with_one_real_slot(self):
+        from contextlib import contextmanager
+        commands = []
+        @contextmanager
+        def session(*args, workers, **kwargs):
+            with tempfile.TemporaryDirectory() as folder:
+                yield dict(ZOTERO_HY_FAILURE=folder+"/failure", ZOTERO_HY_PRESSURE=folder+"/memory",
+                           ZOTERO_HY_WORKERS=str(min(workers, 4)))
+        self.session.side_effect = session
+
+        def engine(cmd, task_id, args, manager, env):
+            settings = toml.load(cmd[cmd.index("--config-file")+1])
+            commands.append(settings["translation"]["pool_max_workers"])
+            if len(commands) == 1 or fail_again:
+                Path(env["ZOTERO_HY_PRESSURE"]).touch()
+                raise subprocess.CalledProcessError(1, cmd)
+            Path(cmd[1]).with_suffix(".no_watermark.zh-CN.mono.pdf").write_bytes(self.pdf)
+
+        for retry, fail_again in [(True, False), (True, True), (False, True)]:
+            commands.clear()
+            sample = rt._MemoryMiB(4222, 498)
+            with patch.object(self.worker.hymt, "memory_stop", return_value=(sample, retry)), \
+                    patch.object(self.server, "execute_with_progress", side_effect=engine):
+                result = self.client.post("/translate", json=dict(self.data, poolSize=5, qps=10))
+            self.assertEqual(commands, [4, 1] if retry else [4])
+            if fail_again:
+                self.assertEqual(result.json["errorCode"], "HYMT_MEMORY")
+                self.assertEqual(result.json["memoryMiB"], {"ram": 4222, "commit": 498})
+            else:
+                self.assertEqual(result.json["status"], "success", result.json)
 
     def test_inference_errors_warn_with_pdf_and_fail_without_one(self):
         from contextlib import nullcontext

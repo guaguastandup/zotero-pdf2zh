@@ -98,8 +98,11 @@ MESSAGES = {
 
 
 class HyError(RuntimeError):
-    def __init__(self, reason, detail=""):
+    def __init__(self, reason, detail="", *, memory=None):
         self.reason = reason
+        self.memory = memory
+        if memory is not None:
+            detail = (detail + " " + _memory_report(memory)).strip()
         super().__init__(f"Hy-MT3 {reason}: {MESSAGES[reason][0]} {detail}")
 
     def diagnosis(self):
@@ -284,7 +287,7 @@ def _available_mib():
 def _capacity(available):
     # Conservative admission budget, not a measurement of model size.
     if available < 4096:
-        raise HyError("MEMORY", _memory_report(available))
+        raise HyError("MEMORY", "before model load", memory=available)
     return 1 + (available - 4096) // 1024
 
 
@@ -350,6 +353,7 @@ class LocalRuntime:
         self.scheduler = None
         self.users = {}
         self._discard = False
+        self._memory_stop = (None, False)
         self._resources = ExitStack()
         self._env = self._key = self._timer = None
         self.keep_seconds = 180
@@ -366,6 +370,7 @@ class LocalRuntime:
             self.scheduler = None
         self._resources.close()
         self._discard = False
+        self._memory_stop = (None, False)
 
     def close(self):
         self.closed.set()
@@ -412,17 +417,42 @@ class LocalRuntime:
                 model = ensure_asset(self.root, MODEL, check, report)
             except OSError as exc:
                 raise HyError("STORAGE", str(exc)) from exc
+
             def launch(asset, vulkan, count):
-                try:
-                    return stack.enter_context(self._start(asset, model, check, report, vulkan, count))
-                except HyError as error:
-                    # Retry only a failed startup, never a completed or cancelled request.
-                    if count <= 1 or error.reason != "START" or "llama-server exit=" not in str(error):
-                        raise
+                # The asset lease outlives both processes, but their contexts
+                # must never coexist in RAM.
+                with ExitStack() as process:
+                    def start(n):
+                        return process.enter_context(self._start(asset, model, check, report, vulkan, n))
+
+                    try:
+                        env = start(count)
+                    except HyError as error:
+                        if count <= 1 or error.reason != "START" or "llama-server exit=" not in str(error):
+                            raise
+                        check()
+                        _capacity(_available_mib())
+                        report(console_text("多路推理启动失败，降到单路重试", "Retrying model startup with one slot"))
+                        env = start(1)
                     check()
-                    _capacity(_available_mib())
-                    report(console_text("多路推理启动失败，降到单路重试", "Retrying model startup with one slot"))
-                    return stack.enter_context(self._start(asset, model, check, report, vulkan, 1))
+                    available = _available_mib()
+                    # Throttling the queue cannot release allocated contexts.
+                    if (platform.system() == "Windows" and int(env["ZOTERO_HY_WORKERS"]) > 1
+                            and available < 3072):
+                        process.close()
+                        check()
+                        report(console_text("为 PDF 解析释放内存，改用单路重新加载混元",
+                                            "Freeing memory for PDF layout, reloading Hy-MT3 with one slot")
+                               + " · " + _memory_report(available))
+                        env = start(1)
+                        check()
+                        available = _available_mib()
+                    if available < 1536:
+                        raise HyError("MEMORY", "after model load", memory=available)
+                    report(console_text("本地模型已就绪", "Local model ready") + " · " + self.device
+                           + " · " + _memory_report(available))
+                    stack.enter_context(process.pop_all())
+                return env
 
             gpu = runner_asset(vulkan=True) if platform.system() == "Windows" else None
             if gpu and os.getenv("ZOTERO_HY_DEVICE", "").lower() != "cpu":
@@ -431,17 +461,13 @@ class LocalRuntime:
                     env = launch(gpu, True, workers)
                 except (HyError, OSError, subprocess.TimeoutExpired) as exc:
                     check()
-                    if isinstance(exc, HyError) and exc.reason == "MEMORY":
+                    if isinstance(exc, HyError) and exc.reason in ("MEMORY", "DEPENDENCY"):
                         raise
                     logger.warning("Hy-MT3 Vulkan: %s", exc)
                     report(console_text("显卡加速不可用，改用单并发 CPU", "GPU unavailable, switching to one CPU slot"))
-                    env = stack.enter_context(self._start(package, model, check, report, False, 1))
+                    env = launch(package, False, 1)
             else:
                 env = launch(package, False, workers)
-            check()
-            available = _available_mib()
-            if available < 1536:
-                raise HyError("MEMORY", "after model load · " + _memory_report(available))
             self._resources = stack.pop_all()
             self._env = env
 
@@ -460,7 +486,12 @@ class LocalRuntime:
         queue = self.scheduler
         return dict(queue.status(), device=self.device) if queue else {"jobs": 0, "slots": 0}
 
-    def _abort_model(self, proc, stopped, queue, reason):
+    def memory_stop(self):
+        # Read while the job still owns its session, before _drop clears it.
+        with self._lock:
+            return self._memory_stop
+
+    def _abort_model(self, proc, stopped, queue, reason, memory=None):
         with self._lock:
             if stopped.is_set() or self.scheduler is not queue or not self.users:
                 return
@@ -474,6 +505,11 @@ class LocalRuntime:
                     logger.warning("Cannot record Hy-MT3 stop reason", exc_info=True)
             queue.abort()
             if reason == "MEMORY":
+                # After abort no new admission can race this check. Never replay
+                # inference, shared jobs, or an already single-slot attempt.
+                retry = (platform.system() == "Windows" and len(self.users) == 1
+                         and queue.slots > 1 and queue.peak == 0)
+                self._memory_stop = (memory, retry)
                 _stop(proc)
 
     def _monitor(self, proc, stopped, queue):
@@ -499,7 +535,7 @@ class LocalRuntime:
                                console_text("系统内存或提交额度不足，已停止本地混元",
                                             "Low RAM or commit headroom, stopping local Hy-MT3"),
                                _memory_report(free), low_samples)
-                self._abort_model(proc, stopped, queue, "MEMORY")
+                self._abort_model(proc, stopped, queue, "MEMORY", free)
                 return
             if low_samples == 1:
                 logger.info("Hy-MT3 · %s · %s", console_text("暂停新请求，等待内存恢复",
@@ -514,7 +550,10 @@ class LocalRuntime:
                 limit = min(limit, max(1, queue.slots // 2))
             elif 3072 <= free < 3328 and queue.pressure >= 2:
                 limit = min(limit, queue.pressure)
-            queue.restrict(min(limit, queue.slots))
+            limit = min(limit, queue.slots)
+            if limit != queue.pressure:
+                logger.info("Hy-MT3 · %s · CPU busy samples=%d", _memory_report(free), busy)
+            queue.restrict(limit)
 
     @contextmanager
     def session(self, task_id, glossary_path=None, *, optional=False, workers=1, qps=10, automatic=False):
@@ -550,9 +589,12 @@ class LocalRuntime:
             key = (workers, os.getenv("ZOTERO_HY_DEVICE"))
             if self.users:
                 if self._discard:
-                    raise HyError(self._discard)
-                if self.proc.poll() is not None or _available_mib() < 2048:
-                    raise HyError("MEMORY" if self.proc.poll() is None else "START")
+                    raise HyError(self._discard, memory=self._memory_stop[0])
+                if self.proc.poll() is not None:
+                    raise HyError("START")
+                available = _available_mib()
+                if available < 2048:
+                    raise HyError("MEMORY", "sharing model", memory=available)
                 report(console_text("共享已加载的模型", "Sharing active model"))
             elif (self._env and key == self._key and self.proc.poll() is None
                   and _available_mib() >= 2048
@@ -639,14 +681,14 @@ class LocalRuntime:
                 available = _available_mib()
                 # Rechecking a large cached GGUF can briefly lower available
                 # memory. Only wait after the initial 4 GiB check passed.
-                if 3840 <= available < 4096:
+                if 3072 <= available < 4096:
                     report(console_text("校验后可用内存略低于 4 GiB，最多等待 3 秒",
                                         "Below 4 GiB after verification, waiting up to 3 seconds"))
                     for _ in range(12):
                         time.sleep(.25)
                         check()
                         available = _available_mib()
-                        if not 3840 <= available < 4096:
+                        if not 3072 <= available < 4096:
                             break
                 ram_limit = _capacity(available)
                 workers = min(workers, ram_limit)
@@ -674,7 +716,6 @@ class LocalRuntime:
                 _wait_ready(self.proc, port, auth, check)
                 self.device = backend
                 key.unlink()
-                report(console_text("本地模型已就绪", "Local model ready") + " · " + backend)
                 yield_env = {"ZOTERO_HY_PORT": str(port), "ZOTERO_HY_AUTH": auth,
                              "ZOTERO_HY_WORKERS": str(workers)}
             except (OSError, tarfile.TarError, zipfile.BadZipFile) as exc:

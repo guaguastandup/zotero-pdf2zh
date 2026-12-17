@@ -1422,6 +1422,13 @@ class PDFTranslator:
             payload['errorCode'] = classified['errorCode']
             payload['userMessage'] = classified['userMessage']
             payload['hint'] = classified['hint']
+            if isinstance(exc, HyError) and exc.reason == "MEMORY" and exc.memory is not None:
+                ram = getattr(exc.memory, "physical", int(exc.memory))
+                commit = getattr(exc.memory, "commit", None)
+                payload["memoryMiB"] = {"ram": ram, "commit": commit}
+                payload["userMessage"] += f" 可用内存 {ram} MiB。"
+                if commit is not None:
+                    payload["userMessage"] += f" 系统提交余量 {commit} MiB。"
             if payload['errorCode'] in ('ENGINE_EXIT_WITHOUT_OUTPUT', 'OUTPUT_INCOMPLETE'):
                 missing = payload.get('outputCheck', {}).get('missing', [])
                 if len(missing) == 1 and missing[0].lower().endswith(('.dual.pdf', '-dual.pdf')):
@@ -2099,6 +2106,50 @@ class PDFTranslator:
             creationflags=0 if attach_console else CREATE_NO_WINDOW,
         )
 
+    def _run_local_hymt(self, config, task_id, glossary_path, runtime_config, cmd, args, manager, child_env):
+        """Retry layout at most once, only after releasing the old model and engine."""
+        memory_sample = None
+        for attempt in range(2):
+            task_manager.check_cancelled(task_id)
+            with self.hymt.session(task_id, glossary_path, workers=1 if attempt else config.hy_workers,
+                                   qps=config.qps, automatic=config.hy_auto and not attempt) as local_env:
+                actual = int(local_env.get("ZOTERO_HY_WORKERS", config.hy_workers))
+                if actual != config.hy_workers:
+                    import toml
+                    settings = toml.load(str(runtime_config))
+                    settings["translation"]["pool_max_workers"] = actual
+                    with open(runtime_config, "w", encoding="utf-8") as stream:
+                        toml.dump(settings, stream)
+                    if task_id:
+                        summary = (task_manager.get_task(task_id) or {}).get("config") or {}
+                        task_manager.update_task(task_id, {"config": dict(summary, poolSize=actual, threadNum=actual)})
+                pressure = Path(local_env.get("ZOTERO_HY_PRESSURE", local_env["ZOTERO_HY_FAILURE"] + ".memory"))
+                failure = Path(local_env["ZOTERO_HY_FAILURE"])
+                stopped = Path(local_env.get("ZOTERO_HY_STOPPED", failure.with_name("stopped")))
+                try:
+                    execute_with_progress(cmd, task_id, args, manager, {**child_env, **local_env})
+                except subprocess.CalledProcessError as exc:
+                    if pressure.exists():
+                        memory_sample, retry = self.hymt.memory_stop()
+                        # Retry only a stopped local engine before its first
+                        # admission. Never replay an existing translation.
+                        if not attempt and retry and not pressure.with_name("translated").exists():
+                            task_manager.check_cancelled(task_id)
+                            message = console_text("混元在首次推理前内存不足，释放模型后将单路重试一次",
+                                                   "Low memory before first inference, retrying once with one slot")
+                            logger.warning("Hy-MT3 · %s", message)
+                            task_manager.report_stage(message, task_id=task_id)
+                            continue
+                        raise HyError("MEMORY", "during PDF processing", memory=memory_sample) from exc
+                    if failure.exists() or stopped.exists():
+                        raise HyError("INFERENCE") from exc
+                    raise
+                low_memory = pressure.exists()
+                if low_memory:
+                    memory_sample, _ = self.hymt.memory_stop()
+                local_failed = failure.exists() or stopped.exists() or low_memory
+                return local_failed, low_memory, memory_sample
+
     def _translate_pdf_next(self, input_path, config, task_id, glossary_path, runtime_config):
         if config.service == HYMT:
             from utils.hymt_translator import LANGUAGES
@@ -2249,31 +2300,8 @@ class PDFTranslator:
                             current = (task_manager.get_task(task_id) or {}).get("warnings") or []
                             task_manager.update_task(task_id, {"warnings": list(dict.fromkeys([*current, *config.warnings]))})
                 elif config.service == HYMT:
-                    with self.hymt.session(task_id, glossary_path, workers=config.hy_workers,
-                                           qps=config.qps, automatic=config.hy_auto) as local_env:
-                        actual = int(local_env.get("ZOTERO_HY_WORKERS", config.hy_workers))
-                        if actual != config.hy_workers:
-                            import toml
-                            settings = toml.load(str(runtime_config))
-                            settings["translation"]["pool_max_workers"] = actual
-                            with open(runtime_config, "w", encoding="utf-8") as stream:
-                                toml.dump(settings, stream)
-                            if task_id:
-                                summary = (task_manager.get_task(task_id) or {}).get("config") or {}
-                                task_manager.update_task(task_id, {"config": dict(summary, poolSize=actual, threadNum=actual)})
-                        pressure = Path(local_env.get("ZOTERO_HY_PRESSURE", local_env["ZOTERO_HY_FAILURE"] + ".memory"))
-                        failure = Path(local_env["ZOTERO_HY_FAILURE"])
-                        stopped = Path(local_env.get("ZOTERO_HY_STOPPED", failure.with_name("stopped")))
-                        try:
-                            execute_with_progress(cmd, task_id, args, manager, {**child_env, **local_env})
-                        except subprocess.CalledProcessError as exc:
-                            if pressure.exists():
-                                raise HyError("MEMORY") from exc
-                            if failure.exists() or stopped.exists():
-                                raise HyError("INFERENCE") from exc
-                            raise
-                        low_memory = pressure.exists()
-                        local_failed = failure.exists() or stopped.exists() or low_memory
+                    local_failed, low_memory, memory_sample = self._run_local_hymt(
+                        config, task_id, glossary_path, runtime_config, cmd, args, manager, child_env)
                 else:
                     execute_with_progress(cmd, task_id, args, manager, child_env)
         if effects and task_id:
@@ -2293,7 +2321,7 @@ class PDFTranslator:
             )
         except OutputIncompleteError as exc:
             if low_memory:
-                raise HyError("MEMORY") from exc
+                raise HyError("MEMORY", "during PDF processing", memory=memory_sample) from exc
             if local_failed:
                 raise HyError("INFERENCE") from exc
             raise

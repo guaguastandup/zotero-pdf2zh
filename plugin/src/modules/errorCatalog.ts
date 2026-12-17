@@ -334,6 +334,26 @@ export function presentableError(
                 ? label + " · " + classified.userMessage
                 : classified.userMessage,
         ];
+        if (classified.errorCode === "HYMT_MEMORY") {
+            const sample = data.memoryMiB as
+                | { ram?: number; commit?: number }
+                | undefined;
+            const { ram, commit } = sample ?? {};
+            if (
+                typeof ram === "number" &&
+                Number.isSafeInteger(ram) &&
+                ram >= 0
+            ) {
+                parts[0] += "\n" + text("hymt-free-ram") + ` ${ram} MiB`;
+                if (
+                    typeof commit === "number" &&
+                    Number.isSafeInteger(commit) &&
+                    commit >= 0
+                )
+                    parts[0] +=
+                        " · " + text("hymt-free-commit") + ` ${commit} MiB`;
+            }
+        }
         if (
             classified.errorCode === "FREE_POOL_UNAVAILABLE" &&
             typeof data.hybridReason === "string" &&
