@@ -221,6 +221,13 @@ def split_table_lines(chars):
 
 def protected_run(text):
     compact = re.sub(r"\s+", "", text)
+    # Keep a technical metric and its numeric scale in the original font.
+    metric = re.fullmatch(
+        r"([A-Za-z][A-Za-z0-9_.-]*)\s*[(（]\s*[+−-]?\d+(?:\.\d+)?\s*"
+        r"[-–—−~]\s*[+−-]?\d+(?:\.\d+)?%?\s*[)）]", text.strip()
+    )
+    if metric and re.search(r"\d|[A-Z].*[A-Z]|[a-z][A-Z]", metric[1]):
+        return True
     return (
         not compact
         or not re.search(r"[A-Za-z\u3400-\u9fff]", compact)
@@ -297,6 +304,18 @@ def numeric_figure_row_characters(page):
     return [c for c in page.pdf_character if id(c) in protected]
 
 
+def recover_table_cells(chars, table_box, curves, text_of_run):
+    """Shared source geometry, independent of the Python/Rust engine hooks."""
+    columns = []
+    lines = list(split_table_lines(chars))
+    units = group_table_runs(
+        coalesce_table_lines(lines, table_box, columns), table_box, curves, text_of_run,
+    )
+    spanning = [unit for unit in units if len(unit) > 1]
+    units, rows = assemble_table_cells(units, columns, table_box, curves, text_of_run)
+    return lines, columns, spanning, units, rows
+
+
 def install_table_policy(mode):
     """Install scoped hooks in this translation child process only."""
     parse_table_mode(mode)
@@ -308,8 +327,14 @@ def install_table_policy(mode):
 
     from importlib.metadata import version
     if version("BabelDOC") in ("0.7.1", "0.8.2"):
-        from utils.table_native import install_native_table_policy
-        return install_native_table_policy(mode)
+        from utils.table_native import install_native_table_policy as install
+    else:
+        install = _install_python_table_policy
+    return install(mode, recover_table_cells)
+
+
+def _install_python_table_policy(mode, recover_cells):
+    """Only BabelDOC 0.6.x provides the Python IL hooks below."""
 
     from babeldoc.babeldoc_exception.BabelDOCException import ExtractTextError
     from babeldoc.format.pdf.document_il import (
@@ -405,29 +430,14 @@ def install_table_policy(mode):
             images = image_boxes(page, region.box)
             retained_boxes = [rect(c.visual_bbox.box) for c in rotated]
             obstacles = [*images, *retained_boxes]
-            columns = []
-            original_lines = list(split_table_lines(chars))
-            units = group_table_runs(
-                coalesce_table_lines(original_lines, region.box, columns),
-                region.box,
-                page.pdf_curve,
+            original_lines, columns, spanning_units, units, row_boundaries = recover_cells(
+                chars, region.box, page.pdf_curve,
                 lambda run: get_char_unicode_string(translation_characters(run)),
             )
-            # Keep existing recovered-name protection. New semantic groups may
-            # also be ordinary headers/sentences containing legitimate metrics.
             names = {
                 frozenset(id(c) for line in unit for c in line)
-                for unit in units
-                if len(unit) > 1
+                for unit in spanning_units
             }
-            spanning_units = [unit for unit in units if len(unit) > 1]
-            units, row_boundaries = assemble_table_cells(
-                units,
-                columns,
-                region.box,
-                page.pdf_curve,
-                lambda run: get_char_unicode_string(translation_characters(run)),
-            )
             translator = getattr(finder.translation_config, "translator", None)
             candidates = []
             spans = []
