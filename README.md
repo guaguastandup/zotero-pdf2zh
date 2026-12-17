@@ -45,17 +45,30 @@
 ## 📖 目录
 
 - **第一次用**　[安装插件](#download) → [启动 Server](#start-server) → [试译一篇](#try-translate)　｜　[让 AI 帮忙安装](#agent-install)
+
 - **日常使用**　[进度与取消](#progress) · [设置截图](#screenshots) · [四种右键功能](#modes) · [更新版本](#update)
-- **[翻译设置](#features)**　[服务与 API Key](#services) · [引擎选择](#engines) · [术语表、参考文献、表格与公式](#reading-options)
-- **其他安装方式**　[快捷方式与端口](#launcher) · [uv](#uv) · [Conda](#conda) · [启动参数](#arguments) · [Docker](#docker) · [Homebrew](#homebrew) · [Windows EXE](#winexe) · [自管环境](#manual-env)
+
+- **[翻译设置](#features)**　[服务与 API Key](#services) · [本地混元](#hymt-local) · [付费服务](#paid-api)
+
+- **引擎与排版**　[引擎选择](#engines) · [术语表、参考文献、表格与公式](#reading-options)
+
+- **其他安装方式**　[快捷方式与端口](#launcher) · [uv](#uv) · [Conda](#conda) · [启动参数](#arguments)
+
+- **更多部署方式**　[Docker](#docker) · [Homebrew](#homebrew) · [Windows EXE](#winexe) · [自管环境](#manual-env)
+
 - **遇到问题**　[连接与下载](#network) · [Windows 报错](#environment) · [漏译与扫描件](#quality) · [提问须知](#community)
+
 - **支持项目**　[致谢](#thanks) · [如何赞助](#support) · [邀请链接](#invites) · [赞助者名单](#sponsors) · [开源协议](#license)
+
+---
 
 <a id="quick-start"></a>
 
 ## ⚡ 3 步快速开始
 
-第一次在自己的电脑上用，请把**插件和 Server 都装好**。插件负责在 Zotero 里收发论文，Server 负责运行翻译引擎。
+第一次在自己的电脑上用，请把**插件和 Server 都装好**。
+
+插件负责在 Zotero 里收发论文，Server 负责运行翻译引擎。
 
 - 直接双击启动器即可，无需提前安装 Python 或 uv。
 - 已有可用的远程 Server？装好插件后，直接到[第 3 步](#try-translate)填写服务地址。
@@ -156,6 +169,8 @@
 > 5. 观察首次资源准备和任务进度。如有报错，按项目 README 从第一个失败环节排查。
 > 6. 在原条目下打开译文，确认文字和版式正常。本机部署请帮我创建并验证下次能用的双击启动快捷方式。
 
+---
+
 <a id="progress"></a>
 
 ## 📄 翻译到哪儿了？怎么取消？
@@ -163,9 +178,13 @@
 在 **设置 → PDF2zh** 勾选 **显示翻译进度**，右下角会显示当前文件和整批任务的进度、阶段及用时。
 
 - **查看每篇进度**　一次翻译四篇及以上时，点击「任务详情」展开列表。
+
 - **只取消这一篇**　Server 接单后点击「取消当前文件」，后面的论文会继续翻译。进入保存或导入阶段后可能来不及取消，已发出的请求仍可能计费。
+
 - **查看日志**　点击「打开网页日志」。短暂断线后，插件会重新查询原任务。
+
 - **找回进度**　关闭弹窗不会取消翻译。从设置页点击「打开网页监控页」，可以查看历史、取消任务或下载译文。
+
 - **网页有译文，Zotero 里还没有**　先等附件导入。若导入失败，直接从网页下载，避免重复翻译。
 
 例如，一次选了四篇，第一篇翻译到 80% 时，整批进度是 20%。失败和取消也计入已处理数，最后请查看各篇结果。
@@ -201,11 +220,20 @@
 | **双语对照** | 左原文、右译文并排显示（可勾选“译文页在前”交换） | <img src="./images/image4-3.png" width="240" /> |
 | **双语对照（裁剪后拼接）** | 专为**双栏论文**设计：先拆单栏再左右对照拼接 | <img src="./images/image4-2.png" width="240" /> |
 
+---
+
 <a id="services"></a>
 
-### 翻译服务怎么选？
+<a id="翻译服务怎么选"></a>
 
-**Hybrid Free 会把待译文字发给在线服务。** 即使勾选了混元，免费池仍会尝试在线翻译。处理敏感文档时，请在本机启动 Server，直接选择本地混元。
+### 🧭 翻译服务怎么选？
+
+> [!IMPORTANT]
+> **Hybrid Free 会把待译文字发给在线服务。** 即使勾选了混元，免费池仍会尝试在线翻译。
+>
+> 处理敏感文档时，请在本机启动 Server，直接选择本地混元。
+
+#### 免费服务与本地翻译
 
 | 你的需求 | 推荐选择 | 使用说明 |
 | --- | --- | --- |
@@ -213,62 +241,127 @@
 | 在自己电脑上长期翻译 | **[腾讯混元 Hy-MT3（本地）](#hymt-local)**（实验性） | 使用 Python 版 `pdf2zh_next`，无需 API Key 或 Ollama。启动至少需要 4 GiB 可用系统内存，解析 PDF 还需要额外内存。 |
 | 单独使用哔哩哔哩 | **Bilibili Index-Translate**（实验性） | 使用本地 Python 版 `pdf2zh_next`，无需密钥。提取的文字会发送至 B 站公网服务。 |
 | 单独使用必应 | **Bing** | 原 Bing 和 Bing (Edge) 设置均可沿用，统一使用微软 Edge 翻译接口。请使用配套 Server 和 Python 版引擎，建议并发不超过 2。 |
+
+#### 自备密钥与订阅服务
+
+| 你的需求 | 推荐选择 | 使用说明 |
+| --- | --- | --- |
 | 翻译文学作品或长篇著作 | **Wenyi（文译）** | 在「翻译引擎」中选择 Wenyi，再选 DeepSeek。需自备 API Key，耗时和费用通常较高，建议先试几页。 |
 | **订阅服务（实验性）** | OpenCode Go | 在「LLM API 配置管理」中填写 Go 专用密钥并选择模型。请先[确认订阅允许文档翻译](https://opencode.ai/docs/console/go/#where-can-i-use-it)，使用会消耗额度。 |
-| **免密钥** | Bing | 原 Bing 和 Bing (Edge) 设置均可沿用，统一使用微软 Edge 翻译接口。请使用配套 Server 和 Python 版引擎。 |
 | **自有 API** | `zhipu` | 推荐 `glm-4.7-flash`（[获取 Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [官方公告](https://www.zhipuai.cn/zh/news/148)） |
 | **自备 API 翻译论文** | `deepseek` | 推荐 `deepseek-flash`，普通论文建议关闭思考。可利用[空闲时段半价](#paid-api)批量翻译。 |
 | **OpenAI 兼容接口** | `openailiked` / 自定义服务 | 填写支持 OpenAI 格式的服务地址（如火山引擎 `https://ark.cn-beijing.volces.com/api/v3`） |
 | **其他自有 API** | `AliyunDashScope` / SiliconFlow（`silicon`） | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`。 |
 
-**近期暂不推荐以下两项**，已经在用的朋友可以先切换到上表中的其他服务。
+#### ⏳ 近期暂不推荐以下两项，已经在用的朋友可以先切换到上表中的其他服务。
 
-- **SiliconFlow Free（`siliconflowfree`）**　近期有较多限流反馈，可能长时间重试或漏译。这项免 Key 服务仅支持 `pdf2zh_next`，由[硅基流动](https://www.siliconflow.cn/)、[pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [BabelDOC](https://github.com/funstory-ai/BabelDOC) 联合提供。使用自己 API Key 的 SiliconFlow（`silicon`）不在这条提醒范围内。
+- **SiliconFlow Free（`siliconflowfree`）**　近期有较多限流反馈，可能长时间重试或漏译。
+
+  这项免 Key 服务仅支持 `pdf2zh_next`，由[硅基流动](https://www.siliconflow.cn/)、[pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [BabelDOC](https://github.com/funstory-ai/BabelDOC) 联合提供。
+
+  使用自己 API Key 的 SiliconFlow（`silicon`）不在这条提醒范围内。
+
 - **Google（`google`）**　近期有用户反馈连接异常，建议暂时换用其他服务。
+
+---
 
 <a id="hymt-local"></a>
 
-### 在本机用混元翻译
+<a id="在本机用混元翻译"></a>
+
+### 💻 在本机用混元翻译
+
+#### 第一次试译
 
 1. 在 **设置 → PDF2zh** 中选 `pdf2zh_next`，把翻译服务改为 **腾讯混元 Hy-MT3（本地）**。
-2. **本地混元比较占用 CPU、GPU 和内存，笔记本可能发热或出现卡顿。** 建议先把 **QPS 和 Pool Size 都设为 `1`**，一次只翻一篇，先试一两页。电脑运行流畅后，再逐步调高。
-3. 右键翻译 PDF。首次使用请在 Server 所在磁盘预留至少 **2.2 GB**，保持终端打开。Server 会将[混元翻译模型](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)和 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 运行包下载到 `server/hymt-local/`，合计约 1.93 GB。下载中断可以重试。
-4. 连续翻译时，配置相同且内存充足可复用已加载的模型。空闲 3 分钟或可用内存不足时自动释放。更换 Server 目录时，可以在关闭 Server 后一起复制 `hymt-local/`。
+2. 将 **QPS 和 Pool Size 都设为 `1`**，一次只翻一篇，先试一两页。
+3. 首次使用请在 Server 所在磁盘预留至少 **2.2 GB**。右键翻译 PDF 后，保持终端打开。
 
-**首次下载失败怎么办？** 模型约 1.91 GB，运行包约 15–31 MB。官方 GitHub 下载失败时，Server 通过 gh-proxy.com 重试公开运行包，始终校验固定的 SHA-256。设置 `ZOTERO_HY_OFFICIAL_ONLY=1` 可停用代理。如仍无法下载，请在能联网的设备上按终端给出的地址下载 [llama.cpp b13358](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 对应的压缩包，保留原文件名，直接放进 `server/hymt-local/`，无需解压。Windows x64 优先使用 `llama-b13358-bin-win-vulkan-x64.zip`，CPU 备用包为 `llama-b13358-bin-win-cpu-x64.zip`。也可以从另一台相同平台的电脑仅复制模型和运行包，Server 会校验后复用。
+> [!NOTE]
+> 本地混元会持续占用 CPU、GPU 和内存，笔记本可能发热或出现卡顿。电脑运行流畅后，再逐步调高并发。
 
-混元的 **QPS**（每秒请求上限）默认 10，**Pool Size**（并发段落数）默认填 0，先用 1–2 路，再按实际吞吐量调速。填正整数可自定并发上限。Server 会根据可用内存和设备余量调整本次并发，保留你的设置。免费池仍最多 3 路。
+#### 📦 模型下载与复用
 
-首次加载混元至少需要 4 GiB **可用系统内存**，解析 PDF 还需要额外空间。Windows 也会检查系统提交余量。遇到内存保护提示时，请关闭占内存较多的程序，再单独翻译一篇 PDF。
+- Server 会将[混元翻译模型](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)和 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 运行包下载到 `server/hymt-local/`，合计约 1.93 GB。下载中断可以重试。
+- 连续翻译时，配置相同且内存充足可复用已加载的模型。空闲 3 分钟或可用内存不足时自动释放。
+- 更换 Server 目录时，可以在关闭 Server 后一起复制 `hymt-local/`。
 
-同一 Server 的多篇论文按段落轮流使用同一个模型。网页「翻译任务」可查看推理槽位、排队数和近期原文字符吞吐量，空闲时可以手动释放模型。并行论文数量默认仍为 1。
+#### 首次下载失败怎么办？
 
-Windows 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行包。若未检测到可用内存至少 3 GiB 的显卡，或显卡运行包下载、校验、启动失败，会尝试使用 CPU。可在启动前设置 `ZOTERO_HY_DEVICE=cpu` 跳过检测。Linux 使用 CPU。CPU 默认使用 2 个推理线程。可在启动前通过环境变量 `ZOTERO_HY_THREADS` 指定 1 到 6 个线程，实际数量不超过可用逻辑处理器数。终端中的 `Hy-MT3 #12 · 350 chars · 8.2s` 表示第 12 次请求处理了 350 个字符，耗时 8.2 秒。
+模型约 1.91 GB，运行包约 15–31 MB。
 
-混元在 **Server 所在电脑** 上逐段翻译，支持导入 CSV 术语表，关闭自动术语提取。不会自动切换到在线服务。如果使用远程 Server，PDF 仍会上传到那台电脑。运行包按系统选择，支持 Apple 芯片 Mac、Windows 和 Linux 的 x64 或 ARM64，独立版翻译 EXE 暂不支持。
+- 官方 GitHub 下载失败时，Server 通过 gh-proxy.com 重试公开运行包，始终校验固定的 SHA-256。设置 `ZOTERO_HY_OFFICIAL_ONLY=1` 可停用代理。
+- 如仍无法下载，请在能联网的设备上按终端给出的地址下载 [llama.cpp b13358](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 对应的压缩包，保留原文件名，直接放进 `server/hymt-local/`，无需解压。
+
+  Windows x64 优先使用 `llama-b13358-bin-win-vulkan-x64.zip`，CPU 备用包为 `llama-b13358-bin-win-cpu-x64.zip`。
+
+- 也可以从另一台相同平台的电脑仅复制模型和运行包，Server 会校验后复用。
+
+#### ⚙️ 并发与内存
+
+| 参数 | 含义 | 默认值 | 初次试译建议 |
+| --- | --- | --- | --- |
+| QPS | 每秒请求上限 | `10` | `1` |
+| Pool Size | 并发段落数 | `0`（自动） | `1` |
+
+- **自动调节**　Pool Size 填 `0` 时先用 1–2 路，再按实际吞吐量调速。填正整数可自定并发上限。
+- **资源保护**　Server 会根据可用内存和设备余量调整本次并发，保留你的设置。免费池仍最多 3 路。
+
+- **内存不足**　首次加载混元至少需要 4 GiB **可用系统内存**，解析 PDF 还需要额外空间。Windows 也会检查系统提交余量。遇到内存保护提示时，请关闭占内存较多的程序，再单独翻译一篇 PDF。
+
+- **多篇论文**　同一 Server 的多篇论文按段落轮流使用同一个模型。网页「翻译任务」可查看推理槽位、排队数和近期原文字符吞吐量，空闲时可以手动释放模型。并行论文数量默认仍为 1。
+
+#### 硬件加速与运行日志
+
+- **Windows** 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行包。若未检测到可用内存至少 3 GiB 的显卡，或显卡运行包下载、校验、启动失败，会尝试使用 CPU。可在启动前设置 `ZOTERO_HY_DEVICE=cpu` 跳过检测。
+- **Linux** 使用 CPU。
+- **CPU 线程**　CPU 默认使用 2 个推理线程。可在启动前通过环境变量 `ZOTERO_HY_THREADS` 指定 1 到 6 个线程，实际数量不超过可用逻辑处理器数。
+
+终端中的 `Hy-MT3 #12 · 350 chars · 8.2s` 表示第 12 次请求处理了 350 个字符，耗时 8.2 秒。
+
+**文档隐私**　混元在 **Server 所在电脑** 上逐段翻译，支持导入 CSV 术语表，关闭自动术语提取。不会自动切换到在线服务。如果使用远程 Server，PDF 仍会上传到那台电脑。
+
+运行包按系统选择，支持 Apple 芯片 Mac、Windows 和 Linux 的 x64 或 ARM64，独立版翻译 EXE 暂不支持。
+
+---
 
 <a id="paid-api"></a>
 
-### 付费翻译怎么选？
+<a id="付费翻译怎么选"></a>
+
+### 💳 付费翻译怎么选？
 
 用 `pdf2zh_next` 翻译普通论文，可以先选下面一家。建议先试译一两页，检查译文和账单，再翻整篇。
 
-**想简单上手，选 DeepSeek 官方**
+#### 想简单上手，选 DeepSeek 官方
 
 - [注册或登录 DeepSeek 开放平台](https://platform.deepseek.com/) → [创建 API Key](https://platform.deepseek.com/api_keys)。
 - 插件里选 **DeepSeek**，模型填 `deepseek-flash`，将「思考模式」设为「关闭」。
-- **批量翻译可以安排在中午 12 点到 14 点、晚上 18 点以后或周末，享受官方 API 半价。** 最新政策以 [DeepSeek 官方价格表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 为准。
 
-> 空闲时段价格为高峰时段价格的一半。北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00 为高峰时段；其余时段，包括周末及中国法定节假日全天均为空闲时段。
+> [!TIP]
+> 💰 **批量翻译可以安排在中午 12 点到 14 点、晚上 18 点以后或周末，享受官方 API 半价。**
+>
+> 最新政策以 [DeepSeek 官方价格表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 为准。
 
-**想试不同模型，选硅基流动 SiliconFlow**
+> **官方时段说明**
+>
+> 空闲时段价格为高峰时段价格的一半。<br>
+> 北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00 为高峰时段；<br>
+> 其余时段，包括周末及中国法定节假日全天均为空闲时段。
+
+#### 想试不同模型，选硅基流动 SiliconFlow
 
 - [注册硅基流动（项目邀请链接）](https://cloud.siliconflow.cn/i/WLYnNanQ)，在平台创建自己的 API Key。
 - 插件里选 **SiliconFlow（`silicon`）**，接口地址填 `https://api.siliconflow.cn/v1`。免 Key 的 **SiliconFlow Free** 是另一个入口。
-- 普通论文可以先试非思考模型 `Qwen/Qwen3-30B-A3B-Instruct-2507`。换模型时，从[模型广场](https://cloud.siliconflow.cn/open/models?types=chat)复制完整模型名。支持开关思考的模型建议关闭思考，减少额外耗时和费用。
-- 在硅基流动调用 DeepSeek 模型也按硅基流动的价格计费，官方 API 的半价规则不适用。
+- 普通论文可以先试非思考模型 `Qwen/Qwen3-30B-A3B-Instruct-2507`。
+- 换模型时，从[模型广场](https://cloud.siliconflow.cn/open/models?types=chat)复制完整模型名。
+- 支持开关思考的模型建议关闭思考，减少额外耗时和费用。
 
-### 填写并激活自己的 API
+> 在硅基流动调用 DeepSeek 模型也按硅基流动的价格计费，官方 API 的半价规则不适用。
+
+<a id="填写并激活自己的-api"></a>
+
+### 🔑 填写并激活自己的 API
 
 1. 打开 **设置 → PDF2zh → LLM API 配置管理**。
 2. 点击 **新增**，选择翻译服务。自定义接口可以自己起名。
@@ -281,6 +374,8 @@ Windows 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行�
 - 日后切换服务，直接在顶部的「翻译服务」里选。
 - 如果兼容接口明确拒绝 `max_tokens`，4.3.0 会自动改用 `max_completion_tokens` 再测一次。
 - 密钥默认打码，分享截图前仍请检查其他字段。
+
+---
 
 <a id="engines"></a>
 
@@ -317,6 +412,8 @@ Windows 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行�
 - **JSON 模式**　如果模型支持，可尝试 `*_enable_json_mode=true`，将星号换成服务对应的前缀。
 
 更多字段见[插件设置字段说明](./docs/zh/guide/settings-reference.md)和[额外参数文档](./docs/zh/guide/extra-params.md)。
+
+---
 
 <a id="reading-options"></a>
 
@@ -362,14 +459,18 @@ Windows 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行�
 
 <a id="launcher"></a>
 
-## 其他安装和启动方式
+<a id="其他安装和启动方式"></a>
+
+## 🛠️ 其他安装和启动方式
 
 已经能双击启动的朋友，可以直接跳到[更新](#update)或[常见问题](#faq)。
 
 ### 启动器会下载什么？
 
 - **uv**　优先用电脑上已有的版本。找不到时，从 astral.sh 下载到当前目录的 `.launcher-tools`，失败后尝试 `uv.agentsmirror.com`。
+
 - **Python 依赖**　先用已有配置，失败后依次尝试清华、中科大和官方 PyPI。不会修改系统默认包源或 shell 配置。
+
 - **字体和模型**　由 BabelDOC 单独下载。切换 PyPI 镜像不影响这部分下载，也不改变翻译 API 地址。
 
 ### 建立快捷方式
@@ -494,6 +595,8 @@ python server.py --env_tool=conda
 | `--reuse-running` | 发现已运行的本机 PDF2zh 服务时复用 | 手动启动默认关闭，双击启动器开启 |
 | `--update-mode` | `notify` 仅通知，`prompt` 交互询问，`off` 不检查 | 命令行和双击启动器默认 `prompt`，Docker 默认 `notify` |
 
+---
+
 <a id="docker"></a>
 
 ### Docker 部署
@@ -568,7 +671,9 @@ python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0
 
 ### 自行管理翻译环境
 
-4.3.0 推荐使用托管环境。`pdf2zh_next 2.10.2` 的上游依赖声明与 BabelDOC 0.8.2 存在版本约束差异，项目只对经过验证的组合做兼容处理。升级请使用 `python update_packages.py --engine pdf2zh_next`，不要只改下面的 BabelDOC 版本号。
+4.3.0 推荐使用托管环境。`pdf2zh_next 2.10.2` 的上游依赖声明与 BabelDOC 0.8.2 存在版本约束差异，项目只对经过验证的组合做兼容处理。
+
+升级请使用 `python update_packages.py --engine pdf2zh_next`，不要只改下面的 BabelDOC 版本号。
 
 如果有明确需要，以下命令仍保留给 **4.2.0 与 BabelDOC 0.7.1** 的手工环境。在独立的 Python 3.12 环境中执行。
 
@@ -593,7 +698,11 @@ python server.py --enable_venv=False
 
 1. 关闭 Server 窗口，双击平时使用的 **Start-Server**。4.3.3 用户如果看到要求粘贴路径的提示，请关闭该窗口，改用 **Start-Server**。
 2. 发现新版后输入 `Y` 并回车，等待新版在原窗口启动。输入 `N` 或直接回车可暂时保留当前版本。
-3. 从 4.3.4 起，也可以直接在平时使用的文件夹里双击 `Update-Server.cmd`（macOS 用 `Update-Server.command`，Linux 运行 `sh ./Update-Server.command`）。
+3. 从 4.3.4 起，也可以直接在平时使用的文件夹里手动更新。
+
+   - Windows 双击 `Update-Server.cmd`。
+   - macOS 双击 `Update-Server.command`。
+   - Linux 运行 `sh ./Update-Server.command`。
 
 **4.3.2 及以前，或自动更新失败（推荐换新文件夹）**
 
@@ -624,7 +733,11 @@ python server.py --enable_venv=False
 - 下载失败、文件校验不通过时，原安装保持不变。原地更新时，如果新版启动检查失败，程序会尝试恢复备份。断电或意外退出后，先重新打开原来的启动文件。
 - Docker 和后台服务不会停下来等待输入。Docker 用户沿用容器更新方式。
 
-**4.3.4 的依赖更新**　已有的托管 uv 环境更新 pdf2zh_next 时，会在备用目录准备新版，检查通过后切换。请等任务结束再更新，并为备用环境预留磁盘空间。不要单独移动或删除带 `.alt` 的目录，它可能是正在使用的环境。Conda 和自管环境沿用原有更新方式。
+**4.3.4 的依赖更新**
+
+- 已有的托管 uv 环境更新 pdf2zh_next 时，会在备用目录准备新版，检查通过后切换。
+- 请等任务结束再更新，并为备用环境预留磁盘空间。不要单独移动或删除带 `.alt` 的目录，它可能是正在使用的环境。
+- Conda 和自管环境沿用原有更新方式。
 
 需要手动检查或更新时，在 Server 目录用能运行 Server 的 Python 环境执行。使用启动器的新用户通常无需运行这些命令。
 
@@ -646,9 +759,13 @@ python update_packages.py
 
 技术细节见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)、[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)和[依赖基线说明](./server/doc/dependency-baseline.md)。
 
+---
+
 <a id="faq"></a>
 
-## 常见问题
+<a id="常见问题"></a>
+
+## ❓ 常见问题
 
 先看第一条具体报错。连接成功代表插件能访问 Server，后续还需要引擎和翻译服务正常工作。
 
@@ -743,6 +860,8 @@ python update_packages.py
   - 「兼容模式」按需打开，生成的文件会更大。
 
 更多问题可查阅[常见问题总览](https://zotero-pdf2zh.github.io/zh/guide/faq/)和[已知问题](https://zotero-pdf2zh.github.io/zh/guide/faq/plugin-features.html#known-issues)。
+
+---
 
 <a id="community"></a>
 
