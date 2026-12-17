@@ -439,6 +439,8 @@ class VirtualEnvManager:
             if index + 1 < len(command):
                 module_index = index + 1
         module = str(command[module_index]) if module_index is not None else executable_name
+        if module == "pdf2zh_next.main":
+            module = "pdf2zh_next"
         engine = "pdf2zh_next" if module == "pdf2zh_next" else "pdf2zh"
         if not self.ensure_env(engine):
             raise RuntimeError(
@@ -458,7 +460,11 @@ class VirtualEnvManager:
         if module in {"pdf2zh", "pdf2zh_next"}:
             arguments = command[module_index + 1:] if module_index is not None else command[1:]
             executable = bin_dir / (module + (".exe" if self.is_windows else ""))
-            if executable.exists():
+            if module == "pdf2zh_next":
+                # Keep the validated interpreter across preflight, policies and launch.
+                # Next ships main.py, not a package __main__.py.
+                final_cmd = [str(python_path), "-u", "-m", "pdf2zh_next.main", *arguments]
+            elif executable.exists():
                 final_cmd = [str(executable), *arguments]
             else:
                 final_cmd = [str(python_path), "-u", "-m", module, *arguments]

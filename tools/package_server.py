@@ -21,7 +21,7 @@ REQUIRED = {
     'server/utils/bing_edge.py', 'server/utils/free_routes.py',
     'server/utils/uv_setup.py', 'server/warmup/install-with-uv.bat',
     'server/utils/chat_providers.py', 'server/utils/hymt_runtime.py', 'server/utils/hymt_queue.py', 'server/utils/hymt_translator.py',
-    'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py',
+    'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py', 'server/utils/next_runtime.py',
     'server/utils/config_migration.py', 'server/utils/hook_report.py',
 } | {
     'server/config/' + name for name in EXAMPLES} | {'server/' + name for name in LAUNCHERS}

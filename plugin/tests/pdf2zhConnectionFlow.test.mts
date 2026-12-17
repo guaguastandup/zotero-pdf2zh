@@ -2114,3 +2114,34 @@ test("local upgrade guidance matches the installed launcher's behavior", () => {
     assert.equal(serverErrors.localUpgradeHint(local, "4.3.4"), "");
     assert.equal(serverErrors.localUpgradeHint(local, undefined), "");
 });
+
+test("OpenAI-compatible requests with a blank model never upload the PDF", async () => {
+    let calls = 0;
+    const { helper } = harness(
+        async () => ({}),
+        async () => {
+            calls++;
+            throw new Error("unexpected upload");
+        },
+    );
+    for (const service of ["openailiked", "openaicompatible", "My Gateway"]) {
+        helper.getActiveLLMApiConfig = () => ({
+            service,
+            model: "   ",
+            apiType: service === "My Gateway" ? "openai-compatible" : undefined,
+        });
+        await assert.rejects(
+            helper.sendRequest(
+                { fileName: "paper.pdf", base64: "fixture" },
+                {
+                    ...helper.getServerConfig(),
+                    engine: "pdf2zh_next",
+                    next_service: service,
+                },
+                "crop-compare",
+            ),
+            /engine-API_MODEL_REQUIRED/,
+        );
+    }
+    assert.equal(calls, 0);
+});

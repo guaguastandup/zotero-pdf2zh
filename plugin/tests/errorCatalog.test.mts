@@ -433,3 +433,32 @@ test("OpenAI SDK import failure takes precedence over a generic warmup failure",
         (globalThis as any).Zotero.locale = original;
     }
 });
+
+test("old interpreter errors and new preflight failures have localized remedies", () => {
+    assert.equal(
+        classifyErrorFromText(
+            "Cannot locate the Python interpreter beside pdf2zh_next",
+        ).errorCode,
+        "NEXT_PYTHON_MISMATCH",
+    );
+    for (const code of [
+        "NEXT_ENGINE_MISSING",
+        "NEXT_PYTHON_MISMATCH",
+        "NEXT_PROBE_FAILED",
+        "DEEPSEEK_THINKING_UNSUPPORTED",
+        "API_MODEL_REQUIRED",
+    ]) {
+        for (const bundle of bundles.values()) {
+            const msg = catalog.presentableError(
+                "",
+                { errorCode: code },
+                (key) => {
+                    assert.ok(bundle.get(key), key);
+                    return bundle.get(key)!;
+                },
+            );
+            assert.ok(msg.includes(bundle.get("engine-" + code + "-title")!));
+            assert.ok(msg.includes(bundle.get("engine-" + code + "-hint")!));
+        }
+    }
+});

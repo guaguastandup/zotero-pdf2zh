@@ -29,7 +29,8 @@ from pathlib import Path
 from pypdf import PdfReader
 from utils.asset_warmup import AssetWarmup, AssetWarmupError
 from utils.hymt_runtime import HyError, LocalRuntime, SERVICE as HYMT, runner_asset
-from utils.error_catalog import FREE_SERVICES, failure_diagnosis
+from utils.error_catalog import EngineSetupError, FREE_SERVICES, failure_diagnosis
+from utils.next_runtime import external_next_python
 from utils.hook_report import job_report
 from contextlib import ExitStack
 from utils.venv import VirtualEnvManager
@@ -1353,7 +1354,9 @@ class PDFTranslator:
         classified = self._classify_exc(exc, task_id=task_id)
         service = str(task_meta.get("service") or "").lower()
         code = classified.get("errorCode")
-        if isinstance(exc, HyError):
+        if isinstance(exc, EngineSetupError):
+            classified = failure_diagnosis(exc.code)
+        elif isinstance(exc, HyError):
             classified = exc.diagnosis()
         elif isinstance(exc, AssetWarmupError):
             # Only use this warmup, not a previous task or translation attempt.
@@ -1445,7 +1448,7 @@ class PDFTranslator:
                     payload["serviceLabel"] = label
                     payload["userMessage"] = f"{label} · {payload['userMessage']}"
             summary = f"[{payload['errorCode']}] {payload['userMessage']} {payload['hint']}"
-            if isinstance(exc, (OutputIncompleteError, AssetWarmupError, HyError)) or payload["errorCode"].startswith(("FREE_", "API_", "ASSET_", "PDF_", "NETWORK_")):
+            if isinstance(exc, (OutputIncompleteError, AssetWarmupError, HyError, EngineSetupError)) or payload["errorCode"].startswith(("FREE_", "API_", "ASSET_", "PDF_", "NETWORK_")):
                 payload["message"] = payload["userMessage"]
             logger.error("%s", summary)
             append_task_log(task_id, summary)
@@ -2038,6 +2041,7 @@ class PDFTranslator:
         with self._runtime_probe_lock:
             if self._checked_python == python and self.next_runtime.get("state") != "environment-error":
                 return
+            logger.info("pdf2zh_next | managed Python=%s", python)
             versions = read_versions(python, pdf2zh_next)
             # Normal managed installs have already run this check in VirtualEnvManager.
             if self._args.skip_install:
@@ -2060,8 +2064,21 @@ class PDFTranslator:
                                      "Engine checks | %s | PyMuPDF and OpenAI SDK imported"), format_versions(versions))
 
     def _warmup_default_engine(self):
+        managed = getattr(getattr(self, "_args", None), "enable_venv", True)
+        logger.info("Server Python=%s | enable_venv=%s", sys.executable, managed)
+        if self._uses_winexe():
+            logger.info("Windows EXE=%s", self._args.winexe_path)
+            return
+        if not managed and os.environ.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1":
+            logger.info("pdf2zh_next | Docker (delegated)")
+            return
         try:
+            if not managed:
+                external_next_python()
+                return
             self._prepare_next_assets()
+        except EngineSetupError as exc:
+            logger.warning("pdf2zh_next | %s", exc)
         except TaskCancelledError:
             pass
         except AssetWarmupError as exc:

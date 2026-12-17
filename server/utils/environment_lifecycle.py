@@ -437,6 +437,7 @@ def runtime_supports_deepseek_thinking(
     *,
     env: Mapping[str, str] | None = None,
     isolated: bool = False,
+    strict: bool = False,
 ) -> bool:
     """Check DeepSeek V4 capability without importing or starting pdf2zh_next.
 
@@ -487,10 +488,15 @@ def runtime_supports_deepseek_thinking(
             timeout=20,
         )
         if result.returncode != 0:
-            return False
-        payload = json.loads((result.stdout or "").strip() or "{}")
+            raise RuntimeError(result.stderr.strip() or f"exit {result.returncode}")
+        payload = json.loads(result.stdout.strip())
+        if payload.get("reason") not in ("ok", "missing-fields-or-cli-mapping"):
+            raise RuntimeError(payload.get("reason") or "Invalid capability report")
         return bool(payload.get("supported"))
-    except Exception:
+    except Exception as exc:
+        if strict:
+            from utils.error_catalog import EngineSetupError
+            raise EngineSetupError("NEXT_PROBE_FAILED") from exc
         return False
 
 

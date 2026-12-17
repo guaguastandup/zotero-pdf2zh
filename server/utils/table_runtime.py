@@ -6,6 +6,7 @@ replaced by an upstream table-policy API when one becomes available.
 
 import copy
 import logging
+from utils.next_runtime import NEXT_MODULES, external_next_python
 from utils.hook_report import emit_marker, record as report_effect
 import re
 import shutil
@@ -84,7 +85,7 @@ def warn_native_table_fallback():
     emit_marker("[ZOTERO:TABLE-SKIP] native")
 
 
-def prepare_table_runtime_command(command, *, native_console=False):
+def prepare_table_runtime_command(command, *, native_console=False, env=None):
     from utils.chat_providers import FLAG as CHAT_FLAG, parse_provider
     from utils.bing_edge import FLAG as EDGE_FLAG, LEGACY_FLAG
     if LEGACY_FLAG in command:
@@ -160,29 +161,17 @@ def prepare_table_runtime_command(command, *, native_console=False):
     if not args:
         raise ValueError("Missing engine command")
 
-    executable = Path(shutil.which(args[0]) or args[0])
-    if executable.stem.lower() in ("python", "python3", "python3.12", "python3.11"):
-        module_index = args.index("-m") if "-m" in args else -1
-        if (
-            module_index < 0
-            or module_index + 1 >= len(args)
-            or args[module_index + 1] != "pdf2zh_next"
-        ):
+    if "-m" in args[:3] and args.index("-m") > 0:
+        index = args.index("-m") + 1
+        if index >= len(args) or args[index] not in NEXT_MODULES:
             raise ValueError("Table modes require a pdf2zh_next Python invocation")
-        engine_args = args[module_index + 2 :]
-        python = executable
-    else:
-        if executable.stem.lower() != "pdf2zh_next":
-            raise ValueError("Table modes require the pdf2zh_next Python engine")
-        candidates = (
-            executable.parent / "python.exe",
-            executable.parent.parent / "python.exe",
-            executable.parent / "python",
-        )
-        python = next((p for p in candidates if p.is_file()), None)
-        if python is None:
-            raise ValueError("Cannot locate the Python interpreter beside pdf2zh_next")
+        python = args[0]
+        engine_args = args[index + 1:]
+    elif Path(args[0]).stem.lower() == "pdf2zh_next":
+        python = external_next_python(args[0], env)
         engine_args = args[1:]
+    else:
+        raise ValueError("Table modes require the pdf2zh_next Python engine")
     runner = Path(__file__).with_name("table_runner.py")
     return [
         str(python), "-u", str(runner), mode or "none",

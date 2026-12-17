@@ -795,6 +795,13 @@ python update_packages.py
 
 ### Windows 和环境报错
 
+#### 提示 `Cannot locate the Python interpreter beside pdf2zh_next`
+
+Server 能启动，仍可能找不到运行翻译引擎的 Python。先看终端的启动参数中是否有 `enable_venv=False`。
+
+- **用过旧脚本或快捷方式**　等任务结束，关闭旧窗口，直接双击当前 Server 目录的 `Start-Server-Windows.cmd`。无需卸载系统 Python 或 Conda。
+- **有意自行管理环境**　在启动 Server 的同一个终端运行 `where.exe python` 和 `where.exe pdf2zh_next`，再用 `python -m pip show pdf2zh-next` 核对安装位置。若有多套 Python，请在安装了引擎的环境中启动 Server。
+
 #### 为什么虚拟环境没有出现在 Server 目录里？
 
 - Windows 下，默认启动器会优先复用可用的旧环境。预计安装路径过长时，新建或修复的 uv 环境会放在 `%LOCALAPPDATA%\PDF2zh\envs` 下，终端会显示实际位置。

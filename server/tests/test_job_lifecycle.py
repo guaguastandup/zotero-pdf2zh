@@ -295,6 +295,29 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertEqual(run.call_count, 1, response.json)
         return response.json
 
+    def test_self_managed_crop_compare_preflight(self):
+        from utils.error_catalog import EngineSetupError
+        config_path = self.root / "config.toml"
+        config_path.write_text("")
+        data = dict(self.data, next_service="openailiked", qps=1000,
+                    llm_api={"configMode": "replace", "model": "", "apiKey": "example-only"})
+        with patch.dict(server.config_path, pdf2zh_next=str(config_path)), \
+                patch.object(execute.shutil, "which", return_value=None), \
+                patch.object(execute, "external_next_python", side_effect=EngineSetupError("NEXT_ENGINE_MISSING")) as probe, \
+                patch.object(execute, "execute_with_pipes") as pipes, patch.object(execute, "_execute_with_pty") as pty:
+            response = self.client.post("/crop-compare", json=data)
+            self.assertEqual(response.json["errorCode"], "API_MODEL_REQUIRED")
+            probe.assert_not_called()
+            data["llm_api"]["model"] = "model-id"
+            result = self.client.post("/crop-compare", json=data).json
+            self.assertEqual(result["errorCode"], "NEXT_ENGINE_MISSING")
+            self.assertIn("Start-Server", result["hint"])
+            log = self.client.get('/api/task/' + result["taskId"] + '/log?full=1').json
+            self.assertIn(result["errorCode"], log["logText"])
+            self.assertNotIn("example-only", log["logText"])
+            pipes.assert_not_called()
+            pty.assert_not_called()
+
     def test_aliyun_stdout_before_zero_exit(self):
         from utils import log_tee
         self.data.update(mono=False, noMono=True, dual=True, llm_api={

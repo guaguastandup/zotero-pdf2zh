@@ -3,6 +3,7 @@ import collections
 import re
 import select
 import signal
+import shutil
 import subprocess
 import sys
 import threading
@@ -10,6 +11,7 @@ from datetime import datetime
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.engine_process import PipeTree
+from utils.next_runtime import external_next_python
 from utils.error_catalog import FREE_SERVICES, classify_error_message
 from utils.log_tee import log_raw_text, sanitize_log_text
 from utils.logging_setup import get_logger, redact_command, redact_secrets
@@ -497,8 +499,16 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
             and final_env.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") == "1"
         )
         if not delegated:
+            # Preserve plain CLI wrappers where possible. DeepSeek must inspect
+            # the same Python that will actually run the engine.
+            if not args.enable_venv and cmd[0] == "pdf2zh_next" and (
+                ("--deepseek" in cmd and "--config-file" in cmd)
+                or not shutil.which(cmd[0], path=final_env.get("PATH"))
+            ):
+                python = external_next_python(cmd[0], final_env)
+                final_cmd = [str(python), "-u", "-m", "pdf2zh_next.main", *cmd[1:]]
             final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
-            final_cmd = prepare_table_runtime_command(final_cmd, native_console=native)
+            final_cmd = prepare_table_runtime_command(final_cmd, native_console=native, env=final_env)
         logger.info("🚀 [execute_with_progress] %s", redact_command(final_cmd))
         append_task_log(task_id, "[执行命令] " + redact_command(final_cmd))
 

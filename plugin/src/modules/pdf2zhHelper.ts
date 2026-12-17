@@ -684,6 +684,22 @@ export class PDF2zhHelperFactory {
                 needsDeepSeekFlashPatch(llmApiConfig);
             const wantsCustomService =
                 llmApiConfig?.apiType === "openai-compatible";
+            if (
+                llmApiConfig &&
+                (wantsCustomService ||
+                    ["openailiked", "openaicompatible"].includes(
+                        llmApiConfig.service,
+                    )) &&
+                /^(?:null|none)?$/i.test(
+                    String(llmApiConfig.model ?? "").trim(),
+                )
+            ) {
+                throw new Error(
+                    getString("engine-API_MODEL_REQUIRED-title") +
+                        "\n\n" +
+                        getString("engine-API_MODEL_REQUIRED-hint"),
+                );
+            }
             const provider = String(config.next_service || "");
             const wantsProvider =
                 config.engine === "pdf2zh_next" &&

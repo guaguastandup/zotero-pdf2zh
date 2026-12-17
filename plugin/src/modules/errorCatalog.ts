@@ -17,6 +17,13 @@ type Rule = { code: string; test: (l: string) => boolean };
 // 与 server 端 ERROR_RULES 严格对齐，只使用高置信度强组合特征，宁漏不误判。
 const RULES: Rule[] = [
     {
+        code: "NEXT_PYTHON_MISMATCH",
+        test: (l) =>
+            l.includes(
+                "cannot locate the python interpreter beside pdf2zh_next",
+            ),
+    },
+    {
         code: "PYMUPDF_IMPORT_FAILED",
         test: (l) =>
             l.includes("cannot import name 'document' from 'pymupdf'") ||
@@ -284,6 +291,10 @@ export function presentableError(
     const known =
         RULES.some((rule) => rule.code === code) ||
         [
+            "NEXT_ENGINE_MISSING",
+            "NEXT_PROBE_FAILED",
+            "API_MODEL_REQUIRED",
+            "DEEPSEEK_THINKING_UNSUPPORTED",
             "FREE_RATE_LIMIT",
             "FREE_FORBIDDEN",
             "API_GO_FORBIDDEN",

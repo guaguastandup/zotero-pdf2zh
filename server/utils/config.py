@@ -24,7 +24,8 @@ from utils.deepseek_thinking import (
     validate_winexe_runtime_if_selected,
 )
 from utils.wenyi_settings import WENYI_MODEL, normalize_wenyi_options, wenyi_api_key
-from utils.logging_setup import get_logger
+from utils.logging_setup import get_logger, console_text
+from utils.error_catalog import EngineSetupError
 
 logger = get_logger("config")
 
@@ -432,8 +433,11 @@ class Config:
             url = urlsplit(str(raw_api.get('apiUrl') or '').strip())
             if url.scheme not in ('http', 'https') or not url.hostname or url.username or url.password:
                 raise ValueError("请为自定义服务填写有效的 HTTP(S) API URL。")
-            if not str(raw_api.get('model') or '').strip():
-                raise ValueError("请为自定义服务填写模型名称。")
+        # Replacement configurations may not borrow a model from a saved
+        # profile. Legacy partial requests still merge the on-disk defaults.
+        if (self.replace_api_config and self.engine_service in ("openailiked", "openaicompatible")
+                and _is_cleared_value(raw_api.get("model"))):
+            raise EngineSetupError("API_MODEL_REQUIRED")
         known = pdf2zh_config_map if self.engine == pdf2zh else pdf2zh_next_config_map
         if self.engine != wenyi and self.engine_service not in {*known, 'bing', 'google', 'argos'}:
             raise ValueError("未知的翻译服务，请在插件中将自定义服务保存为 OpenAI-compatible 接口。")
@@ -456,6 +460,15 @@ class Config:
             }
         # 面向用户的提示（会随任务信息返回给插件展示）
         self.warnings = []
+        # Advisory only: providers have different quotas. Use effective QPS
+        # after provider-specific limits and exclude the local runtime.
+        if self.engine == pdf2zh_next and not local and self.qps >= 100:
+            warning = console_text(
+                f"QPS={self.qps}（每秒请求上限）较高，可能触发限流。请核对服务商配额，不确定时先试 1–3。",
+                f"High QPS ({self.qps} requests/s) may trigger rate limits. Check your quota or start at 1–3.",
+            )
+            logger.warning("%s", warning)
+            self.warnings.append(warning)
 
     def detect_saved_credential_reuse(self, config_file):
         """插件没有下发 API Key、但磁盘上仍保存着该服务的 Key 时给出警告。
