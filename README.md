@@ -217,7 +217,7 @@
 | **订阅服务（实验性）** | OpenCode Go | 在「LLM API 配置管理」中填写 Go 专用密钥并选择模型。请先[确认订阅允许文档翻译](https://opencode.ai/docs/console/go/#where-can-i-use-it)，使用会消耗额度。 |
 | **免密钥** | Bing | 原 Bing 和 Bing (Edge) 设置均可沿用，统一使用微软 Edge 翻译接口。请使用配套 Server 和 Python 版引擎。 |
 | **自有 API** | `zhipu` | 推荐 `glm-4.7-flash`（[获取 Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [官方公告](https://www.zhipuai.cn/zh/news/148)） |
-| **自备 API 翻译论文** | `deepseek` | 质量高且支持缓存命中；推荐 `deepseek-v4-flash`（思考开关默认关闭，需 `pdf2zh_next >= 2.9.0`） |
+| **自备 API 翻译论文** | `deepseek` | 推荐 `deepseek-flash`，普通论文建议关闭思考。可利用[空闲时段半价](#paid-api)批量翻译。 |
 | **OpenAI 兼容接口** | `openailiked` / 自定义服务 | 填写支持 OpenAI 格式的服务地址（如火山引擎 `https://ark.cn-beijing.volces.com/api/v3`） |
 | **其他自有 API** | `AliyunDashScope` / SiliconFlow（`silicon`） | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`。 |
 
@@ -231,8 +231,9 @@
 ### 在本机用混元翻译
 
 1. 在 **设置 → PDF2zh** 中选 `pdf2zh_next`，把翻译服务改为 **腾讯混元 Hy-MT3（本地）**。
-2. 照常右键翻译 PDF。首次使用请在 Server 所在磁盘预留至少 **2.2 GB**，保持终端打开。Server 会将[混元翻译模型](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)和 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 运行包下载到 `server/hymt-local/`，合计约 1.93 GB。下载中断可以重试。
-3. 连续翻译时，配置相同且内存充足可复用已加载的模型。空闲 3 分钟或可用内存不足时自动释放。更换 Server 目录时，可以在关闭 Server 后一起复制 `hymt-local/`。
+2. **本地混元比较占用 CPU、GPU 和内存，笔记本可能发热或出现卡顿。** 建议先把 **QPS 和 Pool Size 都设为 `1`**，一次只翻一篇，先试一两页。电脑运行流畅后，再逐步调高。
+3. 右键翻译 PDF。首次使用请在 Server 所在磁盘预留至少 **2.2 GB**，保持终端打开。Server 会将[混元翻译模型](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)和 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 运行包下载到 `server/hymt-local/`，合计约 1.93 GB。下载中断可以重试。
+4. 连续翻译时，配置相同且内存充足可复用已加载的模型。空闲 3 分钟或可用内存不足时自动释放。更换 Server 目录时，可以在关闭 Server 后一起复制 `hymt-local/`。
 
 **首次下载失败怎么办？** 模型约 1.91 GB，运行包约 15–31 MB。官方 GitHub 下载失败时，Server 通过 gh-proxy.com 重试公开运行包，始终校验固定的 SHA-256。设置 `ZOTERO_HY_OFFICIAL_ONLY=1` 可停用代理。如仍无法下载，请在能联网的设备上按终端给出的地址下载 [llama.cpp b13358](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 对应的压缩包，保留原文件名，直接放进 `server/hymt-local/`，无需解压。Windows x64 优先使用 `llama-b13358-bin-win-vulkan-x64.zip`，CPU 备用包为 `llama-b13358-bin-win-cpu-x64.zip`。也可以从另一台相同平台的电脑仅复制模型和运行包，Server 会校验后复用。
 
@@ -245,6 +246,27 @@
 Windows 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行包。若未检测到可用内存至少 3 GiB 的显卡，或显卡运行包下载、校验、启动失败，会尝试使用 CPU。可在启动前设置 `ZOTERO_HY_DEVICE=cpu` 跳过检测。Linux 使用 CPU。CPU 默认使用 2 个推理线程。可在启动前通过环境变量 `ZOTERO_HY_THREADS` 指定 1 到 6 个线程，实际数量不超过可用逻辑处理器数。终端中的 `Hy-MT3 #12 · 350 chars · 8.2s` 表示第 12 次请求处理了 350 个字符，耗时 8.2 秒。
 
 混元在 **Server 所在电脑** 上逐段翻译，支持导入 CSV 术语表，关闭自动术语提取。不会自动切换到在线服务。如果使用远程 Server，PDF 仍会上传到那台电脑。运行包按系统选择，支持 Apple 芯片 Mac、Windows 和 Linux 的 x64 或 ARM64，独立版翻译 EXE 暂不支持。
+
+<a id="paid-api"></a>
+
+### 付费翻译怎么选？
+
+用 `pdf2zh_next` 翻译普通论文，可以先选下面一家。建议先试译一两页，检查译文和账单，再翻整篇。
+
+**想简单上手，选 DeepSeek 官方**
+
+- [注册或登录 DeepSeek 开放平台](https://platform.deepseek.com/) → [创建 API Key](https://platform.deepseek.com/api_keys)。
+- 插件里选 **DeepSeek**，模型填 `deepseek-flash`，将「思考模式」设为「关闭」。
+- **批量翻译可以安排在中午 12 点到 14 点、晚上 18 点以后或周末，享受官方 API 半价。** 最新政策以 [DeepSeek 官方价格表](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/) 为准。
+
+> 空闲时段价格为高峰时段价格的一半。北京时间周一至周五（不含中国法定节假日）9:00 - 12:00、14:00 - 18:00 为高峰时段；其余时段，包括周末及中国法定节假日全天均为空闲时段。
+
+**想试不同模型，选硅基流动 SiliconFlow**
+
+- [注册硅基流动（项目邀请链接）](https://cloud.siliconflow.cn/i/WLYnNanQ)，在平台创建自己的 API Key。
+- 插件里选 **SiliconFlow（`silicon`）**，接口地址填 `https://api.siliconflow.cn/v1`。免 Key 的 **SiliconFlow Free** 是另一个入口。
+- 普通论文可以先试非思考模型 `Qwen/Qwen3-30B-A3B-Instruct-2507`。换模型时，从[模型广场](https://cloud.siliconflow.cn/open/models?types=chat)复制完整模型名。支持开关思考的模型建议关闭思考，减少额外耗时和费用。
+- 在硅基流动调用 DeepSeek 模型也按硅基流动的价格计费，官方 API 的半价规则不适用。
 
 ### 填写并激活自己的 API
 
