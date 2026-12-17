@@ -1,5 +1,6 @@
 """Offline host paths, launcher and lifecycle checks without a real BabelDOC."""
 
+import json
 import os
 import runpy
 import subprocess
@@ -7,6 +8,8 @@ import sys
 import tempfile
 import types
 import unittest
+import urllib.request
+import venv
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from types import SimpleNamespace
@@ -16,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from utils import wenyi_runner
 from utils.wenyi_paths import WenyiPaths
-from utils.wenyi_runtime import ManagedWenyiRuntime
+from utils.wenyi_runtime import ManagedWenyiRuntime, venv_base_interpreter
 
 
 class WenyiRuntimeTests(unittest.TestCase):
@@ -142,6 +145,71 @@ class WenyiRuntimeTests(unittest.TestCase):
         with self.fake_children():
             self.runtime.prepare()
             self.assertIsNone(self.children[0].poll())
+
+    @unittest.skipUnless(os.name == "nt", "Only Windows venvs run Python behind a redirector")
+    def test_windows_venv_bridge_is_a_direct_child_that_runs_as_the_venv(self):
+        environment = self.root / "zotero-wenyi-venv"
+        venv.EnvBuilder(with_pip=False).create(environment)
+        python = environment / "Scripts" / "python.exe"
+        self.manager.get_python_and_env.return_value = (python, dict(os.environ))
+        original = subprocess.Popen
+        started = []
+
+        def start(command, **kwargs):
+            # Keep the chosen interpreter and environment; only the bridge is a fixture.
+            started.append((command, kwargs["env"]))
+            fixture = str(Path(__file__).with_name("fake_wenyi_bridge.py"))
+            return original([*command[:2], fixture], **kwargs)
+
+        with patch("utils.wenyi_runtime.subprocess.Popen", side_effect=start):
+            _, _, url = self.runtime.prepare()
+        [(command, environment_variables)] = started
+        self.assertNotEqual(os.path.normcase(command[0]), os.path.normcase(str(python)))
+        self.assertEqual(environment_variables["__PYVENV_LAUNCHER__"], str(python))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(url + "/health", timeout=5) as response:
+            self.assertTrue(os.path.samefile(json.loads(response.read())["prefix"], environment))
+
+
+class WindowsVenvRedirectTests(unittest.TestCase):
+    """Find the interpreter behind a Windows venv redirector from pyvenv.cfg alone."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.base = self.root / "cpython-3.12"
+        self.base.mkdir()
+        (self.base / "python.exe").touch()
+
+    def make_python(self, *parts):
+        python = self.root.joinpath(*parts, "python.exe")
+        python.parent.mkdir(parents=True, exist_ok=True)
+        python.touch()
+        return python
+
+    def test_venv_and_flat_layouts_resolve_their_home_interpreter(self):
+        for python, config in (
+            (self.make_python("venv", "Scripts"), self.root / "venv" / "pyvenv.cfg"),
+            (self.make_python("flat"), self.root / "flat" / "pyvenv.cfg"),
+        ):
+            with self.subTest(python=python):
+                config.write_text(f"Home = {self.base}\nversion = 3.12.8\n", encoding="utf-8")
+                self.assertEqual(venv_base_interpreter(python), self.base / "python.exe")
+
+    def test_interpreters_without_a_usable_home_run_themselves(self):
+        self.assertIsNone(venv_base_interpreter(self.make_python("conda")))
+        python = self.make_python("venv", "Scripts")
+        for config in (
+            "version = 3.12.8\n",
+            "home =\n",
+            "home = cpython-3.12\n",
+            f"home = {self.root / 'missing'}\n",
+            f"home = {python.parent}\n",
+        ):
+            with self.subTest(config=config):
+                (self.root / "venv" / "pyvenv.cfg").write_text(config, encoding="utf-8")
+                self.assertIsNone(venv_base_interpreter(python))
 
 
 class WenyiPathsTests(unittest.TestCase):

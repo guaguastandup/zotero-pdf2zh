@@ -13,6 +13,36 @@ from pathlib import Path
 from utils.logging_setup import rotate_log_file_if_needed
 
 
+def venv_base_interpreter(python):
+    """Return the interpreter a Windows venv redirector would start, or None.
+
+    A Windows venv's ``python.exe`` is a redirector (CPython's venvlauncher, or
+    uv's trampoline for a uv-managed Python). It starts ``python.exe`` from the
+    ``home`` directory in ``pyvenv.cfg`` as its own child and names itself in
+    ``__PYVENV_LAUNCHER__``, so that child still runs as the venv. Returns None
+    when ``python`` has no usable ``pyvenv.cfg`` (Conda, or a base install).
+    """
+    python = Path(python)
+    # PEP 405: the first pyvenv.cfg beside the executable or one level up decides.
+    for directory in (python.parent, python.parent.parent):
+        try:
+            config = (directory / "pyvenv.cfg").read_text(encoding="utf-8")
+        except FileNotFoundError:
+            continue
+        except (OSError, UnicodeDecodeError):
+            return None
+        for line in config.splitlines():
+            key, separator, value = line.partition("=")
+            if separator and key.strip().lower() == "home":
+                home = Path(value.strip())
+                base = home / "python.exe"
+                if home.is_absolute() and base.is_file() and base != python:
+                    return base
+                return None
+        return None
+    return None
+
+
 class ManagedWenyiRuntime:
     def __init__(
         self,
@@ -64,7 +94,15 @@ class ManagedWenyiRuntime:
         bridge_environment.pop("DEEPSEEK_API_KEY", None)
         bridge_environment["WENYI_BABELDOC_STATE_DIR"] = str(self.session_root)
         bridge_environment["ZOTERO_WENYI_CACHE_DIR"] = str(self.cache_root)
-        command = [str(python), "-I", str(Path(__file__).with_name("wenyi_bridge.py"))]
+        interpreter = venv_base_interpreter(python) if os.name == "nt" else None
+        if interpreter is None:
+            interpreter = python
+        else:
+            # Behind a redirector the bridge would be a grandchild whose readiness pid
+            # never matches ours. Start it the way the redirector (and Wenyi Desktop)
+            # does, so the bridge is our direct child and still runs as the venv.
+            bridge_environment["__PYVENV_LAUNCHER__"] = str(python)
+        command = [str(interpreter), "-I", str(Path(__file__).with_name("wenyi_bridge.py"))]
         try:
             bridge_log = self.runtime_root / "bridge.log"
             rotate_log_file_if_needed(bridge_log)
@@ -102,7 +140,11 @@ class ManagedWenyiRuntime:
                 or not 1 <= port <= 65535
                 or process.poll() is not None
             ):
-                raise ValueError("Bridge returned an invalid readiness identity")
+                raise ValueError(
+                    "Bridge returned an invalid readiness identity: "
+                    f"protocol={frame.get('protocol')!r}, pid={frame.get('pid')!r} "
+                    f"(expected {process.pid}), port={port!r}, exit={process.poll()!r}"
+                )
             url = f"http://127.0.0.1:{port}"
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
             with opener.open(url + "/health", timeout=5) as response:
