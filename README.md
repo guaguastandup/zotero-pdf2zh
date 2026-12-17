@@ -91,7 +91,7 @@
 2. **完整解压**到一个你能写入、以后也不会随意移动的文件夹。
 3. 打开解压后的文件夹，找到 `server.py` 和 `requirements.txt`。如果还有一层 `server`，继续点进去。
 
-下载中断时可用 [4.3.4 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.4/server.zip)。
+下载中断时可用 [4.3.5 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.5/server.zip)。
 
 > [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。请使用上表的同版文件，避免新版插件连到旧 Server。
 
@@ -307,7 +307,7 @@
 - **自动调节**　Pool Size 填 `0` 时先用 1–2 路，再按实际吞吐量调速。填正整数可自定并发上限。
 - **资源保护**　Server 会根据可用内存和设备余量调整本次并发，保留你的设置。免费池仍最多 3 路。
 
-- **内存不足**　首次加载混元至少需要 4 GiB **可用系统内存**，解析 PDF 还需要额外空间。Windows 也会检查系统提交余量。遇到内存保护提示时，请关闭占内存较多的程序，再单独翻译一篇 PDF。
+- **内存不足**　首次加载混元至少需要 4 GiB **可用系统内存**，解析 PDF 还需要额外空间。Windows 也会检查系统提交余量。4.3.5 会在 Windows 上为 PDF 解析预留内存。单篇本地任务若在首次推理前因内存不足中断，符合条件时会释放多路模型并单路重试一次。若仍提示内存不足，请关闭占内存较多的程序，再单独翻译一篇 PDF。
 
 - **多篇论文**　同一 Server 的多篇论文按段落轮流使用同一个模型。网页「翻译任务」可查看推理槽位、排队数和近期原文字符吞吐量，空闲时可以手动释放模型。并行论文数量默认仍为 1。
 

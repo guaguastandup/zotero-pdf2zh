@@ -4,9 +4,9 @@
 准备好 Zotero 7–11 桌面版和一个可写文件夹。使用自带启动器时，无需预装 Python、uv 或手动安装依赖。跟着[快速开始](./quick-start.md)即可完成安装和试译。下面的命令供手动部署和排障时使用。
 :::
 
-4.3.4 适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。旧版 **4.2.0** 安装包以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
+4.3.5 适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。旧版 **4.2.0** 安装包以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
 
-本页适用于 4.3.4。其他版本请以随包配置为准。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
+本页适用于 4.3.5。其他版本请以随包配置为准。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
 
 已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
 
@@ -14,11 +14,11 @@
 请使用 **v4.1.1** 及以后的 Server。v4.1.0 会把 Conda 的 Python 错找成 `<env>\\Scripts\\python.exe`，从而把健康环境当成损坏。正确路径是环境根目录的 `<env>\\python.exe`。
 :::
 
-4.3.4 默认在启动后后台准备托管的 `pdf2zh_next` 环境并预热资源。该引擎的首次翻译会等待准备完成。预热只校验和下载资源，不读取 PDF 或调用翻译 API。请保持 Server 窗口打开。即使预热失败，Server 仍可访问。
+4.3.5 默认在启动后后台准备托管的 `pdf2zh_next` 环境并预热资源。该引擎的首次翻译会等待准备完成。预热只校验和下载资源，不读取 PDF 或调用翻译 API。请保持 Server 窗口打开。即使预热失败，Server 仍可访问。
 
 ## 1. 下载 Server
 
-优先从 GitHub Release 下载 `server.zip`。下载失败时可使用 [4.3.4 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.4/server.zip)。Gitee 镜像可能延迟，安装前请核对插件与 Server 版本。
+优先从 GitHub Release 下载 `server.zip`。下载失败时可使用 [4.3.5 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.5/server.zip)。Gitee 镜像可能延迟，安装前请核对插件与 Server 版本。
 
 ```text
 https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
