@@ -2,6 +2,7 @@
 import hashlib
 import threading
 import time
+from contextlib import closing
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import io
 import json
@@ -118,7 +119,7 @@ class HyRuntimeTest(unittest.TestCase):
         db = runtime._lease(noop, noop)
         try:
             with self.assertRaises(sqlite3.OperationalError):
-                with sqlite3.connect(runtime.root / "runtime.lock", timeout=0) as other:
+                with closing(sqlite3.connect(runtime.root / "runtime.lock", timeout=0)) as other:
                     other.execute("BEGIN EXCLUSIVE")
             with self.assertRaisesRegex(rt.HyError, "another local translation"):
                 runtime._lease(noop, noop, optional=True)
@@ -137,6 +138,7 @@ class HyRuntimeTest(unittest.TestCase):
             with patch.object(rt, "runner_asset", return_value=self.asset), \
                     patch.object(rt, "ensure_asset", return_value=self.target), \
                     patch.object(rt, "_unpack", return_value=self.root / "llama-server"), \
+                    patch.object(rt, "_vulkan_device", return_value=(8192, "Vulkan0")), \
                     patch.object(rt, "_wait_ready") as ready, \
                     patch.object(rt.subprocess, "Popen") as launch:
                 launch.return_value.poll.return_value = None
