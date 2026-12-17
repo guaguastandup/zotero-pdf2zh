@@ -17,7 +17,7 @@ import { getString } from "../utils/locale";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import {
     componentStatus,
-    localUpgradeHint,
+    serverUpdateHint,
     readLegacyComponents,
     type ServerHealthResult,
     probeServerHealth,
@@ -922,9 +922,11 @@ function renderComponents() {
         pluginVersion,
         selected,
     );
-    const transition =
-        pluginVersion !== lastHealth.version &&
-        localUpgradeHint(lastHealth.serverUrl, lastHealth.version);
+    const transition = serverUpdateHint(
+        lastHealth.serverUrl,
+        lastHealth.version,
+        pluginVersion,
+    );
     const warning = transition
         ? hint === "components-unsupported"
             ? "components-old-service"
@@ -1693,6 +1695,11 @@ async function checkServerConnection() {
             void showComponents(result, checkId);
         }
         const version = result.version;
+        const upgrade = serverUpdateHint(
+            result.serverUrl,
+            version,
+            pluginVersion,
+        );
         ztoolkit.log("Server connection succeeded:", version);
         progressWindow.changeLine({
             text: getString("settings-successLine", { args: { version } }),
@@ -1705,6 +1712,7 @@ async function checkServerConnection() {
                 [
                     getString("settings-successLine", { args: { version } }),
                     result.serverUrl,
+                    upgrade && getString(upgrade),
                     result.autoSynced
                         ? getString("settings-synced", {
                               args: { url: result.previousServerUrl },

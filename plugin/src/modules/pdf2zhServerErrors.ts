@@ -630,12 +630,25 @@ export async function readLegacyComponents(
     return health;
 }
 
-export function localUpgradeHint(url: string, version: unknown) {
-    if (!isLocalServerUrl(url) || typeof version !== "string") return "";
-    if (version === "4.3.3") return "components-prompt-upgrade";
-    return /^4\.(?:1\.9|2\.\d+|3\.[012])$/.test(version)
-        ? "components-transition"
-        : "";
+// Only advise upgrades between identifiable stable releases. A development
+// build or missing version is not evidence that the Server is out of date.
+export function serverUpdateHint(url: string, server: unknown, plugin: string) {
+    const parse = (value: unknown) =>
+        typeof value === "string" && /^v?\d+\.\d+\.\d+$/.test(value)
+            ? value.replace(/^v/, "").split(".").map(Number)
+            : null;
+    const installed = parse(server);
+    const target = parse(plugin);
+    if (!installed || !target) return "";
+    const compare = (other: number[]) =>
+        installed[0] - other[0] ||
+        installed[1] - other[1] ||
+        installed[2] - other[2];
+    if (compare(target) >= 0) return "";
+    if (!isLocalServerUrl(url)) return "components-update-remote";
+    return compare([4, 3, 3]) >= 0
+        ? "components-prompt-upgrade"
+        : "components-transition";
 }
 
 export function componentStatus(

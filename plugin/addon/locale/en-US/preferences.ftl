@@ -156,3 +156,11 @@ pref-pool-local =
 pref-pool-flash =
     .label = Include GLM-4.7-Flash (automatically uses the active Zhipu key)
 pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tuning or a positive number for a custom limit. PDFs share one model. Memory and device budgets limit concurrency. Hybrid Free allows up to 3 workers. The model unloads after 3 idle minutes.
+
+pref-changelog = Release notes and Server updates
+pref-update-both = Updating the plugin does not update the Server. Update both after your translations finish.
+pref-changes-435 = 4.3.5 · Fixed Python detection on Windows and improved Hy-MT3 memory handling and configuration checks.
+pref-changes-434 = 4.3.4 · Added local Hy-MT3 translation and optional Hy-MT3 and GLM-4.7-Flash support in Hybrid Free.
+pref-changes-433 = 4.3.3 · Added Hybrid Free and fixed repeated progress bars on Windows.
+pref-upgrade-guide = How to update
+pref-all-releases = All releases

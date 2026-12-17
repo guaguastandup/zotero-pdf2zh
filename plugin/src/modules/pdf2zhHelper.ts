@@ -33,7 +33,7 @@ import { supportsWenyi } from "./pdf2zhWenyiSupport";
 import {
     LOCAL_PORT_POOL,
     isLocalServerUrl,
-    localUpgradeHint,
+    serverUpdateHint,
     ServerRequestError,
     discoverLocalServerHealth,
     errorMessage,
@@ -163,6 +163,28 @@ export class PDF2zhHelperFactory {
         }
     }
 
+    private static notifyOlderServer(url: string, version: string) {
+        const key = JSON.stringify(["server-update", url, version]);
+        if (this.serverWarningsShown.has(key)) return;
+        const hint = serverUpdateHint(url, version, pluginVersion);
+        if (!hint) return;
+        this.serverWarningsShown.add(key);
+        try {
+            const title = getString("components-short", {
+                args: { plugin: pluginVersion, server: version },
+            });
+            new ztoolkit.ProgressWindow(title, {
+                closeOtherProgressWindows: false,
+                closeTime: 10000,
+            })
+                .createLine({ text: getString(hint), type: "default" })
+                .show();
+        } catch (error) {
+            // A notification failure must never cancel a translation.
+            ztoolkit.log("Server update notice unavailable", error);
+        }
+    }
+
     private static async runBatch(tasks: PDFOperation[], serverUrl: string) {
         // One check per server per batch, before reading/uploading PDF contents.
         // An offline Server produces one actionable message, not one per file.
@@ -211,6 +233,7 @@ export class PDF2zhHelperFactory {
                     );
                     checked.set(originalUrl, health);
                     checked.set(health.serverUrl, health);
+                    this.notifyOlderServer(health.serverUrl, health.version);
                     if (health.autoSynced) {
                         ztoolkit.log("Auto-synced local PDF2zh Server port");
                         setPref("new_serverip", health.serverUrl);
@@ -768,9 +791,10 @@ export class PDF2zhHelperFactory {
                     wantsProvider &&
                     !capabilities.chatProviders?.includes(provider)
                 ) {
-                    const upgrade = localUpgradeHint(
+                    const upgrade = serverUpdateHint(
                         serverUrl,
                         capabilities.version,
+                        pluginVersion,
                     );
                     const reason = getString(
                         localHy

@@ -156,3 +156,11 @@ pref-pool-local =
 pref-pool-flash =
     .label = GLM-4.7-Flash 추가 (활성 Zhipu 키 자동 사용)
 pref-hymt-rate-note = 기본 QPS는 10입니다. Pool Size를 0으로 설정하면 자동 조절하고 양의 정수를 입력하면 동시 작업 수의 상한을 정합니다. 여러 PDF가 모델 하나를 공유하며 가용 메모리와 장치 여유에 따라 제한됩니다. Hybrid Free는 최대 3개입니다. 3분간 사용하지 않으면 모델을 해제합니다.
+
+pref-changelog = 변경 내역 및 Server 업데이트
+pref-update-both = 플러그인을 업데이트해도 Server는 자동으로 업데이트되지 않습니다. 번역이 끝나면 둘 다 업데이트하세요.
+pref-changes-435 = 4.3.5 · Windows에서 Python 인식 문제를 수정하고 Hy-MT3 메모리 관리 및 설정 검사를 개선했습니다.
+pref-changes-434 = 4.3.4 · Hy-MT3 로컬 번역을 지원하며 Hybrid Free에 Hy-MT3와 GLM-4.7-Flash를 추가할 수 있습니다.
+pref-changes-433 = 4.3.3 · Hybrid Free를 추가하고 Windows에서 진행 표시줄이 반복되는 문제를 수정했습니다.
+pref-upgrade-guide = 업데이트 방법
+pref-all-releases = 전체 변경 내역

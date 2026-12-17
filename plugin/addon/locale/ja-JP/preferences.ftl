@@ -156,3 +156,11 @@ pref-pool-local =
 pref-pool-flash =
     .label = GLM-4.7-Flash を追加（有効な智譜キーを自動使用）
 pref-hymt-rate-note = QPS の初期値は 10 です。Pool Size は 0 で自動調整、正の整数で並列数の上限を指定します。複数の PDF でモデルを共有し、メモリとデバイスの空きに応じて並列数を制限します。Hybrid Free は最大 3 並列です。3 分間使わないとモデルを解放します。
+
+pref-changelog = 更新履歴と Server の更新
+pref-update-both = プラグインを更新しても Server は更新されません。翻訳が終わったら両方を更新してください。
+pref-changes-435 = 4.3.5　Windows での Python の検出を修正し、Hy-MT3 のメモリ管理と設定チェックを改善しました。
+pref-changes-434 = 4.3.4　Hy-MT3 のローカル翻訳に対応し、Hybrid Free に Hy-MT3 と GLM-4.7-Flash を追加できるようになりました。
+pref-changes-433 = 4.3.3　Hybrid Free を追加し、Windows で進捗バーが繰り返し表示される問題を修正しました。
+pref-upgrade-guide = 更新方法
+pref-all-releases = すべての更新履歴

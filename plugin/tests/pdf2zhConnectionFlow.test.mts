@@ -2,6 +2,7 @@ import { errorDialogSummary } from "../src/modules/errorCatalog.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { locales, messages } from "./pluginMessages.mts";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as tableMode from "../src/modules/pdf2zhTableMode.ts";
@@ -40,6 +41,7 @@ function harness(
     get: (url: string) => Promise<unknown>,
     fetchImpl?: (options: RequestInit) => Promise<unknown>,
     glossary?: string,
+    version = "test",
 ) {
     // glossary 参数同时充当「设置里已存的内容」(新流程) 与旧路径 pref 的值:
     // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
@@ -60,7 +62,7 @@ function harness(
             getPref: (key: string) => (key in prefs ? prefs[key] : false),
         },
         "../utils/locale": { getString: translate },
-        "../../package.json": { version: "test" },
+        "../../package.json": { version },
         "./pdf2zhFileProcessor": {
             FileProcessor: {
                 getInstance: () => ({
@@ -2095,24 +2097,86 @@ test("4.3.2 diagnostics supply installed versions without copying logs or claimi
     assert.equal(calls, 0);
 });
 
-test("local upgrade guidance matches the installed launcher's behavior", () => {
-    const local = "http://127.0.0.1:8890";
-    for (const version of ["4.2.0", "4.2.1", "4.3.0", "4.3.1", "4.3.2"]) {
-        assert.equal(
-            serverErrors.localUpgradeHint(local, version),
+test("the changelog, upgrade links and Server notices are localized", () => {
+    const pane = readFileSync(
+        new URL("../addon/content/preferences.xhtml", import.meta.url),
+        "utf8",
+    );
+    const section = pane
+        .split('id="zotero-prefpane-__addonRef__-changelog"')[1]
+        .split("</html:details>")[0];
+    assert.match(section, /zotero-pdf2zh#update"/);
+    assert.match(section, /zotero-pdf2zh\/releases"/);
+    for (const locale of locales) {
+        const labels = messages(locale, "preferences");
+        for (const [, id] of section.matchAll(/data-l10n-id="([^"]+)"/g)) {
+            assert.ok(labels.get(id), locale + " missing " + id);
+        }
+        const notices = messages(locale);
+        for (const key of [
+            "components-prompt-upgrade",
             "components-transition",
-        );
+            "components-update-remote",
+        ]) {
+            assert.ok(notices.get(key), locale + " missing " + key);
+        }
+    }
+});
+
+test("Server update guidance follows launcher support and compares releases numerically", () => {
+    const local = "http://127.0.0.1:8890";
+    const hint = (version: unknown) =>
+        serverErrors.serverUpdateHint(local, version, "4.3.5");
+    for (const version of [
+        "4.1.8",
+        "4.2.0",
+        "4.2.1",
+        "4.3.0",
+        "4.3.1",
+        "4.3.2",
+    ]) {
+        assert.equal(hint(version), "components-transition");
+    }
+    for (const version of ["4.3.3", "4.3.4", "v4.3.4"]) {
+        assert.equal(hint(version), "components-prompt-upgrade");
     }
     assert.equal(
-        serverErrors.localUpgradeHint(local, "4.3.3"),
+        serverErrors.serverUpdateHint("https://example.org", "4.3.3", "4.3.5"),
+        "components-update-remote",
+    );
+    for (const version of [
+        "4.3.5",
+        "4.3.10",
+        "5.0.0",
+        "dev",
+        "4.3.3-beta",
+        undefined,
+    ]) {
+        assert.equal(hint(version), "");
+    }
+    assert.equal(
+        serverErrors.serverUpdateHint(local, "4.3.5", "4.3.10"),
         "components-prompt-upgrade",
     );
-    assert.equal(
-        serverErrors.localUpgradeHint("https://example.org", "4.3.3"),
-        "",
-    );
-    assert.equal(serverErrors.localUpgradeHint(local, "4.3.4"), "");
-    assert.equal(serverErrors.localUpgradeHint(local, undefined), "");
+});
+
+test("a plugin-only upgrade sends one nonblocking notice across batches", async () => {
+    for (const version of ["4.3.4", "4.3.5", "4.3.10"]) {
+        const { helper, calls, notices, alerts } = harness(
+            async () => ({ status: 200, data: { ...serverHealth, version } }),
+            undefined,
+            undefined,
+            "4.3.5",
+        );
+        await helper.processWorker("translate");
+        await helper.processWorker("translate");
+        assert.equal(calls.batch, 2);
+        assert.equal(alerts.length, 0);
+        assert.deepEqual(
+            notices.map((line) => line.text),
+            version === "4.3.4" ? ["components-prompt-upgrade"] : [],
+        );
+    }
 });
 
 test("OpenAI-compatible requests with a blank model never upload the PDF", async () => {

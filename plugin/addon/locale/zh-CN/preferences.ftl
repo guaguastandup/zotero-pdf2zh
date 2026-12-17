@@ -156,3 +156,11 @@ pref-pool-local =
 pref-pool-flash =
     .label = 加入 GLM-4.7-Flash（自动使用已启用的智谱 Key）
 pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整数指定并发上限。多篇 PDF 共享一个模型，实际并发受可用内存和设备余量限制。免费池最多 3 路。空闲 3 分钟后释放。
+
+pref-changelog = 更新日志与 Server 升级
+pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-435 = 4.3.5　修复 Windows 下 Python 解释器识别问题，优化混元内存保护和翻译前的配置检查。
+pref-changes-434 = 4.3.4　支持腾讯混元 Hy-MT3 本地翻译，可将混元和 GLM-4.7-Flash 加入免费池。
+pref-changes-433 = 4.3.3　新增 Hybrid Free 免费翻译池，修复 Windows 进度条重复刷屏。
+pref-upgrade-guide = 如何更新
+pref-all-releases = 完整更新日志
