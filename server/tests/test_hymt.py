@@ -377,7 +377,10 @@ class WindowsAccelerationTest(unittest.TestCase):
         self.runtime.keep_seconds = .05
         with self.runtime.session(None):
             pass
-        self.runtime._timer.join(2)
+        # Windows can wake the first timer early and schedule another tick.
+        deadline = time.monotonic() + 3
+        while self.runtime.proc is not None and time.monotonic() < deadline:
+            time.sleep(.01)
         self.assertIsNone(self.runtime.proc)
         with self.runtime.session(None) as env:
             Path(env["ZOTERO_HY_FAILURE"]).touch()

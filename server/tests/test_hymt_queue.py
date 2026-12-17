@@ -23,10 +23,12 @@ class AdmissionTests(unittest.TestCase):
         cancel = threading.Event()
         jobs = [q.register(4, 1000, False, cancel.is_set if i == 1 else lambda: False)
                 ["ZOTERO_HY_TICKET"] for i in range(3)]
+        # Hold each group until all four permits are actually in use.
+        batch = threading.Barrier(4, timeout=4)
         def send(key):
             try:
                 with q.admit(key):
-                    time.sleep(.04)
+                    batch.wait()
                 return True
             except InterruptedError:
                 return False
