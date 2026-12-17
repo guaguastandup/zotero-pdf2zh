@@ -251,6 +251,7 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
     project_root = os.path.dirname(root_path)
     exclude_directories = [
         "translated",
+        "hymt-local",
         "logs",
         "zotero-pdf2zh-next-venv",
         "zotero-pdf2zh-next-venv.alt",

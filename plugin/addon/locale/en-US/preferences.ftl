@@ -143,7 +143,16 @@ pref-openai-compatible =
     .label = OpenAI-compatible
 pref-load-error = Some PDF2zh settings could not load. Close and reopen Settings. If the problem persists, check Help → Report Errors for details.
 
-pref-hybrid-free-note = Bilibili is tried first for each paragraph. Only unresolved text goes to a fallback after a rate limit, timeout or invalid result. The default fallback is Microsoft Bing (Edge). No glossary is used.
+pref-hymt-local =
+    .label = Tencent Hy-MT3 (Local)
+pref-hymt-local-note = The first translation downloads about 1.93 GB to server/hymt-local/ on the Server computer. Later jobs reuse it. No API key or Ollama needed. CSV glossaries are supported. Automatic term extraction and cloud fallback are off.
+pref-hybrid-free-note = Hybrid Free tries Bilibili, enabled GLM and Hy-MT3, then Bing. Text may go online. For offline use select Hy-MT3 alone.
 pref-index-translate-note = Experimental. Extracted text goes to Bilibili. No key needed. Thinking is off. Try 3–5 QPS. If QPS or Pool Size exceeds 5, both use the lowest of 5 and the positive settings. Pool Size 0 follows QPS.
 
 pref-opencode-go-note = Experimental. Go is intended for coding agents. Check that your plan allows document translation. Requires a Go key and uses quota.
+
+pref-pool-local =
+    .label = Include local Hy-MT3 (initial download of about 1.9 GB)
+pref-pool-flash =
+    .label = Include GLM-4.7-Flash (automatically uses the active Zhipu key)
+pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tuning or a positive number for a custom limit. PDFs share one model. Memory and device budgets limit concurrency. Hybrid Free allows up to 3 workers. The model unloads after 3 idle minutes.

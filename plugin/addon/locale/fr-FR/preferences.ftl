@@ -143,7 +143,16 @@ pref-openai-compatible =
     .label = Compatible OpenAI
 pref-load-error = Certains paramètres PDF2zh n’ont pas pu être chargés. Fermez puis rouvrez les paramètres. Si le problème persiste, consultez le rapport d’erreurs dans le menu Aide.
 
-pref-hybrid-free-note = Bilibili traite chaque paragraphe en premier. En cas de limitation, de délai dépassé ou de réponse invalide, seuls les passages non traduits sont transmis au service de secours, par défaut Microsoft Bing (Edge). Aucun glossaire n’est utilisé.
+pref-hymt-local =
+    .label = Tencent Hy-MT3 (local)
+pref-hymt-local-note = La première traduction télécharge environ 1,93 Go dans server/hymt-local/ sur la machine du Server. Les fichiers sont réutilisés. Ni clé API ni Ollama requis. Glossaires CSV acceptés, sans extraction automatique ni bascule vers le cloud.
+pref-hybrid-free-note = Ordre : Bilibili, GLM et Hy-MT3 activés, puis Bing. Pour travailler hors ligne, sélectionnez Hy-MT3 seul.
 pref-index-translate-note = Expérimental. Le texte extrait est envoyé à Bilibili sans clé ni raisonnement. Essayez 3 à 5 QPS. Si le QPS ou la taille du pool dépasse 5, les deux prennent la plus petite valeur entre 5 et les réglages positifs. À 0, la taille du pool suit le QPS.
 
 pref-opencode-go-note = Expérimental. Go cible les agents de programmation. Vérifiez que votre abonnement autorise la traduction. Clé Go requise, quota consommé.
+
+pref-pool-local =
+    .label = Inclure Hy-MT3 en local (téléchargement initial d’environ 1,9 Go)
+pref-pool-flash =
+    .label = Inclure GLM-4.7-Flash (utilise automatiquement la clé Zhipu active)
+pref-hymt-rate-note = QPS par défaut 10. Pour Pool Size, indiquez 0 pour le réglage automatique ou un entier positif pour fixer la limite. Les PDF partagent un modèle. La mémoire et le matériel limitent le parallélisme. Hybrid Free accepte jusqu’à 3 tâches. Le modèle est déchargé après 3 minutes d’inactivité.

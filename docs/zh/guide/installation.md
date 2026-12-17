@@ -4,9 +4,9 @@
 准备好 Zotero 7–11 桌面版和一个可写文件夹。使用自带启动器时，无需预装 Python、uv 或手动安装依赖。跟着[快速开始](./quick-start.md)即可完成安装和试译。下面的命令供手动部署和排障时使用。
 :::
 
-4.3.3 适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。旧版 **4.2.0** 安装包以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
+4.3.4 适配 `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2`，使用 Python 3.12。旧版 **4.2.0** 安装包以 BabelDOC 0.7.1 为基线；请先核对下载版本。可在 Server 目录运行 `python manage_packages.py status` 查看实际环境。[0.8.2 适配说明](./babeldoc-0.8.2.md)。
 
-本页适用于 4.3.3。其他版本请以随包配置为准。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
+本页适用于 4.3.4。其他版本请以随包配置为准。v4.1.0 起，Server 源码、Zotero 插件和 Python 翻译环境分别维护：普通用户不需要手工决定 `pdf2zh_next`、BabelDOC、PyMuPDF 的具体版本。
 
 已有能操作本机的 AI Agent？打开[让 Agent 帮你安装](./agent-install.md)，把页面开头那句话发给它即可。
 
@@ -14,11 +14,11 @@
 请使用 **v4.1.1** 及以后的 Server。v4.1.0 会把 Conda 的 Python 错找成 `<env>\\Scripts\\python.exe`，从而把健康环境当成损坏。正确路径是环境根目录的 `<env>\\python.exe`。
 :::
 
-4.3.3 默认在启动后后台准备托管的 `pdf2zh_next` 环境并预热资源。该引擎的首次翻译会等待准备完成。预热只校验和下载资源，不读取 PDF 或调用翻译 API。请保持 Server 窗口打开。即使预热失败，Server 仍可访问。
+4.3.4 默认在启动后后台准备托管的 `pdf2zh_next` 环境并预热资源。该引擎的首次翻译会等待准备完成。预热只校验和下载资源，不读取 PDF 或调用翻译 API。请保持 Server 窗口打开。即使预热失败，Server 仍可访问。
 
 ## 1. 下载 Server
 
-优先从 GitHub Release 下载 `server.zip`。下载失败时可使用 [4.3.3 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.3/server.zip)。Gitee 镜像可能延迟，安装前请核对插件与 Server 版本。
+优先从 GitHub Release 下载 `server.zip`。下载失败时可使用 [4.3.4 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.4/server.zip)。Gitee 镜像可能延迟，安装前请核对插件与 Server 版本。
 
 ```text
 https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
@@ -136,30 +136,29 @@ python server.py --host 0.0.0.0
 2. 找到或创建正式环境。
 3. 测试 PyPI / USTC / TUNA / 阿里云等下载源。
 4. 安装随 Server 配置的引擎和依赖。
-5. 验证依赖和 DeepSeek V4 思考模式支持。4.3.3 还会预热 BabelDOC 资源。
+5. 验证依赖和 DeepSeek V4 思考模式支持。4.3.4 还会预热 BabelDOC 资源。
 
 如果安装失败，可稍后运行 `python update_packages.py` 重试。
 
 ## 6. 从旧版本升级
 
-### 正常更新
+### 根据当前 Server 版本更新
 
-1. 等任务结束，关闭 Server。下次照常双击 `Start-Server`，发现新版时终端会询问是否更新。
-2. 输入 **`Y` 并回车**。程序会核对版本和文件、备份受影响的文件、迁移配置，并在原端口启动新版。看到「Server 已就绪」后即可继续使用。输入 `N` 或直接回车则跳过本次更新。
-3. 插件由 Zotero 单独更新。在 **工具 → 插件** 检查更新，或安装同版 XPI。打开 PDF2zh 设置，点击「检查连接」核对插件、Server 和引擎版本。旧版自检可能需要几秒。
+版本号在 Server 启动窗口顶部。等翻译结束后再更新，已有配置、译文和日志留在原目录。
 
-### 旧启动器只显示通知，没有 Y/N
+- **4.3.4 及以后**：在平时使用的文件夹里双击 `Update-Server.cmd`（macOS 用 `Update-Server.command`，Linux 运行 `sh ./Update-Server.command`）。正常启动时也会检查更新。
+- **4.3.3**：关闭旧窗口，照常双击 **Start-Server**，发现新版后输入 **Y** 并回车。若看到要求粘贴路径的提示，关闭该窗口，改用 **Start-Server**。下载失败也可以用下面的方法。
+- **4.1.9、4.2.x、4.3.0～4.3.2**：旧启动器只显示通知。按下面三步升级一次即可，无需逐个安装中间版本。
 
-4.1.9～4.3.2 的双击启动器只会通知。**这次先保留旧窗口**，让新版识别旧目录。
+1. **保留旧 Server 窗口**。从 [发布页](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest) 下载新版 `server.zip`，完整解压到另一个文件夹。
+2. 双击**新版**里的 `Update-Server.cmd` 或 `Update-Server.command`。新版的 Start-Server 也能识别正在运行的旧版。
+3. 核对新窗口显示的旧版本和目录。关闭旧 Server 窗口，保留新窗口，在新窗口输入 **Y** 并回车。如果没有看到原目录，先确认旧 Server 正在本机运行。
 
-1. 把新版 `server.zip` 完整解压到旧目录之外，双击新版的 `Start-Server-Windows.cmd` 或 `Start-Server-macOS.command`。Linux 使用 `Start-Server-Linux.desktop`。
-2. 看到旧版本和原安装路径后，先确认是自己的安装目录。等所有任务结束，关闭旧 Server 窗口，在新窗口输入 `Y` 并回车。请勿同时启动两个更新。
-3. 更新完成后继续使用原目录里的启动文件。已有配置、译文、术语表和日志留在原位置。
+以后继续用原来的启动入口。在 **Zotero → 工具 → 插件** 中同步更新插件，打开插件设置点击「检查连接」。使用本地混元时，选择 `pdf2zh_next` 的 Python 引擎和 `Hy-MT3` 本地服务。
 
 ### 更新中断怎么办？
 
 - 下载失败、文件校验不通过时，原安装保持不变。原地更新时，如果新版启动检查失败，程序会尝试恢复备份。断电或意外退出后，先重新打开原来的启动文件。
-- 仅在无法识别旧目录或无法正常启动时，保留原目录和备份，关闭服务，用单独解压的新版 `Update-Server.cmd`（macOS 或 Linux 使用 `sh ./Update-Server.command`）指定原目录进行修复。
 - Docker 和后台服务不会停下来等待输入。Docker 用户沿用容器更新方式。
 
 ### 翻译环境更新

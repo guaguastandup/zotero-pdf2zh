@@ -630,6 +630,14 @@ export async function readLegacyComponents(
     return health;
 }
 
+export function localUpgradeHint(url: string, version: unknown) {
+    if (!isLocalServerUrl(url) || typeof version !== "string") return "";
+    if (version === "4.3.3") return "components-prompt-upgrade";
+    return /^4\.(?:1\.9|2\.\d+|3\.[012])$/.test(version)
+        ? "components-transition"
+        : "";
+}
+
 export function componentStatus(
     health: ServerHealthResult,
     plugin: string,
@@ -650,8 +658,12 @@ export function componentStatus(
             ? states[runtime.state]
             : "components-unknown";
     const unavailable =
-        ["hybrid-free", "index-translate", "opencode-go"].includes(service) &&
-        !health.chatProviders?.includes(service);
+        [
+            "hymt-local",
+            "hybrid-free",
+            "index-translate",
+            "opencode-go",
+        ].includes(service) && !health.chatProviders?.includes(service);
     return {
         versions: {
             plugin,

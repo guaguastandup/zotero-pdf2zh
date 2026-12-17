@@ -28,8 +28,10 @@ import weakref
 from pathlib import Path
 from pypdf import PdfReader
 from utils.asset_warmup import AssetWarmup, AssetWarmupError
+from utils.hymt_runtime import HyError, LocalRuntime, SERVICE as HYMT, runner_asset
 from utils.error_catalog import FREE_SERVICES, failure_diagnosis
 from utils.hook_report import job_report
+from contextlib import ExitStack
 from utils.venv import VirtualEnvManager
 from utils.environment_lifecycle import (
     ENGINE_ENV_NAMES,
@@ -152,7 +154,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.3.3"
+__version__ = "4.3.4"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -383,6 +385,7 @@ class PDFTranslator:
         self._runtime_probe_lock = threading.Lock()
         self._checked_python = None
         self.asset_warmup = AssetWarmup()
+        self.hymt = LocalRuntime(root_path)
         self.app = Flask(__name__)
         max_jobs = getattr(args, 'max_concurrent_jobs', None)
         if max_jobs is None:
@@ -477,6 +480,7 @@ class PDFTranslator:
         # 新增：配置信息 API - 供 index.html 前端显示当前服务配置
         self.app.add_url_rule('/api/config', 'config', self.get_config)
         # 新增：运行时调整最大并行任务数并持久化
+        self.app.add_url_rule('/api/hymt/unload', 'unload_idle_hymt', self.unload_idle_hymt, methods=['POST'])
         self.app.add_url_rule('/api/config/concurrency', 'set_concurrency', self.set_concurrency, methods=['POST'])
         # 新增：一键环境自检与脱敏排障报告 API
         self.app.add_url_rule('/api/doctor', 'doctor', self.get_doctor, methods=['GET'])
@@ -496,6 +500,7 @@ class PDFTranslator:
             'status': 'ok',
             'version': __version__,
             'message': 'PDF2zh Server is running',
+            'hyMtRuntime': self.hymt.status(),
             'nextRuntime': getattr(self, 'next_runtime', {'state': 'external'}),
             'outputDir': os.path.abspath(output_folder),
             'tableModes': list(TABLE_MODES),
@@ -505,7 +510,10 @@ class PDFTranslator:
             'supportsGlossaryUpload': True,
             'customServices': True,
             'bingEdge': self._supports_bing_edge(),
-            'chatProviders': ['index-translate', 'opencode-go', 'hybrid-free'] if self._supports_bing_edge() else [],
+            'bingEdgeLegacy': True,
+            'hybridPool': (['glmFlash'] + (['hymt'] if runner_asset() else [])) if self._supports_bing_edge() else [],
+            'chatProviders': (['index-translate', 'opencode-go', 'hybrid-free']
+                              + ([HYMT] if runner_asset() else [])) if self._supports_bing_edge() else [],
             'requestScopedConfig': True,
         }), 200
 
@@ -532,7 +540,8 @@ class PDFTranslator:
                 try:
                     tasks_data = {
                         'type': 'tasks',
-                        'data': task_manager.get_active_tasks_list()
+                        'data': task_manager.get_active_tasks_list(),
+                        'hyMtRuntime': self.hymt.status(),
                     }
                     yield f"data: {json.dumps(tasks_data)}\n\n"
                     time.sleep(1)  # 每秒推送一次
@@ -621,6 +630,13 @@ class PDFTranslator:
             'log_file': active_log_file() or os.path.join(root_path, 'logs', 'server.log'),
         }
         return jsonify({'status': 'success', 'config': config_info})
+
+    def unload_idle_hymt(self):
+        if not request.is_json or request.get_json(silent=True) != {"idle": True}:
+            return jsonify(status="invalid"), 400
+        if not self.hymt.unload_idle():
+            return jsonify(status="busy"), 409
+        return jsonify(status="ok")
 
     def set_concurrency(self):
         data = request.get_json(silent=True)
@@ -849,9 +865,7 @@ class PDFTranslator:
         if not model_name:
             if service == 'siliconflowfree':
                 model_name = "SiliconFlow Free"
-            elif service == 'bing-edge':
-                model_name = 'Bing (Edge)'
-            elif service == 'bing':
+            elif service in ('bing', 'bing-edge'):
                 model_name = 'Bing 翻译'
             elif service == 'google':
                 model_name = 'Google 翻译'
@@ -1339,7 +1353,9 @@ class PDFTranslator:
         classified = self._classify_exc(exc, task_id=task_id)
         service = str(task_meta.get("service") or "").lower()
         code = classified.get("errorCode")
-        if isinstance(exc, AssetWarmupError):
+        if isinstance(exc, HyError):
+            classified = exc.diagnosis()
+        elif isinstance(exc, AssetWarmupError):
             # Only use this warmup, not a previous task or translation attempt.
             reason = "ASSET_PREPARATION_FAILED"
             for line in str(exc).splitlines():
@@ -1429,7 +1445,7 @@ class PDFTranslator:
                     payload["serviceLabel"] = label
                     payload["userMessage"] = f"{label} · {payload['userMessage']}"
             summary = f"[{payload['errorCode']}] {payload['userMessage']} {payload['hint']}"
-            if isinstance(exc, (OutputIncompleteError, AssetWarmupError)) or payload["errorCode"].startswith(("FREE_", "API_", "ASSET_", "PDF_", "NETWORK_")):
+            if isinstance(exc, (OutputIncompleteError, AssetWarmupError, HyError)) or payload["errorCode"].startswith(("FREE_", "API_", "ASSET_", "PDF_", "NETWORK_")):
                 payload["message"] = payload["userMessage"]
             logger.error("%s", summary)
             append_task_log(task_id, summary)
@@ -1938,6 +1954,11 @@ class PDFTranslator:
             '--config', runtime_config,
         ]
 
+        if config.engine_service == "bing":
+            from utils.bing_edge import LEGACY_FLAG
+            cmd.append(LEGACY_FLAG)
+            if config.ignore_cache:
+                cmd.append("--ignore-cache")
         if config.skip_last_pages and config.skip_last_pages > 0:
             end = len(PdfReader(input_path).pages) - config.skip_last_pages
             if end < 1:
@@ -2062,6 +2083,12 @@ class PDFTranslator:
         )
 
     def _translate_pdf_next(self, input_path, config, task_id, glossary_path, runtime_config):
+        if config.service == HYMT:
+            from utils.hymt_translator import LANGUAGES
+            if not self._supports_bing_edge() or not runner_asset():
+                raise HyError("START", "Requires a supported local Python engine")
+            if config.targetLang.lower().replace("_", "-") not in LANGUAGES:
+                raise HyError("LANGUAGE", config.targetLang)
         self._prepare_next_assets(task_id)
         args = self._args
         uses_exe = self._uses_winexe()
@@ -2086,7 +2113,7 @@ class PDFTranslator:
             if not self._supports_bing_edge():
                 raise ValueError("Use a local pdf2zh_next Python engine for " + config.service)
             cmd.extend([CHAT_FLAG, config.chat_provider])
-        if config.service == "bing-edge" and config.engine_service == "bing":
+        if config.service in ("bing", "bing-edge") and config.engine_service == "bing":
             if not self._supports_bing_edge():
                 raise ValueError("Bing (Edge) requires the local pdf2zh_next Python engine.")
             from utils.bing_edge import FLAG as EDGE_FLAG
@@ -2099,7 +2126,7 @@ class PDFTranslator:
                 raise ValueError("Hybrid Free requires the local pdf2zh_next Python engine.")
             if config.service == HYBRID:
                 glossary_path = None
-        if glossary_path:
+        if glossary_path and config.service != HYMT:
             cmd.extend(['--glossaries', glossary_path])
         # pdf2zh-next reads known PDF2ZH_ variables and ignores unknown ones.
         # Keep the preference local to this job, including the standalone EXE.
@@ -2157,6 +2184,7 @@ class PDFTranslator:
         if config.pool_size and config.pool_size > 1:
             cmd.extend(['--pool-max-worker', str(config.pool_size)])
 
+        low_memory = local_failed = False
         effects = {key: {"status": "ocr"} for key in getattr(config, 'ocr_fallbacks', ())}
         if uses_exe:
             if config.skip_references:
@@ -2175,7 +2203,62 @@ class PDFTranslator:
         else:
             manager = self.env_manager if args.enable_venv else None
             with job_report(config, effects) as report_env:
-                execute_with_progress(cmd, task_id, args, manager, {**watermark_env, **report_env})
+                child_env = {**watermark_env, **report_env}
+                if config.service == HYBRID and config.engine_service == "bing":
+                    with ExitStack() as pool:
+                        marker = Path(pool.enter_context(tempfile.TemporaryDirectory())) / "unresolved"
+                        child_env.update(ZOTERO_POOL_GLM=config.pool_key, ZOTERO_POOL_HY="0",
+                                         ZOTERO_POOL_MISS=str(marker))
+                        if config.pool_local:
+                            from utils.hymt_translator import LANGUAGES
+                            try:
+                                if config.targetLang.lower().replace("_", "-") not in LANGUAGES:
+                                    raise HyError("LANGUAGE")
+                                local_env = pool.enter_context(self.hymt.session(task_id, optional=True, workers=config.hy_workers,
+                                                                         qps=config.hy_qps, automatic=config.hy_auto))
+                            except (HyError, OSError) as exc:
+                                logger.warning("Hybrid Free: Hy-MT3 unavailable: %s", exc)
+                                config.warnings.append("Hybrid Free · Hy-MT3 unavailable")
+                            else:
+                                child_env.update(local_env, ZOTERO_POOL_HY="1",
+                                                 ZOTERO_POOL_HY_QPS=str(config.hy_qps),
+                                                 ZOTERO_POOL_HY_WORKERS=local_env.get("ZOTERO_HY_WORKERS", str(config.hy_workers)))
+                        execute_with_progress(cmd, task_id, args, manager, child_env)
+                        if marker.exists():
+                            warning = "Hybrid Free 有部分请求未取得有效译文，请检查文件中是否有段落保留原文。"
+                            logger.warning("%s", warning)
+                            config.warnings.append(warning)
+                        if task_id and config.warnings:
+                            current = (task_manager.get_task(task_id) or {}).get("warnings") or []
+                            task_manager.update_task(task_id, {"warnings": list(dict.fromkeys([*current, *config.warnings]))})
+                elif config.service == HYMT:
+                    with self.hymt.session(task_id, glossary_path, workers=config.hy_workers,
+                                           qps=config.qps, automatic=config.hy_auto) as local_env:
+                        actual = int(local_env.get("ZOTERO_HY_WORKERS", config.hy_workers))
+                        if actual != config.hy_workers:
+                            import toml
+                            settings = toml.load(str(runtime_config))
+                            settings["translation"]["pool_max_workers"] = actual
+                            with open(runtime_config, "w", encoding="utf-8") as stream:
+                                toml.dump(settings, stream)
+                            if task_id:
+                                summary = (task_manager.get_task(task_id) or {}).get("config") or {}
+                                task_manager.update_task(task_id, {"config": dict(summary, poolSize=actual, threadNum=actual)})
+                        pressure = Path(local_env.get("ZOTERO_HY_PRESSURE", local_env["ZOTERO_HY_FAILURE"] + ".memory"))
+                        failure = Path(local_env["ZOTERO_HY_FAILURE"])
+                        stopped = Path(local_env.get("ZOTERO_HY_STOPPED", failure.with_name("stopped")))
+                        try:
+                            execute_with_progress(cmd, task_id, args, manager, {**child_env, **local_env})
+                        except subprocess.CalledProcessError as exc:
+                            if pressure.exists():
+                                raise HyError("MEMORY") from exc
+                            if failure.exists() or stopped.exists():
+                                raise HyError("INFERENCE") from exc
+                            raise
+                        low_memory = pressure.exists()
+                        local_failed = failure.exists() or stopped.exists() or low_memory
+                else:
+                    execute_with_progress(cmd, task_id, args, manager, child_env)
         if effects and task_id:
             task_manager.update_task(task_id, {"effects": effects})
 
@@ -2187,9 +2270,25 @@ class PDFTranslator:
             str(_next_output_path(folder, Path(input_path), markers, config.targetLang, kind, private))
             for kind, disabled in [('mono', config.no_mono), ('dual', config.no_dual)] if not disabled
         ]
-        existing = self._require_output_files(
-            output_paths, task_id, source=input_path, workspace=workspace,
-        )
+        try:
+            existing = self._require_output_files(
+                output_paths, task_id, source=input_path, workspace=workspace,
+            )
+        except OutputIncompleteError as exc:
+            if low_memory:
+                raise HyError("MEMORY") from exc
+            if local_failed:
+                raise HyError("INFERENCE") from exc
+            raise
+        if local_failed:
+            warning = "[HYMT_PARTIAL] " + console_text("混元本地翻译出现异常，已保留 PDF，请检查是否有未译段落。",
+                                   "Hy-MT3 returned a PDF after inference errors. Check for untranslated passages.")
+            if low_memory:
+                warning = "[HYMT_MEMORY] " + console_text("可用内存不足，混元已停止。已保留 PDF，请检查是否有未译段落。",
+                                                          "Low RAM stopped Hy-MT3. PDF kept, check for untranslated passages.")
+            logger.warning("%s", warning)
+            if task_id:
+                task_manager.update_task(task_id, {"warnings": [*config.warnings, warning]})
 
         for f in existing:
             size = os.path.getsize(f)
@@ -2245,6 +2344,7 @@ class PDFTranslator:
                 "🛑 Shutting down Zotero PDF2zh Server and releasing resources…",
             ))
             clear_port_discovery()
+            self.hymt.close()
             self.asset_warmup.close()
             self.wenyi.close()
 
@@ -2294,9 +2394,12 @@ if __name__ == '__main__':
     parser.add_argument('--max_concurrent_jobs', type=int, default=None, help='最大并发执行翻译任务数（默认读取 config/server_prefs.json 或 1，也可在网页端随时切换）')
     parser.add_argument('--log-level', type=str.upper, choices=['DEBUG', 'INFO', 'WARNING', 'ERROR'], default='INFO', help='日志级别 (默认 INFO；排查问题时可设为 DEBUG)')
     parser.add_argument('--log-file', default=None, help='额外的结构化日志路径。不填时，终端输出仍写入 logs/server.log')
+    parser.add_argument('--update-current', action='store_true', help='Check and update this Server installation')
     parser.add_argument('--upgrade-from-package', nargs='?', const='', metavar='OLD_SERVER')
     args = parser.parse_args()
-    if args.upgrade_from_package is not None:
+    if args.upgrade_from_package == '':
+        args.update_current = True  # Previous launcher invoked this flag without a path.
+    elif args.upgrade_from_package is not None:
         from update_server import main as upgrade
         sys.exit(upgrade(args.upgrade_from_package))
     from update_server import offer_running_upgrade, restore_launcher_permissions, wait_for_server
@@ -2364,24 +2467,47 @@ if __name__ == '__main__':
         host=args.host,
         probe_fn=lambda port: local_server_version(port, observed_outputs),
     )
+    if args.reuse_running and not explicit_port and port_action != 'reuse':
+        from update_server import discovered_installation
+        discovered = discovered_installation(lambda p: local_server_version(p, observed_outputs))
+        if discovered:
+            resolved_port, existing_version = discovered
+            port_action = "reuse"
+
+    # Both launchers in a newly extracted package can migrate a running older
+    # installation. Only the explicit, verified local migration may cross folders.
+    if port_action == 'reuse' and existing_version != __version__:
+        try:
+            upgraded = offer_running_upgrade(root_path, observed_outputs.get(resolved_port),
+                                              existing_version, __version__, resolved_port)
+        except (OSError, RuntimeError, ValueError) as exc:
+            sys.exit(console_text(f"未完成原地更新：{exc}", f"In-place update did not finish: {exc}"))
+        if upgraded is not None:
+            sys.exit(wait_for_server(upgraded, __version__))
+        print(console_text(
+            f"本次没有更新。检测到运行中的 Server {existing_version}，当前文件夹版本为 {__version__}。",
+            f"No update applied. Running Server: {existing_version}. This folder: {__version__}.",
+        ))
+        sys.exit(0)
+
+    if args.update_current:
+        if (port_action == 'reuse' and observed_outputs.get(resolved_port)
+                and Path(observed_outputs[resolved_port]).resolve() != Path(output_folder).resolve()):
+            sys.exit(console_text("另一份 PDF2zh 正在运行。请在平时启动的文件夹里点击更新。本次没有修改文件。",
+                                  "Another PDF2zh installation is running. Click Update in the folder you normally use. No files changed."))
+        from update_server import update_current
+        if port_action == 'conflict':
+            sys.exit(console_text(f"端口 {port} 被占用，未更新。请先释放该端口。", f"Port {port} is busy. No update was made."))
+        try:
+            sys.exit(update_current(root_path, __version__, args.update_source, resolved_port, port_action == 'reuse'))
+        except (Exception, KeyboardInterrupt) as exc:
+            sys.exit(console_text(f"更新未完成，请重新启动 Server。原因：{exc}", f"Update not completed. Restart the Server. Details: {exc}"))
     if port_action == 'reuse':
         print(console_text(
             f"✅ PDF2zh Server {existing_version} 已在 http://127.0.0.1:{resolved_port} 运行。",
             f"✅ PDF2zh Server {existing_version} is already running at http://127.0.0.1:{resolved_port}.",
         ))
-        if existing_version != __version__:
-            try:
-                upgraded = offer_running_upgrade(root_path, observed_outputs.get(resolved_port),
-                                                  existing_version, __version__, resolved_port)
-            except (OSError, RuntimeError, ValueError) as exc:
-                sys.exit(console_text(f"未完成原地更新：{exc}", f"In-place update did not finish: {exc}"))
-            if upgraded is not None:
-                sys.exit(wait_for_server(upgraded, __version__))
-            print(console_text(
-                f"⚠️ 当前目录为 {__version__}，本次未启动。请先在原窗口停止旧版 Server，再双击新版启动器。",
-                f"⚠️ This copy ({__version__}) did not start. Stop the previous Server in its original window, then launch this copy again.",
-            ))
-        elif (observed_outputs.get(resolved_port)
+        if (observed_outputs.get(resolved_port)
               and os.path.normcase(os.path.normpath(observed_outputs[resolved_port]))
               != os.path.normcase(os.path.normpath(output_folder))):
             print(console_text(

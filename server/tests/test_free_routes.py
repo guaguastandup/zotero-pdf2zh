@@ -85,27 +85,74 @@ class FreeRoutesTest(unittest.TestCase):
         for _ in range(2):
             with self.assertRaisesRegex(RuntimeError, "HybridFreeUnavailable Bilibili=timeout Bing=HTTP-503"):
                 self.pool.translate(self.client, "paper")
-        self.assertEqual(self.client.session.post.call_count, 3)
+        self.assertEqual(self.client.session.post.call_count, 2)
 
-    def test_timeout_is_local_to_one_paragraph_and_one_document(self):
-        for job in (self.pool, routes.Hybrid(routes.Gate(self.db))):
-            with patch.object(routes, "_index", side_effect=["第一段", TimeoutError(), "第三段"]) as first, \
-                    patch.object(routes.bing_edge, "translate", return_value="补译") as last:
-                self.assertEqual([job.translate(self.client, t) for t in ("one", "two", "three")],
-                                 ["第一段", "补译", "第三段"])
-                self.assertEqual(first.call_count, 3)
-                last.assert_called_once_with(self.client, "two")
-
-    def test_bare_429_waits_then_tries_primary_instead_of_skipping_next_paragraph(self):
-        with patch.object(routes.time, "time", return_value=1000) as clock, \
-                patch.object(routes.time, "sleep", side_effect=lambda n: setattr(clock, "return_value", clock.return_value+n)), \
-                patch.object(routes, "_index", side_effect=[HttpError(429), "第二段"]) as index, \
-                patch.object(routes.bing_edge, "translate", return_value="补译") as bing:
+    def test_timeout_cooldown_and_recovery(self):
+        with patch.object(routes, "_index", side_effect=[TimeoutError(), "恢复"]) as primary, patch.object(
+                routes.bing_edge, "translate", return_value="补译"):
             self.assertEqual(self.pool.translate(self.client, "first"), "补译")
-            self.assertEqual(self.pool.translate(self.client, "next"), "第二段")
-            self.assertEqual(index.call_count, 2)
-            self.assertEqual(clock.return_value, 1003)
-            bing.assert_called_once_with(self.client, "first")
+            self.assertEqual(self.pool.translate(self.client, "second"), "补译")
+            self.assertEqual(primary.call_count, 1)
+            self.pool.cooldown.clear()
+            self.assertEqual(self.pool.translate(self.client, "third"), "恢复")
+            self.assertEqual(primary.call_args.args[2], (2, 8))
+
+    def test_bare_429_skips_next_paragraph_without_sleeping(self):
+        with patch.object(routes, "_index", side_effect=HttpError(429)) as primary, patch.object(
+                routes.bing_edge, "translate", return_value="补译"):
+            for text in ("one", "two"):
+                self.assertEqual(self.pool.translate(self.client, text), "补译")
+            self.assertEqual(primary.call_count, 1)
+
+    def test_deadline_includes_stalled_connection(self):
+        from threading import Event
+        from time import monotonic
+        stop = Event()
+        try:
+            with patch.object(routes, "REMOTE_LIMIT", .06), patch.object(
+                    routes, "_index", side_effect=lambda *args: stop.wait(3)), patch.object(
+                    routes.bing_edge, "translate", return_value="补译"):
+                start = monotonic()
+                self.assertEqual(self.pool.translate(self.client, "paper"), "补译")
+                self.assertLess(monotonic() - start, .9)
+        finally:
+            stop.set()
+
+    def test_stopped_local_model_is_skipped_before_admission(self):
+        from utils import hymt_translator
+        job = routes.Hybrid(self.pool.gate, local=True)
+        marker = self.db.parent / "memory"
+        marker.touch()
+        with patch.dict("os.environ", ZOTERO_HY_PRESSURE=str(marker)), patch.object(
+                routes, "_index", side_effect=TimeoutError()), patch.object(
+                hymt_translator, "translate") as local, patch.object(job, "_edge", return_value="相关工作"):
+            self.assertEqual(job.translate(self.client, "Related Work"), "相关工作")
+            local.assert_not_called()
+            self.assertEqual(job.counts[routes.EDGE], 1)
+
+    def test_optional_services_and_model(self):
+        from utils import hymt_translator
+        job = routes.Hybrid(self.pool.gate, glm_key="fixture", local=True)
+        response = Mock(status_code=200)
+        response.json.return_value = {"choices":[{"message":{"content":"Related Work"}}]}
+        with patch.object(routes, "_index", side_effect=TimeoutError()), patch.object(
+                sys.modules["requests"], "post", return_value=response, create=True) as post, patch.object(
+                hymt_translator, "translate", return_value="相关工作") as local:
+            self.assertEqual(job.translate(self.client, "Related Work"), "相关工作")
+            self.assertEqual(post.call_args.kwargs["json"]["model"], "glm-4.7-flash")
+            self.assertEqual(post.call_args.kwargs["json"]["thinking"], {"type":"disabled"})
+            self.assertFalse(post.call_args.kwargs["allow_redirects"])
+            local.assert_called_once_with("Related Work", "zh-Hans", [])
+            self.client.session.post.assert_not_called()
+
+    def test_reject_omissions(self):
+        for text, result in [
+                ("Model evaluation results", "Model evaluation results"),
+                ("We tested the model. Accuracy increased by 5%.", "我们测试了模型。 Accuracy increased by 5%."),
+                ("We tested the model. Accuracy increased by 5%.", "我们测试了模型。")]:
+            with self.assertRaises(routes.InvalidResult):
+                routes._validate(text, result, self.client)
+        routes._validate("We tested the model. Accuracy increased by 5%.", "我们测试了模型。准确率提高了5%。", self.client)
 
     def test_invalid_result_is_not_cached_as_success(self):
         source = "The water level increased during the observation period."
@@ -124,14 +171,6 @@ class FreeRoutesTest(unittest.TestCase):
                 patch.object(routes.bing_edge, "translate", side_effect=[partial, "我们检查了两个读数。", "观测期间水位上升。"]) as bing:
             self.assertEqual(self.pool.translate(self.client, source), "我们检查了两个读数。 观测期间水位上升。")
             self.assertEqual(bing.call_count, 3)
-
-    def test_shorter_wait_after_two_timeouts_and_reset_on_recovery(self):
-        with patch.object(routes, "_index", side_effect=[TimeoutError(), TimeoutError(), "恢复", "正常"]) as index, \
-                patch.object(routes.bing_edge, "translate", return_value="补译"):
-            values = [self.pool.translate(self.client, str(i)) for i in range(4)]
-            self.assertEqual(values, ["补译", "补译", "恢复", "正常"])
-            self.assertEqual([call.args[2] for call in index.call_args_list],
-                             [(6, 30), (6, 30), (2, 5), (6, 30)])
 
     def test_denied_not_forwarded(self):
         self.client.session.post.side_effect = HttpError(403)

@@ -16,6 +16,10 @@ pref("__prefsPrefix__.next_serviceSelect", "siliconflowfree");
 
 pref("__prefsPrefix__.skipLastPages", 0);
 pref("__prefsPrefix__.threadNum", 4);
+pref("__prefsPrefix__.poolEnableLocal", false);
+pref("__prefsPrefix__.hymtQps", 10);
+pref("__prefsPrefix__.hymtPoolSize", 0);
+pref("__prefsPrefix__.poolEnableFlash", false);
 pref("__prefsPrefix__.qps", 10);
 pref("__prefsPrefix__.poolSize", 0);
 pref("__prefsPrefix__.rename", true);

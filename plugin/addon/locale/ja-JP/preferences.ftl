@@ -143,7 +143,16 @@ pref-openai-compatible =
     .label = OpenAI 互換
 pref-load-error = PDF2zh の一部の設定を読み込めませんでした。設定画面を閉じて開き直してください。解決しない場合は、ヘルプメニューのエラー報告をご確認ください。
 
-pref-hybrid-free-note = 各段落はまず Bilibili で翻訳します。利用制限、タイムアウト、無効な訳文の場合に限り、未翻訳の段落を予備サービス（既定は Microsoft Bing (Edge)）に送信します。用語集は使用しません。
+pref-hymt-local =
+    .label = テンセント Hy-MT3（ローカル）
+pref-hymt-local-note = 初回翻訳時に Server 側の server/hymt-local/ に約 1.93 GB をダウンロードし、次回から再利用します。API キーや Ollama は不要です。CSV 用語集に対応し、用語の自動抽出とクラウドへの切り替えは行いません。
+pref-hybrid-free-note = Bilibili、選択した GLM と混元、Bing の順に試します。オフライン利用は混元単体を選択してください。
 pref-index-translate-note = 試験機能。抽出したテキストを Bilibili に送信します。キー不要、思考は無効です。 推奨は 3～5 QPS です。QPS またはプールサイズが 5 を超える場合、両方に 5 と正の設定値のうち最小の値を適用します。プールサイズ 0 は QPS に従います。
 
 pref-opencode-go-note = 試験機能。Go はコーディング用です。文書翻訳が許可されているかご確認ください。Go キーと利用枠を使用します。
+
+pref-pool-local =
+    .label = ローカル混元 Hy-MT3 を追加（初回約 1.9 GB のダウンロード）
+pref-pool-flash =
+    .label = GLM-4.7-Flash を追加（有効な智譜キーを自動使用）
+pref-hymt-rate-note = QPS の初期値は 10 です。Pool Size は 0 で自動調整、正の整数で並列数の上限を指定します。複数の PDF でモデルを共有し、メモリとデバイスの空きに応じて並列数を制限します。Hybrid Free は最大 3 並列です。3 分間使わないとモデルを解放します。

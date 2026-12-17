@@ -54,11 +54,11 @@ Use **pdf2zh_next** unless you specifically depend on a legacy feature.
 
 The plugin can translate complete PDFs with Wenyi. See the [Wenyi guide](./wenyi.md) for setup, outputs and task management.
 
-### Bing and Bing (Edge)
+### Bing
 
-- Existing Bing settings keep their original route. Bing (Edge) is an experimental option requiring a matching plugin and local Python `pdf2zh_next` Server.
-- This option sends text to `edge.microsoft.com`. Requests can still be refused or rate limited. Try a single non-sensitive page first.
-- The routes never switch automatically. Changing the selection leaves saved API profiles intact.
+- Both saved Bing and Bing (Edge) selections now use the single Bing entry. Text is sent to `edge.microsoft.com`.
+- Python `pdf2zh_next` needs a Server with Edge support. For `pdf2zh` 1.x, update the Server too. Standalone EXE builds are unsupported.
+- Requests may be refused or rate limited. The old web endpoint is never used as a fallback.
 
 ## LLM API Configuration
 
@@ -108,15 +108,16 @@ An optional `tgt_lng` column limits an entry to a target language, such as `zh-C
 
 **Automatic glossary extraction is off by default starting in 4.3.1.** Leave **Disable automatic glossary extraction** checked to use only your CSV. To extract additional terms from the paper, clear that checkbox. You can then select **Save automatically extracted glossary**. Extraction may increase API usage and cost.
 
-## Hybrid Free (4.3.3, experimental)
+## Hybrid Free (experimental)
 
-Select the local Python `pdf2zh_next` engine and **Hybrid Free**. Try a non-sensitive page first. No API key is required.
+Select **Hybrid Free** in the local Python version of `pdf2zh_next`. By default each paragraph goes to Bilibili first, then Bing on failure. No key is required.
 
-- **Bilibili is first for each paragraph.** A timeout, server failure or unusable response sends only the affected paragraph to Microsoft Bing (Edge). The next paragraph starts with Bilibili again. Explicit content refusals are not forwarded.
-- After two timeouts, connection and read timeouts drop from 6 and 30 seconds to 2 and 5 seconds until Bilibili responds. Hybrid never uses your API keys.
-- **Rate limits.** Hybrid jobs use at most 3 QPS, and Bing at most 2. After a Bilibili 429, subsequent requests wait 3, 6 and then 12 seconds. Longer `Retry-After` instructions take precedence. If more than 30 seconds remain, fallback services handle the text during that interval.
-- **Checking results.** The engine uses `--bing` as an adapter. In the terminal, `[Hybrid Free] totals` counts valid results by service, including connection checks and excluding cache hits. If `unresolved` is positive, check the delivered PDF for untranslated passages.
-- **Privacy.** Each fallback receives the untranslated source paragraph. Select an individual service if only one provider may receive it. Hybrid uses neither a custom glossary nor automatic term extraction.
+- **Optional services.** Update both components. Both switches are off by default. Your selection applies to all future Hybrid Free jobs until you change it. With both enabled, the order is Bilibili → GLM-4.7-Flash → local Hy-MT3 → Bing. Hy-MT3 defaults to 10 QPS and a pool size of 0 (start with 1–2 workers and adjust by throughput). A positive Pool Size sets your own concurrency limit. Hybrid Free also applies the overall job limits of up to 3 QPS and 3 workers.
+- **Setup.** GLM uses the active Zhipu key with thinking disabled. Hy-MT3 prepares the model before translation (about 1.9 GB on first use) and shares one model across PDFs unless still starting or low on memory. Select standalone Hy-MT3 for local-only translation.
+- **Local memory checks.** A cold start requires 4 GiB of available RAM plus 1 GiB per extra slot. Windows checks commit headroom and Vulkan device budgets separately. The Server lowers concurrency if needed. If loading is unsafe, standalone translation reports an error and Hybrid skips Hy-MT3. PDF layout requires additional memory. Below 1 GiB of free RAM or commit headroom, new requests pause until recovery. Five consecutive one-second samples below 1 GiB or one below 512 MiB stop the model. Local-only jobs fail promptly if no translation has started. Check any partially translated PDF for missing passages. Set `ZOTERO_HY_KEEP_ALIVE` before launch to adjust idle time in seconds (default 180, maximum 600, 0 unloads immediately).
+- **Timing.** Each remote call has a 10-second deadline and local Hy-MT3 (standalone or pooled) allows 120 seconds for the first text, 60 seconds between text chunks and 4–20 minutes overall depending on input length, excluding setup, queueing and layout. Timeouts, connection errors, 429 and server failures trigger fallback and at least 30 seconds of cooldown, respecting longer Retry-After values. Content filters and 403 stop forwarding.
+- **Results.** Empty responses, damaged placeholders and some English-to-Chinese omissions trigger fallback. `--bing` is the engine adapter. `[Hybrid Free] totals` counts valid and unresolved requests, including probes but excluding cache hits. Check the PDF if `unresolved` is positive. Zero does not guarantee completeness.
+- **Privacy.** Each fallback receives the original passage. Custom glossaries and automatic term extraction are disabled.
 
 ## Bilibili Index-Translate and OpenCode Go
 

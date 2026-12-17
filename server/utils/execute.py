@@ -318,12 +318,12 @@ class _EngineStream:
         if not line:
             return
         if self.service == "hybrid-free" and "[Hybrid Free]" in line:
-            totals = re.search(r"\[Hybrid Free\] totals Bilibili=(\d{1,9}) Bing=(\d{1,9}) unresolved=(\d{1,9})", line)
+            totals = re.search(r"\[Hybrid Free\] totals Bilibili=(\d{1,9}) Bing=(\d{1,9}) unresolved=(\d{1,9})(?: GLM=(\d{1,9}) HyMT=(\d{1,9}))?", line)
             if totals:
                 task = task_manager.get_task(self.task_id) or {}
                 previous = task.get("hybridStats") or {}
                 stats = {k: previous.get(k, 0) + int(v) for k, v in
-                         zip(("bilibili", "bing", "unresolved"), totals.groups())}
+                         zip(("bilibili", "bing", "unresolved", "glm", "hymt"), totals.groups()) if v is not None}
                 update = {"hybridStats": stats}
                 if stats["unresolved"]:
                     warning = "Hybrid Free 有部分请求未取得有效译文，请检查文件中是否有段落保留原文。"
@@ -343,7 +343,7 @@ class _EngineStream:
                         "hybridReason": reason[:96]})
                 else:
                     cause, _, fallback = reason.partition(" -> ")
-                    route = "bing-edge" if fallback else "index-translate"
+                    route = {"Hy-MT3": "hymt-local", "GLM-4.7-Flash": "glm-flash"}.get(fallback, "bing-edge" if fallback else "index-translate")
                     task_manager.update_task(self.task_id, {
                         "engineEvidence": None, "hybridRoute": route, "hybridReason": cause[:24]})
                 return
@@ -655,6 +655,39 @@ def _parse_progress(text, task_id):
 #             })
 
 
+def _watch_local_model(env, stopper):
+    """Stop a local-only engine even if the child is silent during layout.
+
+    A task owns its marker directory. Never stop a Hybrid Free engine or
+    treat an ordinary paragraph failure as a lost model. Once there are
+    usable translations, let BabelDOC finish exporting the PDF.
+    """
+    memory = env.get("ZOTERO_HY_PRESSURE")
+    stopped = env.get("ZOTERO_HY_STOPPED")
+    if not memory or not stopped or env.get("ZOTERO_POOL_HY") == "1":
+        return lambda: None
+    done = threading.Event()
+    translated = os.path.join(os.path.dirname(memory), "translated")
+
+    def watch():
+        while not done.is_set():
+            if os.path.isfile(translated):
+                return
+            if os.path.isfile(memory) or os.path.isfile(stopped):
+                if not done.is_set():
+                    stopper()
+                return
+            done.wait(.15)
+
+    thread = threading.Thread(target=watch, name="hymt-engine-guard", daemon=True)
+    thread.start()
+
+    def finish():
+        done.set()
+        thread.join()
+    return finish
+
+
 def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
     """macOS/Linux: run command in PTY and parse progress from stream."""
     import pty
@@ -690,6 +723,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
         os.close(slave_fd)
     stream = _EngineStream(task_id, compact=not getattr(sys.stdout, "isatty", lambda: False)())
     stopper = lambda: _terminate_process(process)
+    finish_watch = _watch_local_model(final_env, stopper)
 
     try:
         if task_id and not task_manager.set_stopper(task_id, stopper):
@@ -742,6 +776,7 @@ def _execute_with_pty(final_cmd, final_env, task_id, cols, rows):
                 process.wait()
         raise
     finally:
+        finish_watch()
         if task_id:
             task_manager.clear_stopper(task_id, stopper)
         os.close(master_fd)
@@ -765,6 +800,7 @@ def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=
     ) as process:
         tree = PipeTree(process)
         stopper = tree.stop
+        finish_watch = _watch_local_model(child_env, stopper)
         try:
             if task_id and not task_manager.set_stopper(task_id, stopper):
                 raise TaskCancelledError("用户已取消此任务。")
@@ -781,6 +817,7 @@ def execute_with_pipes(cmd, env, task_id, *, cwd=None, echo=True, creationflags=
             tree.stop()
             raise
         finally:
+            finish_watch()
             tree.close()
             if task_id:
                 task_manager.clear_stopper(task_id, stopper)

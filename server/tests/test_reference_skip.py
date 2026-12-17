@@ -25,6 +25,18 @@ def document(*pages):
 
 
 class ReferenceRegionTests(unittest.TestCase):
+    def test_initial_first_bibliography_with_wrapped_year(self):
+        body = [paragraph("Body text") for _ in range(20)]
+        refs = [paragraph("T. Author, M. Writer, and J. Editor. A study."),
+                paragraph("arXiv preprint arXiv:2604.00000, 2026."),
+                paragraph("Z. An, H. Bai, and Z. Liu. A second paper.")]
+        appendix = [paragraph("Appendices", "title"), paragraph("A. Details", "title")]
+        ids = reference_skip.find_reference_paragraph_ids(document(
+            body + [paragraph("References", "title")] + refs, appendix))
+        self.assertTrue(all(id(p) in ids for p in refs))
+        self.assertFalse(any(id(p) in ids for p in body + appendix))
+        self.assertFalse(reference_skip._entry_start("A. Example of a graph."))
+
     def test_preserve_bibliography_but_translate_appendix(self):
         doc = document(
             [paragraph("Introduction"), paragraph("Main text.")],

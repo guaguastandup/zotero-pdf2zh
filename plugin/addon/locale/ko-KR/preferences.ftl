@@ -143,7 +143,16 @@ pref-openai-compatible =
     .label = OpenAI 호환
 pref-load-error = PDF2zh 설정 일부를 불러올 수 없습니다. 설정 창을 닫았다가 다시 여세요. 문제가 계속되면 도움말 메뉴에서 오류 보고서를 확인하세요.
 
-pref-hybrid-free-note = 각 문단은 Bilibili에서 먼저 번역합니다. 요청 제한, 시간 초과 또는 잘못된 결과가 발생하면 미완료 문단만 대체 서비스(기본값 Microsoft Bing (Edge))로 보냅니다. 용어집은 사용하지 않습니다.
+pref-hymt-local =
+    .label = 텐센트 Hy-MT3 (로컬)
+pref-hymt-local-note = 처음 번역할 때 Server 컴퓨터의 server/hymt-local/에 약 1.93 GB를 다운로드한 뒤 재사용합니다. API 키나 Ollama가 필요 없습니다. CSV 용어집을 지원하며 자동 용어 추출과 클라우드 전환은 사용하지 않습니다.
+pref-hybrid-free-note = Bilibili, 선택한 GLM과 Hy-MT3, Bing 순서로 시도합니다. 오프라인에서는 Hy-MT3만 선택하세요.
 pref-index-translate-note = 실험 기능입니다. 추출한 텍스트를 Bilibili에 전송합니다. 키가 필요 없으며 사고 모드는 꺼집니다. 권장값은 3~5 QPS입니다. QPS나 풀 크기가 5를 넘으면 두 값 모두 5와 양수 설정값 중 최솟값으로 제한됩니다. 풀 크기 0은 QPS를 따릅니다.
 
 pref-opencode-go-note = 실험 기능입니다. Go는 코딩용입니다. 문서 번역이 허용되는지 확인하세요. Go 키가 필요하며 할당량을 사용합니다.
+
+pref-pool-local =
+    .label = 로컬 Hy-MT3 추가 (최초 약 1.9 GB 다운로드)
+pref-pool-flash =
+    .label = GLM-4.7-Flash 추가 (활성 Zhipu 키 자동 사용)
+pref-hymt-rate-note = 기본 QPS는 10입니다. Pool Size를 0으로 설정하면 자동 조절하고 양의 정수를 입력하면 동시 작업 수의 상한을 정합니다. 여러 PDF가 모델 하나를 공유하며 가용 메모리와 장치 여유에 따라 제한됩니다. Hybrid Free는 최대 3개입니다. 3분간 사용하지 않으면 모델을 해제합니다.

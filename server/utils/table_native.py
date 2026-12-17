@@ -15,17 +15,21 @@ logger = logging.getLogger(__name__)
 def cell_layouts(native, bounds):
     """Return disjoint cell boxes, or None if text cannot be assigned safely."""
     import pymupdf
+    def preserve(reason):
+        logger.info("Table preserved on page %s: %s", native.number + 1, reason)
+        return None
+
     region = pymupdf.Rect(bounds)
     if any((region & pymupdf.Rect(image['bbox'])).get_area() > 0
            for image in native.get_image_info()):
-        return None
+        return preserve("overlapping image")
     for block in native.get_text('dict', clip=region).get('blocks', []):
         if any(tuple(line.get('dir', (1, 0))) != (1, 0) for line in block.get('lines', [])):
-            return None
+            return preserve("rotated text")
     # Invisible OCR/duplicate text must retain native paragraph classification.
     if any(span.get('type') == 3 and (pymupdf.Rect(span['bbox']) & region).get_area() > 0
            for span in native.get_texttrace()):
-        return None
+        return preserve("invisible text")
     finder = native.find_tables(clip=region, strategy="lines_strict")
     tables = list(finder.tables)
     inferred = not tables
@@ -36,7 +40,7 @@ def cell_layouts(native, bounds):
         tables = [table for table in finder.tables if table.row_count >= 3 and table.col_count >= 2]
     cells = sorted(set(tuple(c) for table in tables for c in table.cells if c))
     if not cells:
-        return None
+        return preserve("no reliable grid")
     rectangles = [pymupdf.Rect(c) for c in cells]
     words = native.get_text("words", clip=region)
     if inferred:
@@ -52,14 +56,14 @@ def cell_layouts(native, bounds):
             expanded.append(box)
         rectangles = expanded
     if any(not region.contains(r) for r in rectangles):
-        return None
+        return preserve("cell outside table")
     if any((a & b).get_area() > 0.1 for i, a in enumerate(rectangles) for b in rectangles[i+1:]):
-        return None
+        return preserve("overlapping cells")
     words = native.get_text("words", clip=region)
     for word in words:
         rect = pymupdf.Rect(word[:4])
         if sum((cell + (-0.01, -0.01, 0.01, 0.01)).contains(rect) for cell in rectangles) != 1:
-            return None
+            return preserve("ambiguous word placement")
     return [(tuple(cell), native.get_text("text", clip=cell).strip()) for cell in rectangles]
 
 
@@ -126,8 +130,8 @@ class NativeTableModel:
         kept = self.preserved_tables - before[1]
         report_effect("tables", "applied" if cells or kept else "ocr" if ocr else "none",
                count=cells, preserved=kept)
-        if self.mode == 'fixed' and self.preserved_tables:
-            logger.warning('表格适配：%s 个无法安全拆分的表格保留原文，未启用增强翻译。', self.preserved_tables)
+        if self.mode == 'fixed' and kept:
+            logger.warning('表格适配：本次有 %s 个表格无法安全拆分，已保留这些表格的原文。', kept)
         logger.info('Native table policy %s: %s text cells, %s protected tables',
                     self.mode, self.translated_cells, self.preserved_tables)
 

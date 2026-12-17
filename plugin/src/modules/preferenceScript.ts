@@ -17,6 +17,7 @@ import { getString } from "../utils/locale";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import {
     componentStatus,
+    localUpgradeHint,
     readLegacyComponents,
     type ServerHealthResult,
     probeServerHealth,
@@ -128,6 +129,11 @@ function bindPrefEvents() {
             });
         }
     }
+    doc
+        .getElementById(`zotero-prefpane-${config.addonRef}-poolEnableLocal`)
+        ?.addEventListener("command", () =>
+            window.setTimeout(updateServiceConfigHint, 0),
+        );
     const disableGlossary = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-disableGlossary`,
     ) as XUL.Checkbox | null;
@@ -917,11 +923,8 @@ function renderComponents() {
         selected,
     );
     const transition =
-        !!hint &&
-        isLocalServerUrl(lastHealth.serverUrl) &&
-        ["4.1.9", "4.2.0", "4.3.0", "4.3.1", "4.3.2"].includes(
-            lastHealth.version,
-        );
+        pluginVersion !== lastHealth.version &&
+        localUpgradeHint(lastHealth.serverUrl, lastHealth.version);
     const warning = transition
         ? hint === "components-unsupported"
             ? "components-old-service"
@@ -940,14 +943,16 @@ function renderComponents() {
             getString(warning, {
                 args: {
                     service:
-                        selected === "hybrid-free"
-                            ? "Hybrid Free"
-                            : selected === "index-translate"
-                              ? "Bilibili Index-Translate"
-                              : "OpenCode Go",
+                        selected === "hymt-local"
+                            ? "Hy-MT3 Local"
+                            : selected === "hybrid-free"
+                              ? "Hybrid Free"
+                              : selected === "index-translate"
+                                ? "Bilibili Index-Translate"
+                                : "OpenCode Go",
                 },
             }),
-        transition && getString("components-transition"),
+        transition && getString(transition),
     ]
         .filter(Boolean)
         .join("\n");
@@ -1045,8 +1050,38 @@ function updateServiceConfigHint() {
                   getPref(engine === "pdf2zh" ? "service" : "next_service") ||
                       "",
               );
-    const configured = llmApiManager.getActiveLLMApiByService(service);
-    for (const id of ["hybrid-free", "index-translate", "opencode-go"]) {
+    // Hide ineffective controls without changing preferences used by other services.
+    const local = engine === "pdf2zh_next" && service === "hymt-local";
+    for (const id of [
+        "next-rate-row",
+        "next-auto-terms",
+        "next-auto-terms-note",
+    ]) {
+        const row = doc?.getElementById(
+            `zotero-prefpane-${config.addonRef}-${id}`,
+        );
+        if (row) row.style.display = local ? "none" : "";
+    }
+    const rate = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-hymt-rate`,
+    );
+    if (rate)
+        rate.style.display =
+            local ||
+            (engine === "pdf2zh_next" &&
+                service === "hybrid-free" &&
+                getPref("poolEnableLocal") === true)
+                ? ""
+                : "none";
+    const configured = local
+        ? undefined
+        : llmApiManager.getActiveLLMApiByService(service);
+    for (const id of [
+        "hymt-local",
+        "hybrid-free",
+        "index-translate",
+        "opencode-go",
+    ]) {
         const note = doc?.getElementById(
             `zotero-prefpane-${config.addonRef}-${id}-note`,
         ) as HTMLElement | null;
@@ -1055,6 +1090,7 @@ function updateServiceConfigHint() {
                 engine === "pdf2zh_next" && service === id ? "block" : "none";
     }
     const noKey = [
+        "hymt-local",
         "hybrid-free",
         "index-translate",
         "siliconflowfree",
@@ -1081,7 +1117,19 @@ function refreshServiceOptions() {
             `zotero-prefpane-${config.addonRef}-${id}`,
         ) as XUL.MenuList | null;
         if (!select) continue;
-        const current = getPref(pref)?.toString() || "";
+        let current = getPref(pref)?.toString() || "";
+        // Both historical values have one visible menu item. Leave custom APIs intact.
+        if (
+            current === "bing-edge" &&
+            !Array.from(addon.data.llmApis?.map.values() || []).some(
+                (api) =>
+                    api.service === current &&
+                    api.apiType === "openai-compatible",
+            )
+        ) {
+            current = "bing";
+            setPref(pref, current);
+        }
         select
             .querySelectorAll("[data-custom-service]")
             .forEach((option) => option.remove());
@@ -1128,6 +1176,7 @@ const BUILTIN_SERVICES_PDF1X = new Set([
 ]);
 
 const BUILTIN_SERVICES_PDF2X = new Set([
+    "hymt-local",
     "hybrid-free",
     "index-translate",
     "opencode-go",

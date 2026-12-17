@@ -5,7 +5,7 @@
 [Server 启动时按 Y 更新](./installation.md)只更新 Server。插件由 Zotero 管理。本页介绍单独的 Python 翻译环境更新。
 
 ::: tip 当前更新方式
-- 4.3.3 的托管 uv 环境会在备用目录安装并验证 pdf2zh_next，成功后才切换。请保留带 `.alt` 的目录。Conda 仍在原环境更新。
+- 4.3.4 的托管 uv 环境会在备用目录安装并验证 pdf2zh_next，成功后才切换。请保留带 `.alt` 的目录。Conda 仍在原环境更新。
 - Windows Conda 会先查 `<env>\\python.exe`，找不到时再用 `conda run -n ... python` 询问真实路径。
 - 旧版留下的 `*-staging` 和 `*-backup` 与正在使用的备用目录不同。
 - 托管环境不会继承系统 `PYTHONPATH` / `PYTHONHOME`；代理、CUDA 和 PATH 等其他设置保持不变。

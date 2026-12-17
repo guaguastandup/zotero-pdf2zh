@@ -95,6 +95,12 @@ _AUTHOR_YEAR = re.compile(
 )
 
 
+# e.g. "T. Abramovich, M. Ashkenazi, ..." where year/DOI may be on
+# a different line. Require two author names, not a single prose initial.
+_INITIAL_AUTHOR = r"(?:[A-Z]\.[ -]*){1,4}[A-Z][\w’'-]+"
+_INITIAL_LIST = re.compile(rf"^{_INITIAL_AUTHOR},\s+(?:and\s+)?{_INITIAL_AUTHOR}(?=[,.]|$)")
+
+
 def _citation_like(text: str) -> bool:
     text = str(text or "").strip()
     return bool(
@@ -103,6 +109,7 @@ def _citation_like(text: str) -> bool:
         # Strong bibliography-specific identifiers.
         or re.search(r"(?:doi\.org/|doi:\s*10\.|arxiv:\s*\d)", text, re.I)
         # An author-year style entry, NOT arbitrary prose mentioning 2024.
+        or _INITIAL_LIST.match(text)
         or _AUTHOR_YEAR.search(text)
     )
 
@@ -162,7 +169,8 @@ _ENTRY_START_RE = re.compile(
 
 
 def _entry_start(text: str) -> bool:
-    return bool(_ENTRY_START_RE.match(str(text or "").strip()) or _AUTHOR_YEAR.match(str(text or "").strip()))
+    text = str(text or "").strip()
+    return bool(_ENTRY_START_RE.match(text) or _AUTHOR_YEAR.match(text) or _INITIAL_LIST.match(text))
 
 
 def _has_bibliography_evidence(pages, page_index, para_index, heading) -> bool:

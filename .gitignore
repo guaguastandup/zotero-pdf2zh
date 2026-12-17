@@ -54,3 +54,6 @@ docs/.vitepress/dist/
 server/config/.pdf2zh-install.lock
 server/zotero-pdf2zh-next-venv.alt/
 server/*.use-alt
+
+# On-demand local inference (weights, binaries and partial downloads)
+/server/hymt-local/

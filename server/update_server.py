@@ -55,7 +55,14 @@ def _load_files(source):
         raise ValueError(tr("更新包缺少文件校验清单，已停止安装。", "The update package has no integrity manifest."))
     files = json.loads(manifest.read_text(encoding="utf-8"))
     required = {"server.py", "requirements.txt", "utils/auto_update.py", "utils/free_routes.py",
-                "Start-Server.cmd", "update_server.py", "Update-Server.cmd"} | LAUNCHERS
+                "Start-Server-Windows.cmd", "update_server.py", "Update-Server.cmd"} | LAUNCHERS
+    # A stale module in the old installation must not hide an incomplete download.
+    # Older packages predate Hy-MT3 and can still be used for offline migration.
+    if isinstance(files, dict) and "server.py" in files:
+        version = _parse_version(_server_version_from_file(_safe(source, "server.py")))
+        hy_modules = {"utils/hymt_runtime.py", "utils/hymt_queue.py", "utils/hymt_translator.py"}
+        if (version and version.release >= (4, 3, 4)) or hy_modules.intersection(files):
+            required.update(hy_modules)
     required.update(n + ".example" for n in CONFIGS)
     if not isinstance(files, dict) or required - files.keys() or MANIFEST in files:
         raise ValueError(tr("新版 Server 文件清单不完整，请重新解压。", "Incomplete manifest. Extract the new package again."))
@@ -66,8 +73,36 @@ def _load_files(source):
     return {**files, MANIFEST: _digest(manifest)}
 
 
+# Only redirect unmodified distribution scripts. Old desktop shortcuts target
+# this filename directly and otherwise keep running in notify-only mode.
+LEGACY_CMD = "Start-Server.cmd"
+REDIRECT = b'@echo off\r\n"%~dp0Start-Server-Windows.cmd" %*\r\n'
+LEGACY_DIGESTS = {
+    "21a34f2999e23ff71b9223b904cb3c5b84065d2148816859689043c2a227b1e2",
+    "af266eb16449a4afa28b1feaf03ca9b7c50d68b5df9918c6615a21667acbf249",
+    "a3b5e5d42000d450edd441499ca50f71220630b8b6a83f66aee67c49071d29c4",
+    "310ccd366f2a3273c892ac233a50a716030745fdd6f9b44dd83ce2844b0bb245",
+}
+
+
+def _stage_legacy_redirect(root, staged, files):
+    legacy = _safe(root, LEGACY_CMD)
+    if legacy.is_file() and legacy.stat().st_size < 65536:
+        digest = hashlib.sha256(legacy.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+        if digest in LEGACY_DIGESTS:
+            (staged / LEGACY_CMD).write_bytes(REDIRECT)
+            files[LEGACY_CMD] = _digest(staged / LEGACY_CMD)
+
+
 def restore_launcher_permissions(root):
     if os.name == "nt":
+        # Keep existing Windows shortcuts valid without a second visible launcher.
+        legacy = Path(root) / LEGACY_CMD
+        if (legacy.is_file() and not legacy.is_symlink() and legacy.stat().st_size == len(REDIRECT)
+                and legacy.read_bytes() == REDIRECT and not legacy.stat().st_file_attributes & 2):
+            import ctypes
+            if not ctypes.windll.kernel32.SetFileAttributesW(str(legacy), legacy.stat().st_file_attributes | 2):
+                raise ctypes.WinError()
         return
     for name in LAUNCHERS:
         path = Path(root) / name
@@ -106,6 +141,12 @@ import os, sys
 sys.path.insert(0, os.getcwd())
 from types import SimpleNamespace
 import server
+from packaging.version import Version
+if Version(sys.argv[1]).release >= (4, 3, 4):
+    # Also exercise the normally lazy adapter. Do not download or start a model.
+    from utils.hymt_translator import LANGUAGES, prompt
+    if "zh-cn" not in LANGUAGES or not prompt("test", "zh-CN", []):
+        raise RuntimeError("Hy-MT3 adapter not ready")
 app = server.PDFTranslator(SimpleNamespace(enable_venv=False)).app
 r = app.test_client().get('/health')
 if r.status_code != 200 or r.json.get('status') != 'ok' or r.json.get('version') != sys.argv[1]:
@@ -205,6 +246,7 @@ def _install(source, root, files, version, start_port=None):
             shutil.copy2(source / name, path)
             if os.name != "nt" and name in LAUNCHERS:
                 path.chmod(0o755)
+        _stage_legacy_redirect(root, staged, files)
         _prepare_config(root, staged, files)
         backup = Path(tempfile.mkdtemp(dir=root, prefix=".p2-backup-"))
         try:
@@ -267,6 +309,8 @@ def apply_package(source, target, *, start_port=None, expected_previous=None):
     if source == root or source in root.parents or root in source.parents:
         raise ValueError(tr("请将新版解压到旧目录之外，再选择原来的 server 文件夹。", "Extract the new package outside the old installation. Select the old server folder."))
     files = _load_files(source)
+    # 4.3.3 requires the legacy entry in the download. Preserve custom shortcuts on newer updaters.
+    files.pop(LEGACY_CMD, None)
     pending = root / PENDING
     if not root.is_dir() or pending.is_symlink():
         raise ValueError(f"Invalid folder: {root}")
@@ -312,11 +356,17 @@ def _stop_trial(child):
             child.wait()
 
 
+def _restart_args():
+    # Restart the service, never the one-shot updater.
+    return [arg for arg in sys.argv[1:] if arg not in
+            ("--update-current", "--upgrade-from-package", "--upgrade-from-package=")]
+
+
 def _start_trial(root, version, port, transaction):
     from server import local_server_version
     # Inherit the terminal (including Windows console handles), never pipe Rich.
     # Use a fresh interpreter so no code from the previous release stays loaded.
-    command = [sys.executable, "-E", "-s", "-B", "-X", "utf8", "server.py", *sys.argv[1:],
+    command = [sys.executable, "-E", "-s", "-B", "-X", "utf8", "server.py", *_restart_args(),
                f"--port={port}", "--update-mode=off"]
     child = subprocess.Popen(command, cwd=root, env={**os.environ, TRIAL: transaction})
     try:
@@ -370,7 +420,26 @@ def recover_on_start(root):
         _rollback(root)
     # Restart after rollback without asking for the same update a second time.
     raise SystemExit(subprocess.call([sys.executable, "-E", "-s", "-B", "-X", "utf8",
-                                      "server.py", *sys.argv[1:], "--update-mode=off"], cwd=root))
+                                      "server.py", *_restart_args(), "--update-mode=off"], cwd=root))
+
+
+def discovered_installation(probe):
+    """Only consider the published loopback port when the normal pool missed it."""
+    try:
+        data = json.loads(default_port_discovery_path().read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return None
+        port = data.get("port")
+        version = data.get("version")
+        if (type(port) is not int or not 0 < port <= 65535 or port in AUTO_PORT_POOL
+                or data.get("host") not in ("127.0.0.1", "localhost")
+                or not isinstance(version, str) or not _parse_version(version)):
+            return None
+        if probe(port) == version:
+            return port, version
+    except (ValueError, OSError):
+        pass
+    return None
 
 
 def offer_running_upgrade(source, output, old, version, port):
@@ -393,7 +462,7 @@ def offer_running_upgrade(source, output, old, version, port):
         return None
     print(tr(f"发现旧版 Server {old}，可更新至 {version}。请核对原安装目录：",
              f"Server {old} can be updated to {version}. Check the original installation folder:"), root)
-    print(tr("请等任务结束，关闭旧 Server 窗口。仅在确认信任以上目录后按 Y，保留配置和译文。",
+    print(tr("请核对上面的目录。等翻译结束，关闭原来的 Server 窗口，保留本窗口。输入 Y 并回车即可更新，设置和译文会保留。",
              "Finish jobs and close the old Server window. Only press Y if you trust that folder. Settings and translations are preserved."))
     try:
         answer = input(tr("原地更新并启动？[y/N] ", "Update in place and start? [y/N] "))
@@ -401,6 +470,11 @@ def offer_running_upgrade(source, output, old, version, port):
         return None
     if answer.strip().lower() not in ("y", "yes"):
         return None
+    _wait_for_shutdown(port)
+    return apply_package(source, root, start_port=port, expected_previous=old)
+
+
+def _wait_for_shutdown(port):
     # Never stop the user's old process. A slow shutdown must not require a
     # second download or another confirmation.
     from server import local_server_version
@@ -412,19 +486,36 @@ def offer_running_upgrade(source, output, old, version, port):
             if time.monotonic() >= deadline:
                 raise RuntimeError(tr("旧服务仍在运行，未修改文件。", "The old Server is still running. No files changed."))
             time.sleep(0.5)
-    return apply_package(source, root, start_port=port, expected_previous=old)
+
+
+def update_current(root, version, source, port, running=False):
+    """Update only the installation containing the launcher, never a discovered path."""
+    from utils.auto_update import check_for_updates, download_and_start
+    from utils.update_interaction import source_update_requested, update_mode
+    if update_mode() == "off":
+        return 0
+    print(tr(f"正在检查 PDF2zh Server {version} 是否有新版本…",
+             f"Checking for updates to PDF2zh Server {version}…"))
+    info = check_for_updates(version, source)
+    if not info:
+        return 0
+    old, new = info
+    print(tr(f"发现新版 {new}。将在当前文件夹更新，保留你的设置和译文。",
+             f"Version {new} is available. Your settings and translations will stay in this folder."))
+    if not source_update_requested():
+        return 0
+    if running:
+        _wait_for_shutdown(port)
+    child = download_and_start(root, old, new, source, port)
+    return wait_for_server(child, new)
 
 
 def main(target=""):
     try:
+        source = Path(__file__).resolve().parent
         if not target:
-            target = input(tr("请先关闭旧 Server。粘贴旧 server 文件夹路径后回车：",
-                              "Stop the old Server and paste its folder path: ")).strip().strip('"').strip("'")
-            if os.name != "nt":
-                target = target.replace("\\ ", " ")
-        if not target:
-            return 1
-        apply_package(Path(__file__).resolve().parent, target)
+            return subprocess.call([sys.executable, "server.py", "--reuse-running", "--update-current"], cwd=source)
+        apply_package(source, target)
         return 0
     except (Exception, KeyboardInterrupt) as exc:
         print(tr("升级未完成：", "Update not completed: "), str(exc) or type(exc).__name__)

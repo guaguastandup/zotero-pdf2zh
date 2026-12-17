@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import toml
 from utils.config import Config
+from utils.config_migration import migrate_config_file
 
 
 class RequestConfigTest(unittest.TestCase):
@@ -84,6 +85,38 @@ class RequestConfigTest(unittest.TestCase):
             'configMode': 'replace', 'apiKey': 'new-key', 'model': 'model', 'extraData': {}}})
         config.update_config_file(path)
         self.assertEqual(toml.load(path)['openai_detail'], {'openai_api_key': 'new-key', 'openai_model': 'model', 'openai_base_url': ''})
+
+    def test_openai_defaults_only_apply_to_new_settings(self):
+        path = Path(self.directory) / "config.toml"
+        template = Path(__file__).resolve().parents[1] / "config/config.toml.example"
+        path.with_name("config.toml.example").write_bytes(template.read_bytes())
+        fields = ("openai", "term_openai")
+        migrate_config_file(path)
+        data = toml.load(path)
+        for prefix in fields:
+            self.assertEqual(data[prefix + "_detail"][prefix + "_model"], "gpt-6-luna")
+        old = {prefix + "_detail": {prefix + "_model": "gpt-4o-mini"} for prefix in fields}
+        path.write_text(toml.dumps(old))
+        migrate_config_file(path)
+        updated = toml.load(path)
+        for prefix in fields:
+            self.assertEqual(updated[prefix + "_detail"][prefix + "_model"], "gpt-4o-mini")
+
+    def test_luna_runtime_temperature(self):
+        path = Path(self.directory) / "openai.toml"
+        path.write_text(toml.dumps({"term_openai_detail": {
+            "term_openai_model": "gpt-6-luna", "term_openai_send_temprature": True,
+            "term_openai_temperature": "0.3"}}))
+        original = path.read_bytes()
+        for url, send in [("https://api.openai.com/v1", False), ("https://example.test/v1", True)]:
+            config = Config({"engine": "pdf2zh_next", "next_service": "openai", "llm_api": {
+                "configMode": "replace", "apiKey": "fake", "apiUrl": url, "model": "gpt-6-luna",
+                "extraData": {"openai_temperature": "0.3", "openai_send_temperature": True}}})
+            with config.runtime_config_file(path) as tmp:
+                data = toml.load(tmp)
+                self.assertEqual(data["openai_detail"]["openai_send_temprature"], send)
+                self.assertFalse(data["term_openai_detail"]["term_openai_send_temprature"])
+            self.assertEqual(original, path.read_bytes())
 
     def test_parallel_jobs_keep_independent_settings_and_cleanup(self):
         for engine in ('pdf2zh', 'pdf2zh_next'):

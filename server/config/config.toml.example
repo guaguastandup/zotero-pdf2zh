@@ -113,7 +113,7 @@ siliconflow_free_enable_json_mode = false
 [openai_detail]
 translate_engine_type = "OpenAI"
 support_llm = "yes"
-openai_model = "gpt-4o-mini"
+openai_model = "gpt-6-luna"
 openai_base_url = "null"
 openai_api_key = "null"
 openai_timeout = "null"
@@ -276,7 +276,7 @@ term_siliconflow_free_enable_json_mode = false
 [term_openai_detail]
 translate_engine_type = "OpenAI"
 support_llm = "yes"
-term_openai_model = "gpt-4o-mini"
+term_openai_model = "gpt-6-luna"
 term_openai_base_url = "null"
 term_openai_api_key = "null"
 term_openai_timeout = "null"

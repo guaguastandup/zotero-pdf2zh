@@ -86,7 +86,30 @@ def warn_native_table_fallback():
 
 def prepare_table_runtime_command(command, *, native_console=False):
     from utils.chat_providers import FLAG as CHAT_FLAG, parse_provider
-    from utils.bing_edge import FLAG as EDGE_FLAG
+    from utils.bing_edge import FLAG as EDGE_FLAG, LEGACY_FLAG
+    if LEGACY_FLAG in command:
+        args = list(command)
+        args.remove(LEGACY_FLAG)
+        executable = Path(shutil.which(args[0]) or args[0])
+        if executable.stem.lower() == "pdf2zh":
+            candidates = (
+                executable.parent / "python.exe",
+                executable.parent / "python",
+                executable.parent.parent / "python.exe",
+                executable.parent / "python3",
+            )
+            python = next((p for p in candidates if p.is_file()), None)
+            if not python:
+                raise ValueError("Cannot locate Python beside pdf2zh for Bing. Use the managed Python environment.")
+            args = [str(python), "-u", *args[1:]]
+            index = 2
+        elif "-m" in args and args[args.index("-m"):args.index("-m") + 2] == ["-m", "pdf2zh"]:
+            index = args.index("-m")
+            del args[index:index + 2]
+        else:
+            raise ValueError("Bing requires the pdf2zh Python engine")
+        args.insert(index, str(Path(__file__).with_name("bing_edge.py")))
+        return args
     if (
         not native_console
         and CHAT_FLAG not in command

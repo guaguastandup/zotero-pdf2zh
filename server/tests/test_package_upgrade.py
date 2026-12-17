@@ -26,7 +26,7 @@ class PackageUpgradeTests(unittest.TestCase):
             (folder / 'requirements.txt').write_text(version)
             (folder / 'Start-Server.command').write_text('same')
             (folder / 'Start-Server.command').chmod(0o644)
-        for path in (upgrade.LAUNCHERS | {'Update-Server.cmd', 'Start-Server.cmd', 'update_server.py', 'utils/free_routes.py'}):
+        for path in (upgrade.LAUNCHERS | {'Update-Server.cmd', 'Start-Server-Windows.cmd', 'update_server.py', 'utils/free_routes.py'}):
             (self.source / path).touch()
         for name in upgrade.CONFIGS:
             (self.source / (name + '.example')).write_text('mode = "safe"' if name.endswith('toml') else '{"default":true}')
@@ -35,6 +35,9 @@ class PackageUpgradeTests(unittest.TestCase):
         self.data = self.live / 'translated/old.pdf'
         self.data.parent.mkdir()
         self.data.write_text('old output')
+        self.local_model = self.live / 'hymt-local/weights.gguf'
+        self.local_model.parent.mkdir()
+        self.local_model.write_bytes(b'keep local weights')
         (self.source / 'config/config.toml').write_text('model = "wrong"')
         self.files = {p.relative_to(self.source).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
                       for p in self.source.rglob('*') if p.is_file() and p.name != 'config.toml'}
@@ -53,10 +56,43 @@ class PackageUpgradeTests(unittest.TestCase):
         self.assertIn('4.1.8', (self.live / 'server.py').read_text())
         self.assertEqual(self.toml.read_text(), 'model = "saved"')
         self.assertEqual(self.data.read_text(), 'old output')
+        self.assertEqual(self.local_model.read_bytes(), b'keep local weights')
         self.assertFalse((self.live / 'utils/free_routes.py').exists())
         self.assertFalse((self.live / upgrade.PENDING).exists())
         if os.name != 'nt':
             self.assertFalse((self.live / 'Start-Server.command').stat().st_mode & 0o100)
+
+    def test_click_updates_only_current_folder(self):
+        with patch("utils.auto_update.check_for_updates", return_value=("4.1.8","4.3.3")), \
+             patch("utils.update_interaction.source_update_requested", return_value=True), \
+             patch.object(upgrade, "_wait_for_shutdown") as wait, \
+             patch("utils.auto_update.download_and_start") as start, \
+             patch.object(upgrade, "wait_for_server", return_value=0):
+            self.assertEqual(upgrade.update_current(self.live, "4.1.8", "github", 8891, True), 0)
+            wait.assert_called_once_with(8891)
+            start.assert_called_once_with(self.live, "4.1.8", "4.3.3", "github", 8891)
+
+    def test_click_skips_without_update_or_consent(self):
+        with patch("utils.auto_update.check_for_updates", side_effect=[None, ("4.1.8","4.3.3")]), \
+             patch("utils.update_interaction.source_update_requested", return_value=False) as ask, \
+             patch.object(upgrade, "_wait_for_shutdown") as wait, \
+             patch("utils.auto_update.download_and_start") as start:
+            for _ in range(2):
+                self.assertEqual(upgrade.update_current(self.live, "4.1.8", "github", 8891, True), 0)
+            ask.assert_called_once()
+            wait.assert_not_called()
+            start.assert_not_called()
+
+    def test_restart_does_not_reenter_updater(self):
+        for flag in ("--update-current", "--upgrade-from-package", "--upgrade-from-package="):
+            with patch.object(upgrade.sys, "argv", ["server.py", flag, "--port=8891"]):
+                self.assertEqual(upgrade._restart_args(), ["--port=8891"])
+
+    def test_update_buttons_use_current_folder(self):
+        for name in ("Update-Server.cmd", "Update-Server.command"):
+            script = Path(upgrade.__file__).with_name(name).read_text()
+            self.assertIn("--update-current", script)
+            self.assertNotIn("--upgrade-from-package", script)
 
     def test_migration_and_second_upgrade_keep_data_and_restore_execute_bits(self):
         for _ in range(2):
@@ -64,10 +100,26 @@ class PackageUpgradeTests(unittest.TestCase):
             self.assertIn('model = "saved"', self.toml.read_text())
             self.assertIn('mode = "safe"', self.toml.read_text())
             self.assertEqual(self.data.read_text(), 'old output')
+            self.assertEqual(self.local_model.read_bytes(), b'keep local weights')
             self.assertFalse((self.live / upgrade.PENDING).exists())
             if os.name != 'nt':
                 self.assertTrue(all(os.access(self.live / n, os.X_OK) for n in upgrade.LAUNCHERS))
         self.assertEqual(self.health.call_count, 2)
+
+    def test_old_shortcut_redirect_is_transactional_and_custom_scripts_survive(self):
+        legacy = self.live / upgrade.LEGACY_CMD
+        legacy.write_bytes(b"custom")
+        self.run_update()
+        self.assertEqual(legacy.read_bytes(), b"custom")
+        legacy.write_bytes(b"notify\r\n")
+        with patch.object(upgrade, "LEGACY_DIGESTS", {hashlib.sha256(b"notify\n").hexdigest()}):
+            self.health.side_effect = RuntimeError("failed startup")
+            with self.assertRaises(RuntimeError):
+                self.run_update()
+            self.assertEqual(legacy.read_bytes(), b"notify\r\n")
+            self.health.side_effect = None
+            self.run_update()
+            self.assertEqual(legacy.read_bytes(), upgrade.REDIRECT)
 
     def test_disk_space_and_running_server_are_checked_before_replacement(self):
         with patch.object(upgrade.shutil, 'disk_usage', return_value=SimpleNamespace(free=0)):
@@ -88,6 +140,24 @@ class PackageUpgradeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             upgrade._safe(self.live, "../server.py")
         self.assert_restored()
+
+    def test_hymt_package_cannot_silently_reuse_stale_installed_modules(self):
+        entry = self.source / 'server.py'
+        entry.write_text('__version__ = "4.3.4"')
+        self.files['server.py'] = upgrade._digest(entry)
+        modules = ['utils/hymt_queue.py', 'utils/hymt_runtime.py', 'utils/hymt_translator.py']
+        for name in modules:
+            (self.live / name).write_text('old')
+            (self.source / name).write_text('new')
+        for omitted in [modules, *[[name] for name in modules]]:
+            files = dict(self.files)
+            files.update({n: upgrade._digest(self.source / n) for n in modules if n not in omitted})
+            (self.source / upgrade.MANIFEST).write_text(json.dumps(files))
+            with self.subTest(omitted=omitted), self.assertRaises(ValueError):
+                self.run_update()
+            self.assert_restored()
+            self.assertTrue(all((self.live / n).read_text() == 'old' for n in modules))
+        self.health.assert_not_called()
 
     def test_health_failure_rolls_back_even_settings_added_by_migration(self):
         self.health.side_effect = RuntimeError('new /health failed')
@@ -184,6 +254,44 @@ class PackageUpgradeTests(unittest.TestCase):
                 upgrade.recover_on_start(self.live)
         self.assertEqual(result.exception.code, 0)
         self.assertEqual(launch.call_args.args[0][-1], "--update-mode=off")
+        self.assert_restored()
+
+    @unittest.skipUnless(os.name == "posix", "POSIX restart semantics")
+    def test_port_after_server_closes_a_health_connection(self):
+        import socket
+        from utils.port_discovery import is_port_available
+        with socket.socket() as listener:
+            listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            listener.bind(("127.0.0.1", 0))
+            host, port = listener.getsockname()
+            listener.listen()
+            with socket.create_connection((host, port), timeout=2) as client:
+                peer, _ = listener.accept()
+                peer.close()
+                self.assertEqual(client.recv(1), b"")
+            self.assertFalse(is_port_available(host, port))
+        self.assertTrue(is_port_available(host, port))
+
+    def test_port_hint_needs_matching_live_local_server(self):
+        hint = self.base / 'discovery.json'
+        with patch.object(upgrade, "default_port_discovery_path", return_value=hint):
+            for port, host in [(8890,"127.0.0.1"), ("9999","localhost"), (9999,"example.org"), (65536,"localhost")]:
+                hint.write_text(json.dumps(dict(host=host,port=port,version="4.2.0")))
+                self.assertIsNone(upgrade.discovered_installation(self.running))
+            self.running.assert_not_called()
+            hint.write_text(json.dumps(dict(host="127.0.0.1",port=9999,version="4.2.0")))
+            self.running.return_value = "4.3.0"
+            self.assertIsNone(upgrade.discovered_installation(self.running))
+            self.running.return_value = "4.2.0"
+            self.assertEqual(upgrade.discovered_installation(self.running), (9999, "4.2.0"))
+
+    def test_old_server_still_running_leaves_files_intact(self):
+        self.running.return_value = "4.1.8"
+        with patch("utils.update_interaction.can_prompt_for_update", return_value=True), \
+             patch("builtins.input", return_value="Y"), \
+             patch.object(upgrade.time, "monotonic", side_effect=[0, 121]):
+            with self.assertRaises(RuntimeError):
+                upgrade.offer_running_upgrade(self.source, str(self.data.parent), "4.1.8", "4.3.3", 8912)
         self.assert_restored()
 
     def test_legacy_offer_requires_consent_and_matching_installed_version(self):

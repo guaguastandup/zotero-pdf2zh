@@ -78,7 +78,7 @@
 2. **完整解压**到一个你能写入、以后也不会随意移动的文件夹。
 3. 打开解压后的文件夹，找到 `server.py` 和 `requirements.txt`。如果还有一层 `server`，继续点进去。
 
-下载中断时可用 [4.3.3 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.3/server.zip)。
+下载中断时可用 [4.3.4 备用下载](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.4/server.zip)。
 
 > [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)可能晚于 GitHub 更新。请使用上表的同版文件，避免新版插件连到旧 Server。
 
@@ -201,14 +201,33 @@
 | 类型 | 服务名称 | 特点与建议 |
 | --- | --- | --- |
 | **免 Key 体验** | SiliconFlow Free（`siliconflowfree`） | 免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。<br />1. 初次试译可保留插件默认 QPS<br />2. 此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持 pdf2zh_next 引擎 |
-| **免密钥（实验性）** | Hybrid Free | 选择本地 Python 版 `pdf2zh_next`。优先用哔哩哔哩，超时、限流或译文无效时由微软 Bing (Edge) 补译。仅使用这两家服务，不读取其他服务的密钥。可能漏译，请勿用于敏感文档。 |
+| **本地翻译（实验性）** | 腾讯混元 Hy-MT3（本地） | 使用 Python 版 `pdf2zh_next`。首次翻译自动下载，之后复用。无需 API Key 或 Ollama。 |
+| **免费池（实验性）** | Hybrid Free | 本地 Python 版 `pdf2zh_next` 默认先用哔哩哔哩，失败时由 Bing 补译。可勾选额外服务，在 Bing 之前尝试 GLM-4.7-Flash（需智谱 Key）或本机混元。免费池会向在线服务发送原文，敏感文档请单选本地混元。 |
 | **免密钥（实验性）** | Bilibili Index-Translate | 使用本地 Python 版 `pdf2zh_next`，选择后即可试译。提取的文字会发送至 B 站公网服务，请勿用于敏感文档。 |
 | **订阅服务（实验性）** | OpenCode Go | 在「LLM API 配置管理」中填写 Go 专用密钥并选择模型。请先[确认订阅允许文档翻译](https://opencode.ai/docs/console/go/#where-can-i-use-it)，使用会消耗额度。 |
-| **可选入口（实验性）** | Bing (Edge) | 需配套插件和本地 Python 版 `pdf2zh_next` Server。段落会发送给 Microsoft Edge 翻译服务，建议先试一页。原 Bing 设置保持不变。 |
+| **免密钥** | Bing | 原 Bing 和 Bing (Edge) 设置均可沿用，统一使用微软 Edge 翻译接口。请使用配套 Server 和 Python 版引擎。 |
 | **自有 API** | `zhipu` | 推荐 `glm-4.7-flash`（[获取 Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [官方公告](https://www.zhipuai.cn/zh/news/148)） |
 | **高质量推荐** | `deepseek` | 质量高且支持缓存命中；推荐 `deepseek-v4-flash`（思考开关默认关闭，需 `pdf2zh_next >= 2.9.0`） |
 | **OpenAI 兼容接口** | `openailiked` / 自定义服务 | 填写支持 OpenAI 格式的服务地址（如火山引擎 `https://ark.cn-beijing.volces.com/api/v3`） |
-| **其他常用** | `AliyunDashScope` / SiliconFlow（`silicon`） / `bing` / `google` | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`；`bing/google` 易限流，并发请设 ≤ 2 |
+| **其他常用** | `AliyunDashScope` / SiliconFlow（`silicon`） / `google` | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`；`bing/google` 易限流，并发请设 ≤ 2 |
+
+### 在本机用混元翻译
+
+1. 在 **设置 → PDF2zh** 中选 `pdf2zh_next`，把翻译服务改为 **腾讯混元 Hy-MT3（本地）**。
+2. 照常右键翻译 PDF。首次使用请在 Server 所在磁盘预留至少 **2.2 GB**，保持终端打开。Server 会将[混元翻译模型](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)和 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 运行包下载到 `server/hymt-local/`，合计约 1.93 GB。下载中断可以重试。
+3. 连续翻译时，配置相同且内存充足可复用已加载的模型。空闲 3 分钟或可用内存不足时自动释放。更换 Server 目录时，可以在关闭 Server 后一起复制 `hymt-local/`。
+
+**首次下载失败怎么办？** 模型约 1.91 GB，运行包约 15–31 MB。官方 GitHub 下载失败时，Server 通过 gh-proxy.com 重试公开运行包，始终校验固定的 SHA-256。设置 `ZOTERO_HY_OFFICIAL_ONLY=1` 可停用代理。如仍无法下载，请在能联网的设备上按终端给出的地址下载 [llama.cpp b13358](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 对应的压缩包，保留原文件名，直接放进 `server/hymt-local/`，无需解压。Windows x64 优先使用 `llama-b13358-bin-win-vulkan-x64.zip`，CPU 备用包为 `llama-b13358-bin-win-cpu-x64.zip`。也可以从另一台相同平台的电脑仅复制模型和运行包，Server 会校验后复用。
+
+混元的 **QPS**（每秒请求上限）默认 10，**Pool Size**（并发段落数）默认填 0，先用 1–2 路，再按实际吞吐量调速。填正整数可自定并发上限。Server 会根据可用内存和设备余量调整本次并发，保留你的设置。免费池仍最多 3 路。
+
+首次加载混元至少需要 4 GiB **可用系统内存**，解析 PDF 还需要额外空间。Windows 也会检查系统提交余量。遇到内存保护提示时，请关闭占内存较多的程序，再单独翻译一篇 PDF。
+
+同一 Server 的多篇论文按段落轮流使用同一个模型。网页「翻译任务」可查看推理槽位、排队数和近期原文字符吞吐量，空闲时可以手动释放模型。并行论文数量默认仍为 1。
+
+Windows 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行包。若未检测到可用内存至少 3 GiB 的显卡，或显卡运行包下载、校验、启动失败，会尝试使用 CPU。可在启动前设置 `ZOTERO_HY_DEVICE=cpu` 跳过检测。Linux 使用 CPU。CPU 默认使用 2 个推理线程。可在启动前通过环境变量 `ZOTERO_HY_THREADS` 指定 1 到 6 个线程，实际数量不超过可用逻辑处理器数。终端中的 `Hy-MT3 #12 · 350 chars · 8.2s` 表示第 12 次请求处理了 350 个字符，耗时 8.2 秒。
+
+混元在 **Server 所在电脑** 上逐段翻译，支持导入 CSV 术语表，关闭自动术语提取。不会自动切换到在线服务。如果使用远程 Server，PDF 仍会上传到那台电脑。运行包按系统选择，支持 Apple 芯片 Mac、Windows 和 Linux 的 x64 或 ARM64，独立版翻译 EXE 暂不支持。
 
 ### 填写并激活自己的 API
 
@@ -527,27 +546,26 @@ python server.py --enable_venv=False
 
 ## 🔄 从旧版更新
 
-### 正常更新
+### 根据当前 Server 版本更新
 
-1. 等任务结束，关闭 Server。下次照常双击 `Start-Server`，发现新版时终端会询问是否更新。
-2. 输入 **`Y` 并回车**。程序会核对版本和文件、备份受影响的文件、迁移配置，并在原端口启动新版。看到「Server 已就绪」后即可继续使用。输入 `N` 或直接回车则跳过本次更新。
-3. 插件由 Zotero 单独更新。在 **工具 → 插件** 检查更新，或安装同版 XPI。打开 PDF2zh 设置，点击「检查连接」核对插件、Server 和引擎版本。旧版自检可能需要几秒。
+版本号在 Server 启动窗口顶部。等翻译结束后再更新，已有配置、译文和日志留在原目录。
 
-### 旧启动器只显示通知，没有 Y/N
+- **4.3.4 及以后**：在平时使用的文件夹里双击 `Update-Server.cmd`（macOS 用 `Update-Server.command`，Linux 运行 `sh ./Update-Server.command`）。正常启动时也会检查更新。
+- **4.3.3**：关闭旧窗口，照常双击 **Start-Server**，发现新版后输入 **Y** 并回车。若看到要求粘贴路径的提示，关闭该窗口，改用 **Start-Server**。下载失败也可以用下面的方法。
+- **4.1.9、4.2.x、4.3.0～4.3.2**：旧启动器只显示通知。按下面三步升级一次即可，无需逐个安装中间版本。
 
-4.1.9～4.3.2 的双击启动器只会通知。**这次先保留旧窗口**，让新版识别旧目录。
+1. **保留旧 Server 窗口**。从 [发布页](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest) 下载新版 `server.zip`，完整解压到另一个文件夹。
+2. 双击**新版**里的 `Update-Server.cmd` 或 `Update-Server.command`。新版的 Start-Server 也能识别正在运行的旧版。
+3. 核对新窗口显示的旧版本和目录。关闭旧 Server 窗口，保留新窗口，在新窗口输入 **Y** 并回车。如果没有看到原目录，先确认旧 Server 正在本机运行。
 
-1. 把新版 `server.zip` 完整解压到旧目录之外，双击新版的 `Start-Server-Windows.cmd` 或 `Start-Server-macOS.command`。Linux 使用 `Start-Server-Linux.desktop`。
-2. 看到旧版本和原安装路径后，先确认是自己的安装目录。等所有任务结束，关闭旧 Server 窗口，在新窗口输入 `Y` 并回车。请勿同时启动两个更新。
-3. 更新完成后继续使用原目录里的启动文件。已有配置、译文、术语表和日志留在原位置。
+以后继续用原来的启动入口。在 **Zotero → 工具 → 插件** 中同步更新插件，打开插件设置点击「检查连接」。使用本地混元时，选择 `pdf2zh_next` 的 Python 引擎和 `Hy-MT3` 本地服务。
 
 ### 更新中断怎么办？
 
 - 下载失败、文件校验不通过时，原安装保持不变。原地更新时，如果新版启动检查失败，程序会尝试恢复备份。断电或意外退出后，先重新打开原来的启动文件。
-- 仅在无法识别旧目录或无法正常启动时，保留原目录和备份，关闭服务，用单独解压的新版 `Update-Server.cmd`（macOS 或 Linux 使用 `sh ./Update-Server.command`）指定原目录进行修复。
 - Docker 和后台服务不会停下来等待输入。Docker 用户沿用容器更新方式。
 
-**4.3.3 的依赖更新**　已有的托管 uv 环境更新 pdf2zh_next 时，会在备用目录准备新版，检查通过后切换。请等任务结束再更新，并为备用环境预留磁盘空间。不要单独移动或删除带 `.alt` 的目录，它可能是正在使用的环境。Conda 和自管环境沿用原有更新方式。
+**4.3.4 的依赖更新**　已有的托管 uv 环境更新 pdf2zh_next 时，会在备用目录准备新版，检查通过后切换。请等任务结束再更新，并为备用环境预留磁盘空间。不要单独移动或删除带 `.alt` 的目录，它可能是正在使用的环境。Conda 和自管环境沿用原有更新方式。
 
 需要手动检查或更新时，在 Server 目录用能运行 Server 的 Python 环境执行。使用启动器的新用户通常无需运行这些命令。
 
@@ -564,7 +582,7 @@ python update_packages.py
 
 | 插件与 Server | pdf2zh_next | BabelDOC | 使用建议 |
 | --- | --- | --- | --- |
-| 4.3.0 – 4.3.3 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
+| 4.3.0 – 4.3.4 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
 | 4.2.0 | 2.10.2 | 0.7.1 | 可以继续使用配套环境。升级时请同时核对插件、Server 和引擎 |
 
 技术细节见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)、[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)和[依赖基线说明](./server/doc/dependency-baseline.md)。

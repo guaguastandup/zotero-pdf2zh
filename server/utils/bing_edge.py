@@ -1,6 +1,7 @@
-"""Explicit Microsoft Edge route for pdf2zh-next. Never switch on HTTP errors."""
+"""Microsoft Edge route for both PDF engines. Never switch on HTTP errors."""
 
 FLAG = "--zotero-bing-edge"
+LEGACY_FLAG = "--zotero-legacy-bing-edge"
 ENDPOINT = "https://edge.microsoft.com/translate/translatetext"
 
 
@@ -39,3 +40,24 @@ def install_bing_edge():
         BingTranslator.do_translate, BingTranslator.name = original
 
     return restore
+
+
+def legacy_main():
+    from pdf2zh.pdf2zh import main
+    from pdf2zh.translator import BingTranslator
+
+    # 1.x looks up translators by class.name. Keep "bing" for selection,
+    # but never reuse cached (potentially truncated) web translations.
+    original = BingTranslator.__init__
+
+    def init(self, *args, **kwargs):
+        original(self, *args, **kwargs)
+        self.cache.add_params("endpoint", ENDPOINT)
+
+    BingTranslator.__init__ = init
+    BingTranslator.do_translate = translate
+    return main()
+
+
+if __name__ == "__main__":
+    raise SystemExit(legacy_main())

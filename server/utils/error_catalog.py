@@ -76,7 +76,7 @@ def compute_error_fingerprint(text: str) -> str:
 # - LOCAL_SERVICE_UNREACHABLE 必须在 NETWORK_CONNECTION_FAILED 前（区分本地 Ollama 未启动与外部网络代理问题）
 ERROR_RULES: list[dict] = [
     # These diagnoses require task context, not a raw status code from any host.
-    _rule("FREE_POOL_UNAVAILABLE", "Bilibili 和 Bing (Edge) 均未返回可用译文。",
+    _rule("FREE_POOL_UNAVAILABLE", "免费池中本次可用的服务均未返回有效译文。",
           "请稍后重试或选择其他服务。无需填写 API Key。", lambda t, l: "hybridfreeunavailable" in l),
     _rule("FREE_RATE_LIMIT", "免费翻译请求受到限流（HTTP 429）。",
           "请稍后重试或切换翻译服务。无需填写 API Key 或重装插件。",
@@ -382,7 +382,7 @@ ERROR_RULES: list[dict] = [
 ]
 
 
-FREE_SERVICES = {"hybrid-free": "Hybrid Free", "index-translate": "Bilibili Index-Translate", "siliconflowfree": "SiliconFlow Free", "bing-edge": "Bing (Edge)", "bing": "Bing", "google": "Google"}
+FREE_SERVICES = {"hybrid-free": "Hybrid Free", "index-translate": "Bilibili Index-Translate", "siliconflowfree": "SiliconFlow Free", "bing-edge": "Bing", "bing": "Bing", "google": "Google"}
 
 
 def failure_diagnosis(code):

@@ -291,6 +291,15 @@ export function presentableError(
             "ASSET_TIMEOUT",
             "ASSET_DISK_FULL",
             "ASSET_PERMISSION_DENIED",
+            "HYMT_RUNTIME",
+            "HYMT_DEPENDENCY",
+            "HYMT_DOWNLOAD",
+            "HYMT_VERIFY",
+            "HYMT_STORAGE",
+            "HYMT_MEMORY",
+            "HYMT_START",
+            "HYMT_INFERENCE",
+            "HYMT_LANGUAGE",
         ].includes(code);
     const classified = known
         ? localizedError(code, text)

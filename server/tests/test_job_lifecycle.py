@@ -367,11 +367,40 @@ class JobLifecycleTest(unittest.TestCase):
                     result = self.run_compare(child, service=service)
                 self.assertEqual(result.get("errorCode"), expected, result)
                 if expected.startswith(("FREE_", "API_")):
-                    self.assertIn(service.replace("-", ""), re.sub(r"[ ()-]", "", result["userMessage"].lower()))
+                    if service in ("bing", "bing-edge"):
+                        self.assertTrue(result["userMessage"].startswith("Bing · "))
+                    else:
+                        self.assertIn(service.replace("-", ""), re.sub(r"[ ()-]", "", result["userMessage"].lower()))
                 data = self.client.get('/api/task/' + result["taskId"] + '/log').json
                 for field in ("userMessage", "hint", "errorCode"):
                     self.assertIn(result[field], data["reportText"])
                     self.assertIn(result[field], data["lines"][-1])
+
+    def test_bing_aliases_and_legacy_requests_cannot_select_the_web_translator(self):
+        from utils.bing_edge import FLAG, LEGACY_FLAG
+        from utils.table_runtime import prepare_table_runtime_command
+        self.assertTrue(self.client.get("/health").json["bingEdgeLegacy"])
+        for alias in ("bing", "bing-edge"):
+            for key in ("service", "next_service"):
+                config = server.Config({"engine": "pdf2zh_next", key: alias})
+                with patch.object(server, "execute_with_progress", side_effect=InterruptedError) as run, \
+                        patch.object(self.translator, "_supports_bing_edge", return_value=True):
+                    with self.assertRaises(InterruptedError):
+                        self.translator._translate_pdf_next("paper.pdf", config, None, None, "test.toml")
+                    self.assertIn(FLAG, run.call_args.args[0])
+                with patch.object(self.translator, "_supports_bing_edge", return_value=False):
+                    with self.assertRaisesRegex(ValueError, "Bing"):
+                        self.translator._translate_pdf_next("paper.pdf", config, None, None, "test.toml")
+            config = server.Config({"engine": "pdf2zh", "service": alias, "ignoreCache": True})
+            with patch.object(server, "execute_legacy_pdf_with_font_fallback", side_effect=InterruptedError) as run:
+                with self.assertRaises(InterruptedError):
+                    self.translator._translate_pdf("paper.pdf", config, None, "test.json")
+                cmd = run.call_args.args[0]
+                self.assertIn(LEGACY_FLAG, cmd)
+                self.assertIn("--ignore-cache", cmd)
+                resolved = prepare_table_runtime_command([sys.executable, "-u", "-m", *cmd])
+                self.assertTrue(resolved[2].endswith("bing_edge.py"))
+                self.assertEqual(resolved[resolved.index("--service") + 1], "bing")
 
     def test_bing_edge_capability_excludes_standalone_and_delegated_engines(self):
         with patch.object(self.translator, "_uses_winexe", return_value=True):

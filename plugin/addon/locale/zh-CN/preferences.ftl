@@ -143,7 +143,16 @@ pref-openai-compatible =
     .label = OpenAI 兼容接口
 pref-load-error = PDF2zh 的部分设置未能加载。请关闭设置窗口后重新打开。可在「帮助 → 报告错误」中查看详情，无需提交。
 
-pref-hybrid-free-note = 每段优先由哔哩哔哩翻译。遇到限流、超时或无效译文时，仅将未完成的段落交给备用服务。默认备用服务为微软 Bing (Edge)。此模式不使用术语表。
+pref-hymt-local =
+    .label = 腾讯混元 Hy-MT3（本地）
+pref-hymt-local-note = 首次翻译会在运行 Server 的电脑上下载约 1.93 GB 到 server/hymt-local/，以后复用。无需 API Key 或 Ollama。支持 CSV 术语表，关闭自动术语提取，不切换在线服务。
+pref-hybrid-free-note = 免费池按段优先用哔哩哔哩，失败后依次尝试已勾选的 GLM、混元，最后用 Bing。文本可能发往在线服务。仅限本地翻译请单选混元。
 pref-index-translate-note = 实验性服务。提取的文本将发送至 Bilibili 公网翻译，无需密钥，默认关闭思考。 建议 3–5 QPS。QPS 或 Pool Size 超过 5 时，两项均取 5 与两项正数设置中的最小值。Pool Size 为 0 时跟随 QPS。
 
 pref-opencode-go-note = 实验性服务。OpenCode Go 面向编程助手，请确认订阅允许文档翻译。使用 Go 专用密钥，可能消耗额度。
+
+pref-pool-local =
+    .label = 加入本地混元 Hy-MT3（首次下载约 1.9 GB）
+pref-pool-flash =
+    .label = 加入 GLM-4.7-Flash（自动使用已启用的智谱 Key）
+pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整数指定并发上限。多篇 PDF 共享一个模型，实际并发受可用内存和设备余量限制。免费池最多 3 路。空闲 3 分钟后释放。
