@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import contextvars
+from contextlib import contextmanager
+import hashlib
 import json
 import os
 import platform
@@ -7,12 +10,13 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Iterable
 
 from utils.update_interaction import can_prompt_for_update
-from utils.logging_setup import console_text
+from utils.logging_setup import console_text, redact_secrets
 from utils.package_network import print_probe_report
 from utils.package_network import probe_indexes
 from utils.package_network import usable_indexes
@@ -300,13 +304,82 @@ def _resolve_named_conda_python(name: str, env_dir: Path | None = None) -> Path 
     return None
 
 
+# Allow headroom for wheel metadata, bytecode and temporary install suffixes.
+_LONG_MODULE = "Lib/site-packages/openai/types/responses/response_computer_tool_call_output_screenshot_param.py"
+
+
+def _fits_windows_venv(path: Path) -> bool:
+    # Windows counts UTF-16 code units, not Python code points.
+    return len(str(path / _LONG_MODULE).encode("utf-16-le")) // 2 < 240
+
+
+def _uv_install_path(engine: str) -> Path:
+    local = SERVER_ROOT / ENGINE_ENV_NAMES[engine]
+    if platform.system() != "Windows" or _fits_windows_venv(local):
+        return local
+    # Stable across in-place updates. Different installations must never
+    # upgrade one another's dependencies or share a partially installed venv.
+    key = hashlib.sha256(os.path.normcase(str(SERVER_ROOT)).encode("utf-8")).hexdigest()[:16]
+    name = {"pdf2zh_next": "next", "pdf2zh": "legacy", "wenyi": "wenyi"}[engine]
+    app_data = os.environ.get("LOCALAPPDATA")
+    bases = [Path(app_data) / "PDF2zh" / "envs"] if app_data else []
+    bases.append(Path.home() / ".pdf2zh" / "envs")
+    for base in bases:
+        if base.is_absolute() and _fits_windows_venv(base / key / name):
+            return base / key / name
+    return local
+
+
+def _alternate(path):
+    return path.with_name(path.name + ".alt")
+
+
+def _active_uv_path(primary):
+    alternate = _alternate(primary)
+    if (primary.parent / (primary.name + ".use-alt")).is_file() and resolve_environment_python(alternate).is_file():
+        return alternate
+    return primary
+
+
+@contextmanager
+def _installation_lock(directory):
+    # OS locks are released on process exit, including a crash.
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / ".pdf2zh-install.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            raise RuntimeError(console_text(
+                "翻译环境正在由其他进程更新，请等待完成后重试。",
+                "Another process is updating the engine. Retry when it finishes.",
+            )) from exc
+        yield
+
+
+def _uv_existing_path(engine: str) -> Path:
+    local = SERVER_ROOT / ENGINE_ENV_NAMES[engine]
+    target = _uv_install_path(engine)
+    if target != local:
+        active = _active_uv_path(target)
+        if (active / ".pdf2zh-ready").is_file() and resolve_environment_python(active).is_file():
+            return active
+    # Never let an interrupted installation mask an older usable environment.
+    return _active_uv_path(local)
+
+
 def find_existing_environment(
     engine: str,
     env_tool: str = "auto",
 ) -> tuple[str, Path, Path] | None:
     env_name = ENGINE_ENV_NAMES[engine]
     if env_tool in {"auto", "uv"}:
-        env_dir = SERVER_ROOT / env_name
+        env_dir = _uv_existing_path(engine)
         python_path = _python_in_env_dir(env_dir)
         if python_path.exists():
             return "uv", env_dir, python_path
@@ -364,6 +437,7 @@ def runtime_supports_deepseek_thinking(
     *,
     env: Mapping[str, str] | None = None,
     isolated: bool = False,
+    strict: bool = False,
 ) -> bool:
     """Check DeepSeek V4 capability without importing or starting pdf2zh_next.
 
@@ -414,10 +488,15 @@ def runtime_supports_deepseek_thinking(
             timeout=20,
         )
         if result.returncode != 0:
-            return False
-        payload = json.loads((result.stdout or "").strip() or "{}")
+            raise RuntimeError(result.stderr.strip() or f"exit {result.returncode}")
+        payload = json.loads(result.stdout.strip())
+        if payload.get("reason") not in ("ok", "missing-fields-or-cli-mapping"):
+            raise RuntimeError(payload.get("reason") or "Invalid capability report")
         return bool(payload.get("supported"))
-    except Exception:
+    except Exception as exc:
+        if strict:
+            from utils.error_catalog import EngineSetupError
+            raise EngineSetupError("NEXT_PROBE_FAILED") from exc
         return False
 
 
@@ -503,7 +582,10 @@ def _create_uv_environment(path: Path, python_version: str) -> Path:
     existing = resolve_environment_python(path)
     if existing.exists():
         return existing
-    shutil.rmtree(path, ignore_errors=True)
+    # Never recursively delete an external directory. uv can create in
+    # an empty directory or repair its own venv, and rejects unrelated data.
+    if path.parent == SERVER_ROOT and path.name in ENGINE_ENV_NAMES.values() and (path / "pyvenv.cfg").is_file():
+        shutil.rmtree(path, ignore_errors=True)
     subprocess.run(
         [uv_path, "venv", str(path), "--python", python_version],
         cwd=SERVER_ROOT,
@@ -570,10 +652,38 @@ def _ensure_canonical_environment(
 ) -> tuple[Path, Path]:
     env_name = ENGINE_ENV_NAMES[engine]
     if env_tool == "uv":
-        env_dir = SERVER_ROOT / env_name
+        env_dir = _uv_install_path(engine)
+        if env_dir != SERVER_ROOT / env_name:
+            print(console_text(
+                f"Windows 安装路径较长，将使用短路径翻译环境：{env_dir}",
+                f"Long Windows path. Using a shorter engine environment path: {env_dir}",
+            ))
+            env_dir.parent.mkdir(parents=True, exist_ok=True)
         python_path = _create_uv_environment(env_dir, python_version)
         return env_dir, python_path
     return _create_conda_environment(env_name, python_version)
+
+
+def _run_installer(command, timeout):
+    """Relay installer output through the task's normal Server log tee."""
+    read_fd, write_fd = os.pipe()
+
+    def relay():
+        with os.fdopen(read_fd, encoding="utf-8", errors="replace") as lines:
+            for line in lines:
+                print(redact_secrets(line.rstrip("\r\n")), flush=True)
+
+    reader = threading.Thread(target=contextvars.copy_context().run, args=(relay,), daemon=True)
+    with os.fdopen(write_fd, "wb") as output:
+        reader.start()
+        try:
+            env = _package_manager_env()
+            env["PYTHONIOENCODING"] = "utf-8"
+            subprocess.run(command, cwd=SERVER_ROOT, check=True, env=env, timeout=timeout,
+                           stdout=output, stderr=subprocess.STDOUT)
+        finally:
+            output.close()
+            reader.join(timeout=3)
 
 
 def _run_install(
@@ -588,7 +698,7 @@ def _run_install(
     from utils.dependency_compat import install_phases
 
     for position, index_url in enumerate(sources, start=1):
-        print(f"\n📦 使用下载源: {index_url}")
+        print(redact_secrets(f"\n📦 使用下载源: {index_url}"))
         try:
             phases = install_phases(requirements)
             if len(phases) > 1:
@@ -601,19 +711,16 @@ def _run_install(
                 )
                 if command is None:
                     return False
-                subprocess.run(
-                    command, cwd=SERVER_ROOT, check=True,
-                    env=_package_manager_env(), timeout=1200,
-                )
+                _run_installer(command, timeout=1200)
             if len(phases) > 1:
-                subprocess.run(
+                _run_installer(
                     [str(python_path), "-I", "-X", "utf8",
                      str(SERVER_ROOT / "utils" / "dependency_compat.py"), "check"],
-                    cwd=SERVER_ROOT, check=True, env=_package_manager_env(), timeout=90,
+                    timeout=90,
                 )
             return True
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
-            print(f"❌ 安装失败: {exc}")
+            print(redact_secrets(f"❌ 安装失败: {exc}"))
             if position < len(sources):
                 print("↪ 自动切换到下一已验证下载源。")
     return False
@@ -622,6 +729,9 @@ def _run_install(
 def repair_uv_pymupdf(python_path: Path, config_path, preferred_index: str | None) -> bool | None:
     """Repair only a broken baseline wheel. None leaves other faults to normal repair."""
     engine = "pdf2zh_next"
+    if (_uv_install_path(engine) != SERVER_ROOT / ENGINE_ENV_NAMES[engine]
+            and resolve_environment_root(python_path) == SERVER_ROOT / ENGINE_ENV_NAMES[engine]):
+        return None  # Full repair in the short path, never patch the long copy.
     healthy, reason = managed_runtime_health(engine, python_path)
     if healthy or not any(marker in reason.lower() for marker in (
         "pymupdf 没有可验证的文件路径", "cannot import name 'document' from 'pymupdf'",
@@ -645,7 +755,7 @@ def repair_uv_pymupdf(python_path: Path, config_path, preferred_index: str | Non
             return False
         command.extend(["--no-deps", "--no-cache"])
         try:
-            subprocess.run(command, cwd=SERVER_ROOT, check=True, env=_package_manager_env(), timeout=300)
+            _run_installer(command, timeout=300)
             return True  # Caller rechecks all requirements before caching this environment.
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
             print("PyMuPDF 安装失败，将尝试其他可用源。")
@@ -697,6 +807,9 @@ def managed_runtime_health(
         return True, "ok"
 
     modules = ["pydantic", "pydantic_core", "pydantic_core._pydantic_core", "bitstring", "pymupdf"]
+    # Check nested SDK imports. Full engine startup also opens caches and must
+    # stay separate: a locked cache must never trigger a package reinstall.
+    modules.append("openai")
     code = (
         "import importlib, json, os, sys; "
         "root=os.path.normcase(os.path.realpath(sys.prefix)); "
@@ -829,6 +942,17 @@ def transactional_install_or_update(
 ) -> tuple[bool, str | None, Path | None]:
     if engine not in ENGINE_ENV_NAMES:
         raise ValueError(f"Unknown engine: {engine}")
+    try:
+        with _installation_lock(SERVER_ROOT / "config"):
+            return _install_locked(engine, env_tool, config_path, preferred_index, network_timeout,
+                                   require_deepseek_thinking, force_reinstall)
+    except (OSError, RuntimeError) as exc:
+        print(redact_secrets(str(exc)))
+        return False, None, None
+
+
+def _install_locked(engine, env_tool, config_path, preferred_index, network_timeout,
+                    require_deepseek_thinking, force_reinstall):
     existing = find_existing_environment(engine, env_tool)
     selected_tool = existing[0] if existing else None
     if selected_tool is None:
@@ -842,9 +966,33 @@ def transactional_install_or_update(
         print(f"❌ {engine} 没有声明安装依赖。")
         return False, selected_tool, existing[1] if existing else None
     try:
-        _cleanup_legacy_sidecar_environments(engine, selected_tool)
-        print("\n📦 将在当前翻译环境中直接安装/更新依赖，不再创建 staging 或 backup 环境。")
-        if existing:
+        target = _uv_install_path(engine) if selected_tool == "uv" else None
+        short_install = target is not None and target != SERVER_ROOT / ENGINE_ENV_NAMES[engine]
+        staged = None
+        if (target and engine == "pdf2zh_next" and existing
+                and existing[1] in (target, _alternate(target))
+                and (existing[1] / "pyvenv.cfg").is_file()):
+            # Never rename a venv: launchers contain absolute interpreter paths.
+            staged = _alternate(target) if existing[1] == target else target
+        if short_install and not staged and existing and existing[1] != target:
+            # Keep the original untouched until the short installation passes
+            # all checks. A previously failed short install can be resumed.
+            existing = None
+        if short_install and not existing:
+            force_reinstall = resolve_environment_python(target).exists()
+        if not short_install:
+            _cleanup_legacy_sidecar_environments(engine, selected_tool)
+        if staged:
+            print(console_text(f"保留现有环境，在独立目录验证更新：{staged}",
+                               f"Keeping the current engine while validating the update in {staged}"))
+            env_dir = staged
+            if staged.exists() and not (staged / "pyvenv.cfg").is_file() and any(staged.iterdir()):
+                raise RuntimeError(f"Cannot use occupied directory: {staged}")
+            reuse_slot = resolve_environment_python(staged).exists()
+            python_path = _create_uv_environment(staged, python_version)
+            # An interrupted install can leave valid metadata but missing modules.
+            force_reinstall = reuse_slot and not managed_runtime_health(engine, python_path)[0]
+        elif existing:
             env_dir, python_path = existing[1], existing[2]
             print(f"   使用已有 {selected_tool} 环境: {env_dir}")
             print(f"   Python: {python_path}")
@@ -857,14 +1005,14 @@ def transactional_install_or_update(
         if not python_path.exists():
             print(f"❌ 找不到 Python 可执行文件: {python_path}")
             return False, selected_tool, env_dir
-        if existing and not force_reinstall and engine != "wenyi":
+        if existing and not staged and not force_reinstall and engine != "wenyi":
             healthy, reason = managed_runtime_health(engine, python_path)
             if not healthy:
                 force_reinstall = True
                 print(f"🔧 检测到 {engine} 关键依赖损坏，将重新安装完整依赖: {reason}")
         before_versions = None
         try:
-            before_versions = read_versions(python_path, engine)
+            before_versions = read_versions(existing[2] if existing else python_path, engine)
         except Exception:
             pass
         sources = choose_install_sources(
@@ -895,6 +1043,14 @@ def transactional_install_or_update(
         ):
             return False, selected_tool, env_dir
         after_versions = read_versions(python_path, engine)
+        if short_install:
+            (env_dir / ".pdf2zh-ready").touch()
+        if staged:
+            marker = target.parent / (target.name + ".use-alt")
+            if staged == target:
+                marker.unlink(missing_ok=True)
+            else:
+                marker.touch()
         print("\n✅ 翻译环境已更新。")
         if before_versions:
             print("   更新前:", format_versions(before_versions))
@@ -1033,10 +1189,16 @@ def maybe_prompt_existing_user_update(
             f"Zotero PDF2zh v{server_version} 的 DeepSeek V4 思考控制需要新版运行时。",
             f"Zotero PDF2zh v{server_version} needs a newer runtime for DeepSeek V4 thinking controls.",
         ))
-    print(console_text(
-        "更新会在当前 conda/uv 环境中直接安装依赖，不再创建 staging 或 backup 环境。",
-        "This updates your current conda or uv environment in place without creating a backup.",
-    ))
+    if existing[0] == "uv":
+        print(console_text(
+            "托管 uv 环境会在备用目录验证新版，请预留磁盘空间，验证成功后切换。",
+            "Managed uv updates verify a separate copy before switching. Allow extra disk space.",
+        ))
+    else:
+        print(console_text(
+            "Conda 将在现有环境中更新依赖，无法自动回滚这些包。",
+            "Conda updates dependencies in place without automatic package rollback.",
+        ))
     print(console_text("\n[Y] 检查并更新（推荐）", "\n[Y] Check and update (recommended)"))
     print(console_text("[N] 暂不更新", "[N] Skip this update"))
     try:

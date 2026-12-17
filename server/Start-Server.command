@@ -60,7 +60,7 @@ start_server() {
         fi
     fi
     uv run --offline --isolated --no-project --python 3.12 --with-requirements requirements.txt \
-        python -E -s -X utf8 server.py --reuse-running --update-mode=notify "$@"
+        python -E -s -X utf8 server.py --reuse-running --update-mode=prompt "$@"
 }
 
 start_server "$@"

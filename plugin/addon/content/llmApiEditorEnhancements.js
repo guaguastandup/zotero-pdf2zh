@@ -588,7 +588,13 @@
                           target_lang: "Chinese",
                       },
                   }
-                : { max_tokens: 1 }),
+                : lowerService === "openai" &&
+                    /^https:\/\/api\.openai\.com\/v1\/chat\/completions$/i.test(
+                        endpoint,
+                    ) &&
+                    /^gpt-6-luna(?:-\d{4}-\d{2}-\d{2})?$/.test(targetModel)
+                  ? { max_completion_tokens: 16 }
+                  : { max_tokens: 1 }),
         };
         if (
             lowerService === "deepseek" &&
@@ -624,6 +630,7 @@
         const error = res.json?.error ?? res.json;
         const errorMessage = error?.message ?? res.rawText;
         if (
+            payload.max_tokens !== undefined &&
             lowerService !== "qwen-mt" &&
             res.status === 400 &&
             ((error?.code === "unsupported_parameter" &&

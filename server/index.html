@@ -577,6 +577,10 @@
               <div class="status-badge idle" id="taskCount">0 个活动任务</div>
             </div>
           </div>
+          <div id="hyStatus" hidden style="margin:0 0 14px;color:inherit;font-size:14px">
+            <span id="hyMetrics"></span>
+            <button id="hyUnload" type="button" class="action-btn" onclick="unloadIdleHy()"></button>
+          </div>
           <div class="tasks-container" id="tasksContainer">
             <div style="text-align:center;padding:40px;color:#999"><p data-i18n="noActiveTasks">暂无活动任务</p></div>
           </div>
@@ -1070,6 +1074,7 @@
       // Localize view data only. Keep the original task payload for log export,
       // language changes, and clients that share the same running Server.
       const EN_DIAGNOSIS = {
+        FREE_POOL_UNAVAILABLE: ["No available Hybrid Free service returned a usable translation.", "Retry later or choose another service. No API key is needed."],
         FREE_RATE_LIMIT: ["The free service limited translation requests (HTTP 429).", "Try again later or switch services. No API key or reinstall is needed."],
         FREE_FORBIDDEN: ["The free service rejected the translation request (HTTP 403).", "Try again later or switch services. No reinstall is needed."],
         ASSET_DISK_FULL: ["BabelDOC ran out of disk space while saving resources.", "Free space on the drive containing the resource cache and retry. Translation has not started."],
@@ -1081,6 +1086,7 @@
         ASSET_NETWORK_FAILED: ["The network connection failed while downloading BabelDOC resources.", "Check the network and proxy settings and try again. Translation has not started."],
         ENGINE_EXIT_WITHOUT_OUTPUT: ["The engine exited with code 0, but some requested PDFs were missing or empty.", "Copy the task log for this task before submitting it again."],
         OUTPUT_INCOMPLETE: ["Some requested PDFs were missing or empty.", "Copy the task log for this task before submitting it again."],
+        OPENAI_SDK_INCOMPLETE: ["OpenAI Python package import failed.", "Restart the updated Server to check and repair the managed environment. If it fails again, copy the installation log. Your API key does not need to change."],
         PYMUPDF_IMPORT_FAILED: ["The translation engine could not load PyMuPDF.", "Check PyMuPDF in the engine environment. For managed environments, restart the Server to try automatic repair."],
         ASSET_PREPARATION_FAILED: ["First-use resources are not ready.", "Retry later. If the download fails again, check the task log."],
         API_KEY_MISSING: ["The translation engine did not receive an API key.", "In Zotero Settings → PDF2zh → LLM API Configuration, enter your provider’s key and activate the matching service."],
@@ -1091,6 +1097,11 @@
         API_CONFIG_MISSING: ["Required service settings are missing.", "Check the API key and URL in LLM API Configuration and activate that service."],
         API_GO_FORBIDDEN: ["Request denied (HTTP 403).", "Check whether your Go subscription allows document translation or choose another service."],
         API_AUTH_FAILED: ["The provider rejected authentication.", "Check the active service, API key, and model permissions."],
+        NEXT_ENGINE_MISSING: ["PDF2ZH Next was not found in your Python environment.", "Close the Server and use Start-Server for your OS, or launch the Server in the environment containing pdf2zh_next."],
+        NEXT_PYTHON_MISMATCH: ["The pdf2zh_next launcher was found, but its Python environment could not be identified.", "Restart with Start-Server. For a manual setup, check the Python and pdf2zh_next installation paths."],
+        NEXT_PROBE_FAILED: ["The pdf2zh_next environment check failed before translation started.", "Restart with Start-Server. If this persists, check the terminal for Python paths and dependency errors."],
+        API_MODEL_REQUIRED: ["The OpenAI-compatible model name is empty. No API request was sent.", "Enter the full provider model ID in LLM API settings, test the connection and save."],
+        DEEPSEEK_THINKING_UNSUPPORTED: ["This pdf2zh_next cannot control DeepSeek thinking. No API request was sent.", "Use Start-Server and update the engine, or upgrade pdf2zh_next in your own Python environment."],
         API_MODEL_NOT_FOUND: ["The model was not found or access was denied.", "Check the models available in your region in the provider console. Enter an active model ID in LLM API Configuration and test the connection."],
         API_ENDPOINT_INVALID: ["The API address is invalid or returned a web page.", "Use the API Base URL supplied by your provider."],
         API_CONTENT_FILTERED: ["The provider blocked some content.", "Review the affected text and the provider’s content policy."],
@@ -1119,7 +1130,7 @@
         return res;
       }
       function serviceLabel(id) {
-        const names = { "index-translate": "Bilibili Index-Translate", "opencode-go": "OpenCode Go", silicon: "SiliconFlow", siliconflow: "SiliconFlow", siliconflowfree: "SiliconFlow Free", "bing-edge": "Bing (Edge)", bing: "Bing", google: "Google", openailiked: currentLang === "zh" ? "OpenAI 兼容接口" : "OpenAI-compatible" };
+        const names = { "hymt-local": "Hy-MT3 Local", "hybrid-free": "Hybrid Free", "index-translate": "Bilibili Index-Translate", "opencode-go": "OpenCode Go", silicon: "SiliconFlow", siliconflow: "SiliconFlow", siliconflowfree: "SiliconFlow Free", "bing-edge": "Bing", bing: "Bing", google: "Google", openailiked: currentLang === "zh" ? "OpenAI 兼容接口" : "OpenAI-compatible" };
         return Object.hasOwn(names, id) ? names[id] : id || "-";
       }
       function modelLabel(item) {
@@ -1151,6 +1162,16 @@
         "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译": "This BabelDOC version has not been verified for enhanced tables. Using the default table layout.",
       };
       function taskMessage(item) {
+        if (item.finished && item.hybridStats && ["完成", "success"].includes(item.status)) {
+          const s = item.hybridStats;
+          const counts = "Bilibili " + s.bilibili + (s.glm ? " · GLM-4.7-Flash " + s.glm : "") + (s.hymt ? " · Hy-MT3 " + s.hymt : "") + " · Bing " + s.bing;
+          return (currentLang === "zh" ? "已生成文件。有效返回（含连通检查） " : "Files ready. Valid results (including checks) ") + counts +
+            (s.unresolved ? (currentLang === "zh" ? " · 未取得有效译文 " + s.unresolved + " 次，请检查有无漏译。" : " · " + s.unresolved + " unsuccessful. Check for untranslated passages.") : "");
+        }
+        if (!item.finished && ["bing-edge", "glm-flash", "hymt-local"].includes(item.hybridRoute) && item.progress < 95) {
+          const provider = {"glm-flash": "GLM-4.7-Flash", "hymt-local": "Hy-MT3"}[item.hybridRoute] || "Bing";
+          return currentLang === "zh" ? "最近一次由 " + provider + " 补译，后续仍优先使用 Bilibili。" : "Last fallback: " + provider + ". Bilibili remains first.";
+        }
         if (!item.finished && item.retryNotice) return item.retryNotice + (currentLang === "zh" ? " 后自动重试，请勿重复提交。" : " until automatic retry. Do not resubmit.");
         const raw = String(item.message || item.error || "");
         if (currentLang === "zh") return raw;
@@ -1400,6 +1421,31 @@
       }
 
       // ================= 更新任务列表 =================
+      function renderHy(stats) {
+        const panel = document.getElementById("hyStatus");
+        panel.hidden = !stats?.slots;
+        if (panel.hidden) return;
+        const en = currentLang === "en";
+        const usage = stats.jobs ? (en
+          ? stats.jobs + " jobs · " + stats.active + "/" + stats.limit + " active · " + stats.queued + " queued"
+          : stats.jobs + " 篇 · 推理 " + stats.active + "/" + stats.limit + " · 排队 " + stats.queued)
+          : (en ? "Idle" : "空闲");
+        document.getElementById("hyMetrics").textContent =
+          "Hy-MT3 · " + stats.device + " · " + stats.slots + (en ? " slots · " : " 个槽位 · ") + usage +
+          (stats.jobs && stats.charsPerSecond ? " · " + stats.charsPerSecond + (en ? " chars/s" : " 字符/秒") : "");
+        const button = document.getElementById("hyUnload");
+        button.textContent = en ? "Unload model" : "释放模型";
+        button.disabled = stats.jobs > 0;
+      }
+      async function unloadIdleHy() {
+        try {
+          const response = await fetch("/api/hymt/unload", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({idle:true})});
+          if (!response.ok) throw Error();
+          renderHy(null);
+        } catch {
+          alert(currentLang === "en" ? "Could not unload. Check for active jobs." : "未释放模型，请检查是否仍有任务运行。");
+        }
+      }
       function updateTasks(tasksList) {
         if (!Array.isArray(tasksList)) return;
         lastTasksList = tasksList;
@@ -1509,7 +1555,7 @@
           reconnectAttempts = 0;
         };
         eventSource.onmessage = function (event) {
-          try { const data = JSON.parse(event.data); if (data.type === "tasks") updateTasks(data.data); } catch(e) {}
+          try { const data = JSON.parse(event.data); if (data.type === "tasks") { updateTasks(data.data); renderHy(data.hyMtRuntime); } } catch(e) {}
         };
         eventSource.onerror = function () {
           document.getElementById("connectionStatus").className = "connection-status disconnected";

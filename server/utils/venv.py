@@ -92,6 +92,7 @@ class VirtualEnvManager:
         enable_mirror=True,
         skip_install=False,
         mirror_source=None,
+        prompt_update=True,
     ):
         self._environment_lock = threading.RLock()
         self.is_windows = platform.system() == "Windows"
@@ -114,7 +115,7 @@ class VirtualEnvManager:
 
         # Respect the user's selected manager when checking the existing env.
         # Only explicit `auto` may discover either uv or conda.
-        if not self.skip_install:
+        if not self.skip_install and prompt_update:
             try:
                 maybe_prompt_existing_user_update(
                     env_tool=self.default_env_tool,
@@ -438,6 +439,8 @@ class VirtualEnvManager:
             if index + 1 < len(command):
                 module_index = index + 1
         module = str(command[module_index]) if module_index is not None else executable_name
+        if module == "pdf2zh_next.main":
+            module = "pdf2zh_next"
         engine = "pdf2zh_next" if module == "pdf2zh_next" else "pdf2zh"
         if not self.ensure_env(engine):
             raise RuntimeError(
@@ -457,7 +460,11 @@ class VirtualEnvManager:
         if module in {"pdf2zh", "pdf2zh_next"}:
             arguments = command[module_index + 1:] if module_index is not None else command[1:]
             executable = bin_dir / (module + (".exe" if self.is_windows else ""))
-            if executable.exists():
+            if module == "pdf2zh_next":
+                # Keep the validated interpreter across preflight, policies and launch.
+                # Next ships main.py, not a package __main__.py.
+                final_cmd = [str(python_path), "-u", "-m", "pdf2zh_next.main", *arguments]
+            elif executable.exists():
                 final_cmd = [str(executable), *arguments]
             else:
                 final_cmd = [str(python_path), "-u", "-m", module, *arguments]

@@ -20,6 +20,10 @@ declare namespace _ZoteroTypes {
       "next_serviceSelect": string;
       "skipLastPages": number;
       "threadNum": number;
+      "poolEnableLocal": boolean;
+      "hymtQps": number;
+      "hymtPoolSize": number;
+      "poolEnableFlash": boolean;
       "qps": number;
       "poolSize": number;
       "rename": boolean;

@@ -75,7 +75,24 @@ def compute_error_fingerprint(text: str) -> str:
 # - API_QUOTA_EXCEEDED 必须在 API_RATE_LIMIT 前（OpenAI 欠费会返回 HTTP 429 + insufficient_quota）
 # - LOCAL_SERVICE_UNREACHABLE 必须在 NETWORK_CONNECTION_FAILED 前（区分本地 Ollama 未启动与外部网络代理问题）
 ERROR_RULES: list[dict] = [
+    _rule("NEXT_ENGINE_MISSING", "自管 Python 环境中找不到 pdf2zh_next 翻译引擎。",
+          "请关闭 Server，用对应系统的 Start-Server 启动，或在装有 pdf2zh_next 的环境中启动 Server。",
+          lambda t, l: False),
+    _rule("NEXT_PYTHON_MISMATCH", "找到了 pdf2zh_next 启动程序，但无法确认它对应的 Python 环境。",
+          "请关闭 Server，直接用 Start-Server 启动。若自行维护环境，请检查 Python 和 pdf2zh_next 的安装路径。",
+          lambda t, l: "cannot locate the python interpreter beside pdf2zh_next" in l),
+    _rule("NEXT_PROBE_FAILED", "无法完成 pdf2zh_next 环境检查，翻译尚未开始。",
+          "请用 Start-Server 重启。若仍失败，请在终端检查 Python 路径及依赖错误。",
+          lambda t, l: False),
+    _rule("API_MODEL_REQUIRED", "OpenAI 兼容服务缺少模型名称，尚未调用 API。",
+          "请在「LLM API 配置管理」中填写服务商提供的完整模型 ID，测试连接并保存。",
+          lambda t, l: False),
+    _rule("DEEPSEEK_THINKING_UNSUPPORTED", "当前 pdf2zh_next 缺少 DeepSeek 思考控制支持，已在调用 API 前停止。",
+          "请用 Start-Server 启动并更新引擎（托管环境可运行 python update_packages.py）。自管环境请升级实际使用的 pdf2zh_next。",
+          lambda t, l: False),
     # These diagnoses require task context, not a raw status code from any host.
+    _rule("FREE_POOL_UNAVAILABLE", "免费池中本次可用的服务均未返回有效译文。",
+          "请稍后重试或选择其他服务。无需填写 API Key。", lambda t, l: "hybridfreeunavailable" in l),
     _rule("FREE_RATE_LIMIT", "免费翻译请求受到限流（HTTP 429）。",
           "请稍后重试或切换翻译服务。无需填写 API Key 或重装插件。",
           lambda t, l: False),
@@ -94,7 +111,7 @@ ERROR_RULES: list[dict] = [
     _rule("ENGINE_STOP_TIMEOUT", "翻译进程未按时结束，引擎已尝试停止它。",
           "请先检查输出目录，避免重复计费。若一直停在同一页，可单独导出该页测试。", lambda t, l: "translate process did not finish in time" in l),
     _rule("FREE_INVALID_RESPONSE", "免费翻译接口没有返回可用的译文。",
-          "请稍后重试或切换翻译服务，无需填写 API Key。", lambda t, l: "bingedgeinvalidresponse" in l),
+          "请稍后重试或切换翻译服务，无需填写 API Key。", lambda t, l: "bingedgeinvalidresponse" in l or "googleinvalidresponse" in l),
     _rule("ASSET_NETWORK_FAILED", "下载 BabelDOC 排版资源时网络连接失败。",
           "请检查网络和代理设置后重试。此时还没有开始翻译正文。",
           lambda t, l: False),
@@ -104,6 +121,12 @@ ERROR_RULES: list[dict] = [
         "请检查翻译引擎环境中的 PyMuPDF 安装。使用托管环境时，先重启 Server 尝试自动修复。",
         lambda t, l: ("cannot import name 'document' from 'pymupdf'" in l
                       or "no module named 'pymupdf'" in l),
+    ),
+    _rule(
+        "OPENAI_SDK_INCOMPLETE",
+        "翻译环境无法加载 OpenAI Python 包的内部模块。",
+        "请重启新版 Server，让它检查并修复托管环境。仍失败时请复制本次安装日志，无需更换 API Key。",
+        lambda t, l: "no module named 'openai.types." in l,
     ),
     _rule(
         "ASSET_PREPARATION_FAILED",
@@ -374,7 +397,7 @@ ERROR_RULES: list[dict] = [
 ]
 
 
-FREE_SERVICES = {"index-translate": "Bilibili Index-Translate", "siliconflowfree": "SiliconFlow Free", "bing-edge": "Bing (Edge)", "bing": "Bing", "google": "Google"}
+FREE_SERVICES = {"hybrid-free": "Hybrid Free", "index-translate": "Bilibili Index-Translate", "siliconflowfree": "SiliconFlow Free", "bing-edge": "Bing", "bing": "Bing", "google": "Google"}
 
 
 def failure_diagnosis(code):
@@ -382,6 +405,15 @@ def failure_diagnosis(code):
         if rule["code"] == code:
             return dict(errorCode=code, userMessage=rule["user"], hint=rule["hint"])
     return classify_error_message(None)
+
+
+class EngineSetupError(ValueError):
+    """A preflight failure with a known remedy, before any engine request."""
+
+    def __init__(self, code):
+        self.code = code
+        info = failure_diagnosis(code)
+        super().__init__(info["userMessage"] + " " + info["hint"])
 
 
 def classify_error_message(message: Optional[str]) -> dict:

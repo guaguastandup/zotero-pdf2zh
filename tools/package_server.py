@@ -11,16 +11,17 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 ROOT_FILES = {'server.py', 'requirements.txt', 'index.html', 'favicon.svg', 'bo.mp3',
-              'notice.json', 'manage_packages.py', 'update_packages.py'}
-UNIX_LAUNCHERS = {'Start-Server.command', 'Start-Server.desktop', 'Start-Server-macOS.command', 'Start-Server-Linux.desktop'}
-LAUNCHERS = UNIX_LAUNCHERS | {'Start-Server.cmd', 'Start-Server-Windows.cmd'}
+              'notice.json', 'update_server.py', 'manage_packages.py', 'update_packages.py'}
+UNIX_LAUNCHERS = {'Update-Server.command', 'Start-Server.command', 'Start-Server.desktop', 'Start-Server-macOS.command', 'Start-Server-Linux.desktop'}
+LAUNCHERS = UNIX_LAUNCHERS | {'Update-Server.cmd', 'Start-Server-Windows.cmd'}
 ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
 REQUIRED = {
-    'server/server.py', 'server/requirements.txt', 'server/index.html',
-    'server/utils/bing_edge.py',
-    'server/utils/chat_providers.py',
-    'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py',
+    'server/server.py', 'server/update_server.py', 'server/requirements.txt', 'server/index.html',
+    'server/utils/bing_edge.py', 'server/utils/free_routes.py',
+    'server/utils/uv_setup.py', 'server/warmup/install-with-uv.bat',
+    'server/utils/chat_providers.py', 'server/utils/hymt_runtime.py', 'server/utils/hymt_queue.py', 'server/utils/hymt_translator.py',
+    'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py', 'server/utils/next_runtime.py',
     'server/utils/config_migration.py', 'server/utils/hook_report.py',
 } | {
     'server/config/' + name for name in EXAMPLES} | {'server/' + name for name in LAUNCHERS}
@@ -64,7 +65,7 @@ def build(root, output):
                 if source.is_symlink() or any((root / parent).is_symlink() for parent in Path(name).parents if parent != Path(".")):
                     raise ValueError('Symlinks are not distributable: ' + name)
                 data = source.read_bytes()
-                if source.name in LAUNCHERS and source.suffix == '.cmd':
+                if source.suffix in {'.cmd', '.bat'}:
                     # A ZIP built on Unix must also open correctly in Windows CMD.
                     data = data.replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')
                 entry = zipfile.ZipInfo.from_file(source, arcname=name, strict_timestamps=False)
@@ -72,6 +73,25 @@ def build(root, output):
                 entry.external_attr = (0o100755 if source.name in UNIX_LAUNCHERS else 0o100644) << 16
                 archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
                 entries.append({'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+            # The already released 4.3.3 checks this exact name in every download.
+            # Generate a hidden forwarding stub so all sources pass on the first try.
+            name = 'server/Start-Server.cmd'
+            data = b'@echo off\r\n"%~dp0Start-Server-Windows.cmd" %*\r\n'
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = (0o100644 << 16) | 0x02
+            archive.writestr(entry, data)
+            files.append(name)
+            entries.append({'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+            # A local upgrade must never copy an extracted folder's credentials or runtime.
+            name = 'server/upgrade-files.json'
+            data = (json.dumps({e['path'][7:]: e['sha256'] for e in entries}, sort_keys=True, indent=2) + '\n').encode()
+            entry = zipfile.ZipInfo(name)
+            entry.create_system = 3
+            entry.external_attr = 0o100644 << 16
+            archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+            files.append(name)
+            entries.append({'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
         with zipfile.ZipFile(temporary) as archive:
             if archive.testzip() or set(archive.namelist()) != set(files):
                 raise ValueError('Archive verification failed')

@@ -34,7 +34,7 @@ class UpdateInteractionTests(unittest.TestCase):
         with patch.object(interaction, 'is_container', return_value=False), \
                 patch.object(interaction.sys, 'stdin') as stdin:
             stdin.isatty.return_value = True
-            for answer, expected in [('y', True), (' YES ', True), ('n', False)]:
+            for answer, expected in [('y', True), (' YES ', True), ('n', False), ('Y', True), ('', False)]:
                 with patch('builtins.input', return_value=answer):
                     self.assertEqual(interaction.source_update_requested(), expected)
 

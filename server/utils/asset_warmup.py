@@ -123,11 +123,17 @@ class AssetWarmup:
                 detail = "\n".join(tail)
                 from utils.error_catalog import classify_error_blob
                 info = classify_error_blob(detail)
+                if info and info.get("errorCode") == "OPENAI_SDK_INCOMPLETE":
+                    raise AssetWarmupError(detail + "\n" + console_text(
+                        info["userMessage"] + info["hint"],
+                        "OpenAI Python package import failed. Restart the Server to check the "
+                        "managed environment. If it fails again, copy the installation log.",
+                    ))
                 if info and info.get("errorCode") == "PYMUPDF_IMPORT_FAILED":
-                    raise AssetWarmupError(console_text(
+                    raise AssetWarmupError(detail + "\n" + console_text(
                         "PyMuPDF 导入失败，请检查 pdf2zh_next 环境并重启 Server。\n",
                         "PyMuPDF import failed. Check the pdf2zh_next environment and restart the Server.\n",
-                    ) + detail)
+                    ))
                 raise AssetWarmupError(
                     detail + "\nBabelDOC assets 资源准备未完成，请检查本次任务日志后重试。"
                 )

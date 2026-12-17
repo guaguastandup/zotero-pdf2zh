@@ -1,5 +1,5 @@
 import { normalizeRenameStyle, titlePrefixOf } from "./pdf2zhTitleFormat";
-import { config } from "../../package.json";
+import { config, version as pluginVersion } from "../../package.json";
 import { setPref, getPref } from "../utils/prefs";
 import {
     llmApiManager,
@@ -16,6 +16,12 @@ import {
 import { getString } from "../utils/locale";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import {
+    componentStatus,
+    localUpgradeHint,
+    readLegacyComponents,
+    type ServerHealthResult,
+    probeServerHealth,
+    isLocalServerUrl,
     discoverLocalServerHealth,
     errorMessage,
     formatServerRequestError,
@@ -37,7 +43,14 @@ export function maskApiKeyForDisplay(apiKey?: string): string {
     return `${trimmed.slice(0, 3)}****${trimmed.slice(-4)}`;
 }
 
+const initializedPanes = new WeakSet<Element>();
+
 export async function registerPrefsScripts(_window: Window) {
+    const pane = _window.document.getElementById(
+        "zotero-prefpane-pdf2zh-load-error",
+    );
+    if (pane && initializedPanes.has(pane)) return;
+    if (pane) initializedPanes.add(pane);
     if (!addon.data.prefs) {
         addon.data.prefs = {
             window: _window,
@@ -53,10 +66,29 @@ export async function registerPrefsScripts(_window: Window) {
             cachedKeys: [],
         };
     }
+    _window.document
+        .getElementById(`zotero-prefpane-${config.addonRef}-new_serverip`)
+        ?.addEventListener("input", () => {
+            ++probeGeneration;
+            lastHealth = undefined;
+            renderComponents();
+        });
     bindPrefEvents();
     initializeEngineConfig();
-    await initTableUI();
+    try {
+        await initTableUI();
+    } catch (error) {
+        if (pane) initializedPanes.delete(pane);
+        throw error;
+    }
+    if (
+        !addon.data.alive ||
+        _window.closed ||
+        addon.data.prefs?.window !== _window
+    )
+        return;
     updateServiceConfigHint();
+    void previewComponents(_window);
 }
 
 function bindPrefEvents() {
@@ -97,6 +129,11 @@ function bindPrefEvents() {
             });
         }
     }
+    doc
+        .getElementById(`zotero-prefpane-${config.addonRef}-poolEnableLocal`)
+        ?.addEventListener("command", () =>
+            window.setTimeout(updateServiceConfigHint, 0),
+        );
     const disableGlossary = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-disableGlossary`,
     ) as XUL.Checkbox | null;
@@ -862,8 +899,145 @@ function updateLLMApiTableUI() {
     });
 }
 
+let lastHealth: ServerHealthResult | undefined;
+let probeGeneration = 0;
+
+function renderComponents() {
+    const node = addon.data.prefs?.window?.document.getElementById(
+        `zotero-prefpane-${config.addonRef}-components`,
+    );
+    if (!node) return;
+    if (!lastHealth) {
+        node.textContent = getString("components-idle", {
+            args: { plugin: pluginVersion },
+        });
+        return;
+    }
+    const selected =
+        getPref("engine") === "pdf2zh_next"
+            ? String(getPref("next_service") || "")
+            : "";
+    const { versions, state, hint } = componentStatus(
+        lastHealth,
+        pluginVersion,
+        selected,
+    );
+    const transition =
+        pluginVersion !== lastHealth.version &&
+        localUpgradeHint(lastHealth.serverUrl, lastHealth.version);
+    const warning = transition
+        ? hint === "components-unsupported"
+            ? "components-old-service"
+            : ""
+        : hint;
+    node.textContent = [
+        getString(
+            lastHealth.nextRuntime?.pdf2zhNext ||
+                lastHealth.nextRuntime?.babeldoc
+                ? "components-versions"
+                : "components-short",
+            { args: versions },
+        ),
+        (state !== "components-unknown" || !hint) && getString(state),
+        warning &&
+            getString(warning, {
+                args: {
+                    service:
+                        selected === "hymt-local"
+                            ? "Hy-MT3 Local"
+                            : selected === "hybrid-free"
+                              ? "Hybrid Free"
+                              : selected === "index-translate"
+                                ? "Bilibili Index-Translate"
+                                : "OpenCode Go",
+                },
+            }),
+        transition && getString(transition),
+    ]
+        .filter(Boolean)
+        .join("\n");
+}
+
+// Read diagnostics only for the selected, positively identified Server, never
+// for each port in discovery. Don't block the connection result on a slow SDK.
+let legacyProbe:
+    | { key: string; result: Promise<ServerHealthResult> }
+    | undefined;
+async function showComponents(health: ServerHealthResult, id: number) {
+    const win = addon.data.prefs?.window;
+    const current = () =>
+        id === probeGeneration &&
+        addon.data.alive &&
+        win &&
+        !win.closed &&
+        addon.data.prefs?.window === win;
+    if (!current()) return;
+    if (health.nextRuntime) {
+        lastHealth = health;
+        renderComponents();
+        return;
+    }
+    lastHealth = { ...health, nextRuntime: { state: "reading" } };
+    renderComponents();
+    const key = JSON.stringify([health.serverUrl, health.version]);
+    if (legacyProbe?.key !== key) {
+        legacyProbe = {
+            key,
+            result: readLegacyComponents(health, (address) =>
+                axios.get(address, {
+                    timeout: 30000,
+                    validateStatus: () => true,
+                }),
+            ),
+        };
+    }
+    const probe = legacyProbe;
+    const result = await probe.result;
+    if (probe === legacyProbe) legacyProbe = undefined;
+    if (current()) {
+        lastHealth = result;
+        renderComponents();
+    }
+}
+
+async function previewComponents(win: Window) {
+    const id = ++probeGeneration;
+    const url = String(getPref("new_serverip") || "");
+    lastHealth = undefined;
+    renderComponents();
+    // No discovery, preference writes, remote requests or dialogs on pane open.
+    if (!isLocalServerUrl(url)) return;
+    for (const delay of [0, 3000, 7000, 15000]) {
+        if (delay) await Zotero.Promise.delay(delay);
+        const stale = () =>
+            id !== probeGeneration ||
+            !addon.data.alive ||
+            win.closed ||
+            addon.data.prefs?.window !== win ||
+            getPref("new_serverip") !== url ||
+            !win.document.getElementById(
+                `zotero-prefpane-${config.addonRef}-components`,
+            );
+        if (stale()) return;
+        try {
+            const health = await probeServerHealth(url, (address) =>
+                axios.get(address, {
+                    timeout: 2000,
+                    validateStatus: () => true,
+                }),
+            );
+            if (stale()) return;
+            await showComponents(health, id);
+            if (health.nextRuntime?.state !== "checking") return;
+        } catch {
+            return;
+        }
+    }
+}
+
 function updateServiceConfigHint() {
     const doc = addon.data.prefs?.window?.document;
+    renderComponents();
     const hint = doc?.getElementById(
         `zotero-prefpane-${config.addonRef}-serviceConfigHint`,
     ) as HTMLElement | null;
@@ -876,8 +1050,38 @@ function updateServiceConfigHint() {
                   getPref(engine === "pdf2zh" ? "service" : "next_service") ||
                       "",
               );
-    const configured = llmApiManager.getActiveLLMApiByService(service);
-    for (const id of ["index-translate", "opencode-go"]) {
+    // Hide ineffective controls without changing preferences used by other services.
+    const local = engine === "pdf2zh_next" && service === "hymt-local";
+    for (const id of [
+        "next-rate-row",
+        "next-auto-terms",
+        "next-auto-terms-note",
+    ]) {
+        const row = doc?.getElementById(
+            `zotero-prefpane-${config.addonRef}-${id}`,
+        );
+        if (row) row.style.display = local ? "none" : "";
+    }
+    const rate = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-hymt-rate`,
+    );
+    if (rate)
+        rate.style.display =
+            local ||
+            (engine === "pdf2zh_next" &&
+                service === "hybrid-free" &&
+                getPref("poolEnableLocal") === true)
+                ? ""
+                : "none";
+    const configured = local
+        ? undefined
+        : llmApiManager.getActiveLLMApiByService(service);
+    for (const id of [
+        "hymt-local",
+        "hybrid-free",
+        "index-translate",
+        "opencode-go",
+    ]) {
         const note = doc?.getElementById(
             `zotero-prefpane-${config.addonRef}-${id}-note`,
         ) as HTMLElement | null;
@@ -886,6 +1090,8 @@ function updateServiceConfigHint() {
                 engine === "pdf2zh_next" && service === id ? "block" : "none";
     }
     const noKey = [
+        "hymt-local",
+        "hybrid-free",
         "index-translate",
         "siliconflowfree",
         "bing-edge",
@@ -911,7 +1117,19 @@ function refreshServiceOptions() {
             `zotero-prefpane-${config.addonRef}-${id}`,
         ) as XUL.MenuList | null;
         if (!select) continue;
-        const current = getPref(pref)?.toString() || "";
+        let current = getPref(pref)?.toString() || "";
+        // Both historical values have one visible menu item. Leave custom APIs intact.
+        if (
+            current === "bing-edge" &&
+            !Array.from(addon.data.llmApis?.map.values() || []).some(
+                (api) =>
+                    api.service === current &&
+                    api.apiType === "openai-compatible",
+            )
+        ) {
+            current = "bing";
+            setPref(pref, current);
+        }
         select
             .querySelectorAll("[data-custom-service]")
             .forEach((option) => option.remove());
@@ -958,6 +1176,8 @@ const BUILTIN_SERVICES_PDF1X = new Set([
 ]);
 
 const BUILTIN_SERVICES_PDF2X = new Set([
+    "hymt-local",
+    "hybrid-free",
     "index-translate",
     "opencode-go",
     "siliconflowfree",
@@ -1432,6 +1652,9 @@ export function openServerWebDashboard() {
 // 使用axios请求/health端点来验证服务器是否正常运行
 // 本机地址连接失败时自动探测并同步空闲端口（8890-8899）
 async function checkServerConnection() {
+    const checkId = ++probeGeneration;
+    lastHealth = undefined;
+    renderComponents();
     const serverUrl = getPref("new_serverip")?.toString() || "";
 
     const progressWindow = new ztoolkit.ProgressWindow(
@@ -1465,6 +1688,9 @@ async function checkServerConnection() {
         );
         if (result.autoSynced) {
             syncPrefServerUrlInput(result.serverUrl);
+        }
+        if (checkId === probeGeneration) {
+            void showComponents(result, checkId);
         }
         const version = result.version;
         ztoolkit.log("Server connection succeeded:", version);

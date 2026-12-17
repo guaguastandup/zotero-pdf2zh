@@ -72,7 +72,9 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
 }
 
 async function onMainWindowLoad({ window }, reason) {
+    const generation = startupGeneration;
     await startupPromise;
+    if (generation !== startupGeneration) return;
     await Zotero.__addonInstance__?.hooks.onMainWindowLoad(window);
 }
 
@@ -91,7 +93,11 @@ function shutdown({ id, version, resourceURI, rootURI }, reason) {
             Components.interfaces.nsISupports,
         ).wrappedJSObject;
     }
-    Zotero.__addonInstance__?.hooks.onShutdown();
+    try {
+        Zotero.__addonInstance__?.hooks.onShutdown();
+    } catch (error) {
+        Zotero.logError(error);
+    }
 
     Cc["@mozilla.org/intl/stringbundle;1"]
         .getService(Components.interfaces.nsIStringBundleService)

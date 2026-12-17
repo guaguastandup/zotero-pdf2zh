@@ -17,10 +17,21 @@ type Rule = { code: string; test: (l: string) => boolean };
 // 与 server 端 ERROR_RULES 严格对齐，只使用高置信度强组合特征，宁漏不误判。
 const RULES: Rule[] = [
     {
+        code: "NEXT_PYTHON_MISMATCH",
+        test: (l) =>
+            l.includes(
+                "cannot locate the python interpreter beside pdf2zh_next",
+            ),
+    },
+    {
         code: "PYMUPDF_IMPORT_FAILED",
         test: (l) =>
             l.includes("cannot import name 'document' from 'pymupdf'") ||
             l.includes("no module named 'pymupdf'"),
+    },
+    {
+        code: "OPENAI_SDK_INCOMPLETE",
+        test: (l) => l.includes("no module named 'openai.types."),
     },
     {
         code: "ASSET_PREPARATION_FAILED",
@@ -160,8 +171,14 @@ const RULES: Rule[] = [
         test: (l) => l.includes("translate process did not finish in time"),
     },
     {
+        code: "FREE_POOL_UNAVAILABLE",
+        test: (l) => l.includes("hybridfreeunavailable"),
+    },
+    {
         code: "FREE_INVALID_RESPONSE",
-        test: (l) => l.includes("bingedgeinvalidresponse"),
+        test: (l) =>
+            l.includes("bingedgeinvalidresponse") ||
+            l.includes("googleinvalidresponse"),
     },
     {
         code: "PDF_RESOURCE_LIMIT",
@@ -262,15 +279,22 @@ export function presentableError(
     const needsTranslation =
         !chinese && /[\u4e00-\u9fff]/.test(serverMessage + serverHint);
     // 4.3.0 wrapped import errors in a generic asset failure.
-    if (
-        code === "ASSET_PREPARATION_FAILED" &&
-        classifyErrorFromText(raw, text).errorCode === "PYMUPDF_IMPORT_FAILED"
-    ) {
-        code = "PYMUPDF_IMPORT_FAILED";
+    if (code === "ASSET_PREPARATION_FAILED") {
+        const cause = classifyErrorFromText(raw, text).errorCode;
+        if (
+            cause === "PYMUPDF_IMPORT_FAILED" ||
+            cause === "OPENAI_SDK_INCOMPLETE"
+        ) {
+            code = cause;
+        }
     }
     const known =
         RULES.some((rule) => rule.code === code) ||
         [
+            "NEXT_ENGINE_MISSING",
+            "NEXT_PROBE_FAILED",
+            "API_MODEL_REQUIRED",
+            "DEEPSEEK_THINKING_UNSUPPORTED",
             "FREE_RATE_LIMIT",
             "FREE_FORBIDDEN",
             "API_GO_FORBIDDEN",
@@ -278,6 +302,15 @@ export function presentableError(
             "ASSET_TIMEOUT",
             "ASSET_DISK_FULL",
             "ASSET_PERMISSION_DENIED",
+            "HYMT_RUNTIME",
+            "HYMT_DEPENDENCY",
+            "HYMT_DOWNLOAD",
+            "HYMT_VERIFY",
+            "HYMT_STORAGE",
+            "HYMT_MEMORY",
+            "HYMT_START",
+            "HYMT_INFERENCE",
+            "HYMT_LANGUAGE",
         ].includes(code);
     const classified = known
         ? localizedError(code, text)
@@ -291,7 +324,7 @@ export function presentableError(
     ) {
         const label =
             typeof data.serviceLabel === "string" &&
-            /^(SiliconFlow ?Free|Bing(?: \(Edge\))?|Google|DeepSeek|OpenAI|SiliconFlow|Bilibili Index-Translate|OpenCode Go|(?:AliyunDashScope|Qwen-MT)(?: \(qwen[0-9.-][a-z0-9.-]{0,58}\))?)$/.test(
+            /^(SiliconFlow ?Free|Bing(?: \(Edge\))?|Google|DeepSeek|OpenAI|SiliconFlow|Hybrid Free|Bilibili Index-Translate|OpenCode Go|(?:AliyunDashScope|Qwen-MT)(?: \(qwen[0-9.-][a-z0-9.-]{0,58}\))?)$/.test(
                 data.serviceLabel,
             )
                 ? data.serviceLabel
@@ -301,6 +334,35 @@ export function presentableError(
                 ? label + " · " + classified.userMessage
                 : classified.userMessage,
         ];
+        if (classified.errorCode === "HYMT_MEMORY") {
+            const sample = data.memoryMiB as
+                | { ram?: number; commit?: number }
+                | undefined;
+            const { ram, commit } = sample ?? {};
+            if (
+                typeof ram === "number" &&
+                Number.isSafeInteger(ram) &&
+                ram >= 0
+            ) {
+                parts[0] += "\n" + text("hymt-free-ram") + ` ${ram} MiB`;
+                if (
+                    typeof commit === "number" &&
+                    Number.isSafeInteger(commit) &&
+                    commit >= 0
+                )
+                    parts[0] +=
+                        " · " + text("hymt-free-commit") + ` ${commit} MiB`;
+            }
+        }
+        if (
+            classified.errorCode === "FREE_POOL_UNAVAILABLE" &&
+            typeof data.hybridReason === "string" &&
+            /^Bilibili=(?:HTTP-\d{3}|timeout|network|invalid) Bing=(?:HTTP-\d{3}|timeout|network|invalid)$/.test(
+                data.hybridReason,
+            )
+        ) {
+            parts[0] += "\n" + data.hybridReason;
+        }
         const missing = (data.outputCheck as { missing?: unknown })?.missing;
         if (
             Array.isArray(missing) &&

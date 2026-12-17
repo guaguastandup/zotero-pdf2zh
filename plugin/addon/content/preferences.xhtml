@@ -65,6 +65,16 @@
                 Open web monitor
             </html:button>
         </hbox>
+        <html:div
+            id="zotero-prefpane-__addonRef__-components"
+            class="pref-note"
+            style="
+                white-space: pre-line;
+                margin: 6px 0 10px;
+                overflow-wrap: anywhere;
+            "
+            role="status"
+        />
         <!-- 设置翻译的目标语言和源语言 -->
         <hbox align="center" flex="1">
             <html:label
@@ -222,7 +232,7 @@
                     id="zotero-prefpane-__addonRef__-next_serviceSelect"
                     aria-labelledby="zotero-prefpane-__addonRef__-next_service-label"
                     preference="extensions.zotero.__addonRef__.next_service"
-                    style="width: 180px; text-align: center"
+                    style="width: 225px; text-align: center"
                 >
                     <menupopup>
                         <menuitem
@@ -230,11 +240,16 @@
                             label="SiliconFlow Free"
                         />
                         <menuitem
+                            value="hymt-local"
+                            label="Hy-MT3 Local"
+                            data-l10n-id="pref-hymt-local"
+                        />
+                        <menuitem value="hybrid-free" label="Hybrid Free" />
+                        <menuitem
                             value="index-translate"
                             label="Bilibili Index-Translate"
                         />
                         <menuitem value="opencode-go" label="OpenCode Go" />
-                        <menuitem value="bing-edge" label="Bing (Edge)" />
                         <menuitem value="bing" label="Bing" />
                         <menuitem value="google" label="Google" />
 
@@ -275,6 +290,55 @@
         </hbox>
 
         <html:p
+            id="zotero-prefpane-__addonRef__-hymt-local-note"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-hymt-local-note"
+        />
+        <vbox
+            id="zotero-prefpane-__addonRef__-hybrid-free-note"
+            style="display: none"
+        >
+            <html:p class="pref-note" data-l10n-id="pref-hybrid-free-note" />
+            <checkbox
+                id="zotero-prefpane-__addonRef__-poolEnableLocal"
+                preference="extensions.zotero.__addonRef__.poolEnableLocal"
+                data-l10n-id="pref-pool-local"
+            />
+            <checkbox
+                id="zotero-prefpane-__addonRef__-poolEnableFlash"
+                preference="extensions.zotero.__addonRef__.poolEnableFlash"
+                data-l10n-id="pref-pool-flash"
+            />
+        </vbox>
+        <vbox id="zotero-prefpane-__addonRef__-hymt-rate" style="display: none">
+            <hbox align="center">
+                <html:label for="zotero-prefpane-__addonRef__-hymtQps"
+                    >Hy-MT3 QPS</html:label
+                >
+                <html:input
+                    id="zotero-prefpane-__addonRef__-hymtQps"
+                    preference="extensions.zotero.__addonRef__.hymtQps"
+                    type="number"
+                    min="1"
+                    step="1"
+                    style="width: 64px; margin-right: 16px"
+                />
+                <html:label for="zotero-prefpane-__addonRef__-hymtPoolSize"
+                    >Pool Size</html:label
+                >
+                <html:input
+                    id="zotero-prefpane-__addonRef__-hymtPoolSize"
+                    preference="extensions.zotero.__addonRef__.hymtPoolSize"
+                    type="number"
+                    min="0"
+                    step="1"
+                    style="width: 64px"
+                />
+            </hbox>
+            <html:p class="pref-note" data-l10n-id="pref-hymt-rate-note" />
+        </vbox>
+        <html:p
             id="zotero-prefpane-__addonRef__-index-translate-note"
             class="pref-note"
             style="display: none"
@@ -300,7 +364,11 @@
 
         <!-- 设置翻译线程数、跳过最后几页、重命名 -->
         <vbox align="left" flex="1">
-            <hbox align="left" flex="1">
+            <hbox
+                id="zotero-prefpane-__addonRef__-next-rate-row"
+                align="left"
+                flex="1"
+            >
                 <hbox align="center" class="pdf1x-config" style="display: none">
                     <html:label
                         for="zotero-prefpane-__addonRef__-threadNum"
@@ -649,7 +717,11 @@
             class="pdf2zh-setting-heading"
             data-l10n-id="pref-next-glossary"
         />
-        <hbox align="left" flex="1">
+        <hbox
+            id="zotero-prefpane-__addonRef__-next-auto-terms"
+            align="left"
+            flex="1"
+        >
             <hbox align="center" flex="1">
                 <checkbox
                     id="zotero-prefpane-__addonRef__-disableGlossary"
@@ -672,6 +744,7 @@
             </hbox>
         </hbox>
         <html:p
+            id="zotero-prefpane-__addonRef__-next-auto-terms-note"
             data-l10n-id="pref-glossary-auto-help"
             class="pref-note"
             style="margin-left: 0"

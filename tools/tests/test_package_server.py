@@ -18,6 +18,7 @@ class PackageTests(unittest.TestCase):
             private = ['server/.env', 'server/.env.production', 'server/config/config.json',
                        'server/config/config.toml', 'server/translated/private.pdf',
                        'server/utils/__pycache__/cache.pyc', 'server/wenyi-tasks/key.json',
+                       'server/hymt-local/weights.gguf', 'server/hymt-local/run-1/session.key',
                        'server/custom-config.yaml', 'server/tests/private.pdf',
                        'server/zotero-pdf2zh-next-venv/lib/private.py']
             public = sorted(package.REQUIRED | {'server/utils/helper.py'})
@@ -25,16 +26,23 @@ class PackageTests(unittest.TestCase):
                 p = root / name
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text('fixture-content')
-            (root / 'server/Start-Server.cmd').write_bytes(b'@echo off\nexit /b 0\n')
+            (root / 'server/Start-Server-Windows.cmd').write_bytes(b'@echo off\nexit /b 0\n')
             subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
             untracked = root / 'server/utils/local.py'
             untracked.write_text('private-untracked')
             output = root / 'dist/server.zip'
             package.build(root, output)
             with zipfile.ZipFile(output) as archive:
-                self.assertEqual(set(archive.namelist()), set(public))
-                self.assertEqual(archive.read('server/Start-Server.cmd'), b'@echo off\r\nexit /b 0\r\n')
-                for name in ('Start-Server.command', 'Start-Server.desktop'):
+                public.append('server/Start-Server.cmd')
+                self.assertEqual(archive.read('server/Start-Server.cmd'),
+                                 b'@echo off\r\n"%~dp0Start-Server-Windows.cmd" %*\r\n')
+                self.assertTrue(archive.getinfo('server/Start-Server.cmd').external_attr & 2)
+                self.assertEqual(set(archive.namelist()), set(public) | {'server/upgrade-files.json'})
+                self.assertEqual(archive.read('server/Start-Server-Windows.cmd'), b'@echo off\r\nexit /b 0\r\n')
+                import json, hashlib
+                hashes = json.loads(archive.read('server/upgrade-files.json'))
+                self.assertEqual(hashes, {n[7:]: hashlib.sha256(archive.read(n)).hexdigest() for n in public})
+                for name in ('Start-Server.command', 'Start-Server.desktop', 'Update-Server.command'):
                     info = archive.getinfo('server/' + name)
                     self.assertEqual(info.create_system, 3)
                     self.assertEqual(info.external_attr >> 16, 0o100755)

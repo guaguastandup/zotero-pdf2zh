@@ -16,16 +16,26 @@ function visible(
     service: string,
     api?: { activate: boolean; apiKey: string },
     engine = "pdf2zh_next",
+    rates?: { style: { display: string } },
+    poolEnableLocal = false,
 ) {
     const hint = { style: { display: "" } };
-    const prefs = { engine, service, next_service: service };
+    const prefs = { engine, service, next_service: service, poolEnableLocal };
     const context = vm.createContext({
         addon: {
             data: {
-                prefs: { window: { document: { getElementById: () => hint } } },
+                prefs: {
+                    window: {
+                        document: {
+                            getElementById: (id: string) =>
+                                id.endsWith("-hymt-rate") ? rates : hint,
+                        },
+                    },
+                },
             },
         },
         config: { addonRef: "pdf2zh" },
+        renderComponents() {},
         getPref: (key: string) => prefs[key],
         llmApiManager: {
             getActiveLLMApiByService: (name: string) =>
@@ -63,6 +73,8 @@ test("keyless services do not ask for an API key", () => {
         "siliconflowfree",
         "bing",
         "bing-edge",
+        "hybrid-free",
+        "hymt-local",
         "google",
         "ollama",
         "xinference",
@@ -73,4 +85,17 @@ test("keyless services do not ask for an API key", () => {
 test("legacy and Wenyi engines check their own selected service", () => {
     assert.equal(visible("deepseek", undefined, "wenyi"), true);
     assert.equal(visible("deepl", undefined, "pdf2zh"), true);
+});
+
+test("Local rate inputs appear for standalone and opted-in Hybrid Free only", () => {
+    const rates = { style: { display: "none" } };
+    for (const [service, enabled, expected] of [
+        ["hymt-local", false, ""],
+        ["hybrid-free", false, "none"],
+        ["hybrid-free", true, ""],
+        ["bing", true, "none"],
+    ] as const) {
+        visible(service, undefined, "pdf2zh_next", rates, enabled);
+        assert.equal(rates.style.display, expected);
+    }
 });

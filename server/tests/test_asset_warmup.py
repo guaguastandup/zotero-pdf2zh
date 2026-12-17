@@ -67,6 +67,7 @@ class AssetWarmupTests(unittest.TestCase):
         for script, expected in [
             ("print('httpx.ConnectTimeout: download failed'); exit(1)", "ASSET_NETWORK_FAILED"),
             ("print(\"cannot import name 'Document' from 'pymupdf'\"); exit(1)", "PYMUPDF_IMPORT_FAILED"),
+            ("print(\"ModuleNotFoundError: No module named 'openai.types.responses.response_computer_tool_call_output_screenshot_param'\"); exit(1)", "OPENAI_SDK_INCOMPLETE"),
             ("import time; time.sleep(10)", "ASSET_TIMEOUT"),
             ("print('httpx.ConnectTimeout'); print('OSError: [Errno 28] No space left on device'); exit(1)", "ASSET_DISK_FULL"),
             ("print('PermissionError: [WinError 5] Access denied'); exit(1)", "ASSET_PERMISSION_DENIED"),
@@ -148,6 +149,8 @@ class ServerAssetWarmupTests(unittest.TestCase):
         translator.env_manager = Mock()
         translator.env_manager.get_python_and_env.return_value = (Path('managed/python'), {'cache': 'same'})
         translator.asset_warmup = Mock()
+        translator._check_next_runtime = Mock()
+        translator.next_runtime = {"state": "checking"}
         translator._prepare_next_assets('task')
         translator.env_manager.get_python_and_env.assert_called_once_with('pdf2zh_next')
         translator.asset_warmup.prepare.assert_called_once_with(Path('managed/python'), {'cache': 'same'}, task_id='task')

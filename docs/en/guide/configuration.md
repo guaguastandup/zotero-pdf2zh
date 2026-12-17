@@ -54,11 +54,11 @@ Use **pdf2zh_next** unless you specifically depend on a legacy feature.
 
 The plugin can translate complete PDFs with Wenyi. See the [Wenyi guide](./wenyi.md) for setup, outputs and task management.
 
-### Bing and Bing (Edge)
+### Bing
 
-- Existing Bing settings keep their original route. Bing (Edge) is an experimental option requiring a matching plugin and local Python `pdf2zh_next` Server.
-- This option sends text to `edge.microsoft.com`. Requests can still be refused or rate limited. Try a single non-sensitive page first.
-- The routes never switch automatically. Changing the selection leaves saved API profiles intact.
+- Both saved Bing and Bing (Edge) selections now use the single Bing entry. Text is sent to `edge.microsoft.com`.
+- Python `pdf2zh_next` needs a Server with Edge support. For `pdf2zh` 1.x, update the Server too. Standalone EXE builds are unsupported.
+- Requests may be refused or rate limited. The old web endpoint is never used as a fallback.
 
 ## LLM API Configuration
 
@@ -108,11 +108,25 @@ An optional `tgt_lng` column limits an entry to a target language, such as `zh-C
 
 **Automatic glossary extraction is off by default starting in 4.3.1.** Leave **Disable automatic glossary extraction** checked to use only your CSV. To extract additional terms from the paper, clear that checkbox. You can then select **Save automatically extracted glossary**. Extraction may increase API usage and cost.
 
+## Hybrid Free (experimental)
+
+Select **Hybrid Free** in the local Python version of `pdf2zh_next`. By default each paragraph goes to Bilibili first, then Bing on failure. No key is required.
+
+- **Optional services.** Update both components. Both switches are off by default. Your selection applies to all future Hybrid Free jobs until you change it. With both enabled, the order is Bilibili → GLM-4.7-Flash → local Hy-MT3 → Bing. Hy-MT3 defaults to 10 QPS and a pool size of 0 (start with 1–2 workers and adjust by throughput). A positive Pool Size sets your own concurrency limit. Hybrid Free also applies the overall job limits of up to 3 QPS and 3 workers.
+- **Setup.** GLM uses the active Zhipu key with thinking disabled. Hy-MT3 prepares the model before translation (about 1.9 GB on first use) and shares one model across PDFs unless still starting or low on memory. Select standalone Hy-MT3 for local-only translation.
+- **Local memory checks.** A cold start requires 4 GiB of available RAM plus 1 GiB per extra slot. Windows checks commit headroom and Vulkan device budgets separately. The Server lowers concurrency if needed. If loading is unsafe, standalone translation reports an error and Hybrid skips Hy-MT3. PDF layout requires additional memory. Below 1 GiB of free RAM or commit headroom, new requests pause until recovery. Five consecutive one-second samples below 1 GiB or one below 512 MiB stop the model. Local-only jobs fail promptly if no translation has started. Check any partially translated PDF for missing passages. Set `ZOTERO_HY_KEEP_ALIVE` before launch to adjust idle time in seconds (default 180, maximum 600, 0 unloads immediately).
+- **Timing.** Each remote call has a 10-second deadline and local Hy-MT3 (standalone or pooled) allows 120 seconds for the first text, 60 seconds between text chunks and 4–20 minutes overall depending on input length, excluding setup, queueing and layout. Timeouts, connection errors, 429 and server failures trigger fallback and at least 30 seconds of cooldown, respecting longer Retry-After values. Content filters and 403 stop forwarding.
+- **Results.** Empty responses, damaged placeholders and some English-to-Chinese omissions trigger fallback. `--bing` is the engine adapter. `[Hybrid Free] totals` counts valid and unresolved requests, including probes but excluding cache hits. Check the PDF if `unresolved` is positive. Zero does not guarantee completeness.
+- **Privacy.** Each fallback receives the original passage. Custom glossaries and automatic term extraction are disabled.
+
 ## Bilibili Index-Translate and OpenCode Go
 
-Update both the plugin and Server. Select the local Python version of `pdf2zh_next` and try one non-sensitive page at 1 QPS.
+Update both the plugin and Server. Select the local Python version of `pdf2zh_next` and try one non-sensitive page.
 
 - **Bilibili Index-Translate** sends extracted text to Bilibili. Select it directly in the service menu. No API key or separate proxy is needed. If rate limited, try again later.
+  - Try 3–5 QPS. Pool Size 0 follows QPS.
+  - From 4.3.3, if either setting exceeds 5, the Server sets both to the lowest of 5, QPS and any nonzero Pool Size. Otherwise it keeps both settings.
+  - For example, QPS 10 and Pool Size 3 become 3 and 3 for that job. Saved preferences stay unchanged.
 - **OpenCode Go (experimental)** is intended for coding agents. [Check that your plan allows this use](https://opencode.ai/docs/console/go/#where-can-i-use-it). In LLM API settings, select OpenCode Go, enter a Go key, choose a Chat Completions model, save and activate the configuration. Loading the public model list does not validate your key. Translation may consume your quota.
 
 Under OpenCode Go, DeepSeek V4 models request thinking off by default. Selecting an effort enables reasoning. “Use model default” sends no reasoning parameters. Fetch models to refresh the available levels. Some models only offer effort controls. The provider determines the actual behavior.

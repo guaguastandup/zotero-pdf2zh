@@ -49,3 +49,11 @@ server/dev/
 # Generated VitePress files
 docs/.vitepress/cache/
 docs/.vitepress/dist/
+
+# Local engine installation lock and inactive uv slot
+server/config/.pdf2zh-install.lock
+server/zotero-pdf2zh-next-venv.alt/
+server/*.use-alt
+
+# On-demand local inference (weights, binaries and partial downloads)
+/server/hymt-local/

@@ -32,6 +32,8 @@ import { readGlossaryFile } from "./pdf2zhGlossary";
 import { supportsWenyi } from "./pdf2zhWenyiSupport";
 import {
     LOCAL_PORT_POOL,
+    isLocalServerUrl,
+    localUpgradeHint,
     ServerRequestError,
     discoverLocalServerHealth,
     errorMessage,
@@ -222,6 +224,7 @@ export class PDF2zhHelperFactory {
                 }
                 if (
                     (glossaryStored || glossaryPath) &&
+                    task.config.next_service !== "hybrid-free" &&
                     task.config.engine === "pdf2zh_next" &&
                     (task.endpoint === "translate" ||
                         ((task.endpoint === "compare" ||
@@ -348,7 +351,8 @@ export class PDF2zhHelperFactory {
                 if (
                     typeof update.percent === "number" &&
                     Number.isFinite(update.percent) &&
-                    update.percent > 0
+                    update.percent > 0 &&
+                    !update.detail?.startsWith("Hy-MT3 ·")
                 ) {
                     parts.push(`${Math.round(update.percent)}%`);
                 }
@@ -598,13 +602,33 @@ export class PDF2zhHelperFactory {
                 // 没带这个标记的旧插件（含 DCC 4.0.3）会走 Server 同步返回 fileList。
                 asyncJob: true,
             };
-            let llmApiConfig = this.getActiveLLMApiConfig(
-                config.engine === "wenyi"
-                    ? "deepseek"
-                    : config.engine === "pdf2zh"
-                      ? config.service
-                      : config.next_service,
-            );
+            delete requestBody.hybridPool;
+            const localLimits = () => {
+                const qps = Number(getPref("hymtQps"));
+                const workers = Number(getPref("hymtPoolSize"));
+                return {
+                    qps: String(
+                        Number.isSafeInteger(qps) && qps > 0 ? qps : 10,
+                    ),
+                    poolSize: String(
+                        Number.isSafeInteger(workers) && workers >= 0
+                            ? workers
+                            : 1,
+                    ),
+                };
+            };
+            const localHy =
+                config.engine === "pdf2zh_next" &&
+                config.next_service === "hymt-local";
+            let llmApiConfig = localHy
+                ? null
+                : this.getActiveLLMApiConfig(
+                      config.engine === "wenyi"
+                          ? "deepseek"
+                          : config.engine === "pdf2zh"
+                            ? config.service
+                            : config.next_service,
+                  );
             if (
                 llmApiConfig &&
                 llmApiConfig.apiType !== "openai-compatible" &&
@@ -660,11 +684,32 @@ export class PDF2zhHelperFactory {
                 needsDeepSeekFlashPatch(llmApiConfig);
             const wantsCustomService =
                 llmApiConfig?.apiType === "openai-compatible";
+            if (
+                llmApiConfig &&
+                (wantsCustomService ||
+                    ["openailiked", "openaicompatible"].includes(
+                        llmApiConfig.service,
+                    )) &&
+                /^(?:null|none)?$/i.test(
+                    String(llmApiConfig.model ?? "").trim(),
+                )
+            ) {
+                throw new Error(
+                    getString("engine-API_MODEL_REQUIRED-title") +
+                        "\n\n" +
+                        getString("engine-API_MODEL_REQUIRED-hint"),
+                );
+            }
             const provider = String(config.next_service || "");
             const wantsProvider =
                 config.engine === "pdf2zh_next" &&
                 !wantsCustomService &&
-                ["index-translate", "opencode-go"].includes(provider);
+                [
+                    "hymt-local",
+                    "hybrid-free",
+                    "index-translate",
+                    "opencode-go",
+                ].includes(provider);
             if (
                 wantsProvider &&
                 provider === "opencode-go" &&
@@ -672,10 +717,16 @@ export class PDF2zhHelperFactory {
             ) {
                 throw new Error(getString("go-config-required"));
             }
+            // Resolve on every submission, even before the settings pane is opened.
+            const legacyBing = config.engine === "pdf2zh";
             const wantsBingEdge =
-                config.engine === "pdf2zh_next" &&
-                config.next_service === "bing-edge" &&
-                !wantsCustomService;
+                !wantsCustomService &&
+                (legacyBing || config.engine === "pdf2zh_next") &&
+                ["bing", "bing-edge"].includes(
+                    legacyBing
+                        ? config.service
+                        : config.next_service || config.service,
+                );
             if (
                 wantsProvider ||
                 wantsBingEdge ||
@@ -717,10 +768,64 @@ export class PDF2zhHelperFactory {
                     wantsProvider &&
                     !capabilities.chatProviders?.includes(provider)
                 ) {
-                    throw new Error(getString("chat-provider-server-required"));
+                    const upgrade = localUpgradeHint(
+                        serverUrl,
+                        capabilities.version,
+                    );
+                    const reason = getString(
+                        localHy
+                            ? "hymt-required"
+                            : "chat-provider-server-required",
+                    );
+                    throw new Error(
+                        upgrade ? reason + "\n" + getString(upgrade) : reason,
+                    );
                 }
-                if (wantsBingEdge && capabilities.bingEdge !== true) {
-                    throw new Error(getString("bing-edge-server-required"));
+                if (wantsProvider && provider === "hybrid-free") {
+                    // Old per-document prompt preferences do not grant ongoing access.
+                    const local = getPref("poolEnableLocal") === true;
+                    const flash = getPref("poolEnableFlash") === true;
+                    if (local || flash) {
+                        if (
+                            !isLocalServerUrl(serverUrl) ||
+                            (local &&
+                                !capabilities.hybridPool?.includes("hymt")) ||
+                            (flash &&
+                                !capabilities.hybridPool?.includes("glmFlash"))
+                        ) {
+                            throw new Error(getString("pool-server-required"));
+                        }
+                        const pool: {
+                            hymt?: boolean;
+                            glmFlash?: boolean;
+                            apiKey?: string;
+                        } = {};
+                        if (local)
+                            Object.assign(pool, { hymt: true }, localLimits());
+                        if (flash) {
+                            const glm = this.getActiveLLMApiConfig("zhipu");
+                            if (
+                                !glm?.apiKey?.trim() ||
+                                glm.apiType === "openai-compatible"
+                            ) {
+                                throw new Error(getString("pool-key-required"));
+                            }
+                            pool.glmFlash = true;
+                            pool.apiKey = glm.apiKey.trim();
+                        }
+                        requestBody.hybridPool = pool;
+                    }
+                }
+                if (wantsBingEdge) {
+                    const supported = legacyBing
+                        ? capabilities.bingEdgeLegacy
+                        : capabilities.bingEdge;
+                    if (supported !== true) {
+                        throw new Error(getString("bing-edge-server-required"));
+                    }
+                    // Existing 4.3.x Servers only enable the hook for this wire ID.
+                    if (legacyBing) requestBody.service = "bing";
+                    else requestBody.next_service = "bing-edge";
                 }
                 if (
                     wantsCustomService &&
@@ -787,7 +892,18 @@ export class PDF2zhHelperFactory {
                 delete requestBody.skipReferences;
             }
             // 如果有激活的 LLM API 配置，添加到请求中
-            if (llmApiConfig) {
+            delete requestBody.hybridUseGLM;
+            if (localHy) {
+                delete requestBody.llm_api;
+                requestBody.disableGlossary = "true";
+                requestBody.saveGlossary = "false";
+                Object.assign(requestBody, localLimits());
+            } else if (wantsProvider && provider === "hybrid-free") {
+                delete requestBody.llm_api;
+                delete requestBody.glossaryCsv;
+                requestBody.disableGlossary = "true";
+                requestBody.saveGlossary = "false";
+            } else if (llmApiConfig) {
                 requestBody.llm_api = llmApiConfig;
             }
             const options = {
@@ -919,23 +1035,41 @@ export class PDF2zhHelperFactory {
             )
                 continue;
             const noticeKey = `${serverUrl}|${warning}`;
-            if (this.serverWarningsShown.has(noticeKey)) {
+            const incompleteHybrid =
+                warning.startsWith("Hybrid Free 有部分请求");
+            const lowMemory = warning.startsWith("[HYMT_MEMORY]");
+            const incompleteHy =
+                lowMemory || warning.startsWith("[HYMT_PARTIAL]");
+            if (
+                !incompleteHy &&
+                !incompleteHybrid &&
+                this.serverWarningsShown.has(noticeKey)
+            ) {
                 continue;
             }
             this.serverWarningsShown.add(noticeKey);
             const savedKey = warning.match(
                 /^未收到插件下发的 (.+?) API Key.*复用/,
             );
-            const text = savedKey
-                ? getString("warning-saved-key", {
-                      args: { service: savedKey[1] },
-                  })
-                : warning;
+            const text = incompleteHy
+                ? lowMemory
+                    ? getString("hymt-partial-memory")
+                    : getString("hymt-partial")
+                : incompleteHybrid
+                  ? getString("hybrid-check-result")
+                  : savedKey
+                    ? getString("warning-saved-key", {
+                          args: { service: savedKey[1] },
+                      })
+                    : warning;
             ztoolkit.log("[server warning]", text);
             new ztoolkit.ProgressWindow(getString("operation-progress-title"), {
                 closeOtherProgressWindows: false,
             })
-                .createLine({ text, type: "fail" })
+                .createLine({
+                    text,
+                    type: incompleteHy || incompleteHybrid ? "default" : "fail",
+                })
                 .show();
         }
     }
@@ -1266,14 +1400,24 @@ export class PDF2zhHelperFactory {
             }
             if (task && task.finished !== true) {
                 const raw = Number(task.progress);
+                const fallback = new Map([
+                    ["bing-edge", "Bing"],
+                    ["glm-flash", "GLM-4.7-Flash"],
+                    ["hymt-local", "Hy-MT3"],
+                ]).get(String(task.hybridRoute));
                 onRunning?.({
                     percent: Number.isFinite(raw) ? raw : 0,
                     message:
-                        typeof task.retryNotice === "string" && task.retryNotice
-                            ? task.retryNotice +
-                              " " +
-                              getString("engine-retrying")
-                            : String(task.message || task.status || ""),
+                        fallback && raw < 95
+                            ? getString("hybrid-fallback", {
+                                  args: { provider: fallback },
+                              })
+                            : typeof task.retryNotice === "string" &&
+                                task.retryNotice
+                              ? task.retryNotice +
+                                " " +
+                                getString("engine-retrying")
+                              : String(task.message || task.status || ""),
                 });
             }
             await Zotero.Promise.delay(1000);
@@ -1918,6 +2062,7 @@ class JobProgressPopup {
     private fileStarted = 0;
     private highWater = 0;
     private lastAdvance = 0;
+    private modelStage = "";
     private taskId = "";
     private cancelState = "";
     private readonly rendered = new Map<number, string>();
@@ -2266,6 +2411,12 @@ class JobProgressPopup {
             current: 1,
             total: 1,
         });
+        const modelStage = update.detail?.startsWith("Hy-MT3 ·")
+            ? update.detail
+            : "";
+        if (modelStage && modelStage !== this.modelStage)
+            this.lastAdvance = Date.now();
+        this.modelStage = modelStage;
         if (computed > this.highWater) {
             this.highWater = computed;
             this.lastAdvance = Date.now();

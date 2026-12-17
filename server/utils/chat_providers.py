@@ -133,7 +133,12 @@ def install_provider(argument):
                 self.add_cache_impact_parameters('go_generation', body)
                 self.options['extra_body'] = body
             self.add_cache_impact_parameters('go_reasoning', choice or 'auto')
-        self.client = self.client.with_options(default_headers=headers)
+        if service == INDEX:
+            from utils.free_routes import limit_index_client
+            self.client = self.client.with_options(default_headers=headers, timeout=45, max_retries=0)
+            limit_index_client(self.client)
+        else:
+            self.client = self.client.with_options(default_headers=headers)
         self.add_cache_impact_parameters('pdf2zh_provider', service)
 
     OpenAITranslator.__init__ = init

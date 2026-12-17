@@ -50,7 +50,7 @@ def source_update_requested():
         ))
         return False
     try:
-        return input(console_text('是否要立即更新? (y/n): ', 'Update now? (y/n): ')).strip().lower() in ('y', 'yes')
+        return input(console_text('是否原地更新 Server 并自动启动？[Y] 更新  [N/回车] 继续使用当前版本：', 'Update Server in place and start it now? [Y] Update  [N/Enter] Keep this version: ')).strip().lower() in ('y', 'yes')
     except (EOFError, KeyboardInterrupt):
         print(console_text('\n已取消更新。', '\nUpdate canceled.'))
         return False

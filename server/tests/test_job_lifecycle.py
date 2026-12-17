@@ -295,6 +295,29 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertEqual(run.call_count, 1, response.json)
         return response.json
 
+    def test_self_managed_crop_compare_preflight(self):
+        from utils.error_catalog import EngineSetupError
+        config_path = self.root / "config.toml"
+        config_path.write_text("")
+        data = dict(self.data, next_service="openailiked", qps=1000,
+                    llm_api={"configMode": "replace", "model": "", "apiKey": "example-only"})
+        with patch.dict(server.config_path, pdf2zh_next=str(config_path)), \
+                patch.object(execute.shutil, "which", return_value=None), \
+                patch.object(execute, "external_next_python", side_effect=EngineSetupError("NEXT_ENGINE_MISSING")) as probe, \
+                patch.object(execute, "execute_with_pipes") as pipes, patch.object(execute, "_execute_with_pty") as pty:
+            response = self.client.post("/crop-compare", json=data)
+            self.assertEqual(response.json["errorCode"], "API_MODEL_REQUIRED")
+            probe.assert_not_called()
+            data["llm_api"]["model"] = "model-id"
+            result = self.client.post("/crop-compare", json=data).json
+            self.assertEqual(result["errorCode"], "NEXT_ENGINE_MISSING")
+            self.assertIn("Start-Server", result["hint"])
+            log = self.client.get('/api/task/' + result["taskId"] + '/log?full=1').json
+            self.assertIn(result["errorCode"], log["logText"])
+            self.assertNotIn("example-only", log["logText"])
+            pipes.assert_not_called()
+            pty.assert_not_called()
+
     def test_aliyun_stdout_before_zero_exit(self):
         from utils import log_tee
         self.data.update(mono=False, noMono=True, dual=True, llm_api={
@@ -341,6 +364,9 @@ class JobLifecycleTest(unittest.TestCase):
             ("google", "Babeldoc translation error: d expected 2 operands, got 1.", "PDF_OPERATOR_INVALID"),
             ("google", "Babeldoc translation error: d expected 2 oper\nands, got 1.", "PDF_OPERATOR_INVALID"),
             ("silicon", "KeyError: 'SILICON_API_KEY'", "API_KEY_MISSING"),
+            ("google", "Google HTTP 429", "FREE_RATE_LIMIT"),
+            ("google", "GoogleInvalidResponse: no translated text", "FREE_INVALID_RESPONSE"),
+            ("hybrid-free", "HybridFreeUnavailable Bilibili=timeout Bing=HTTP-503", "FREE_POOL_UNAVAILABLE"),
             ("bing-edge", "BingEdgeInvalidResponse: no translated text", "FREE_INVALID_RESPONSE"),
             ("index-translate", "HTTP 429 Too Many Requests", "FREE_RATE_LIMIT"),
             ("opencode-go", "HTTP 401 Unauthorized", "API_AUTH_FAILED"),
@@ -364,11 +390,40 @@ class JobLifecycleTest(unittest.TestCase):
                     result = self.run_compare(child, service=service)
                 self.assertEqual(result.get("errorCode"), expected, result)
                 if expected.startswith(("FREE_", "API_")):
-                    self.assertIn(service.replace("-", ""), re.sub(r"[ ()-]", "", result["userMessage"].lower()))
+                    if service in ("bing", "bing-edge"):
+                        self.assertTrue(result["userMessage"].startswith("Bing · "))
+                    else:
+                        self.assertIn(service.replace("-", ""), re.sub(r"[ ()-]", "", result["userMessage"].lower()))
                 data = self.client.get('/api/task/' + result["taskId"] + '/log').json
                 for field in ("userMessage", "hint", "errorCode"):
                     self.assertIn(result[field], data["reportText"])
                     self.assertIn(result[field], data["lines"][-1])
+
+    def test_bing_aliases_and_legacy_requests_cannot_select_the_web_translator(self):
+        from utils.bing_edge import FLAG, LEGACY_FLAG
+        from utils.table_runtime import prepare_table_runtime_command
+        self.assertTrue(self.client.get("/health").json["bingEdgeLegacy"])
+        for alias in ("bing", "bing-edge"):
+            for key in ("service", "next_service"):
+                config = server.Config({"engine": "pdf2zh_next", key: alias})
+                with patch.object(server, "execute_with_progress", side_effect=InterruptedError) as run, \
+                        patch.object(self.translator, "_supports_bing_edge", return_value=True):
+                    with self.assertRaises(InterruptedError):
+                        self.translator._translate_pdf_next("paper.pdf", config, None, None, "test.toml")
+                    self.assertIn(FLAG, run.call_args.args[0])
+                with patch.object(self.translator, "_supports_bing_edge", return_value=False):
+                    with self.assertRaisesRegex(ValueError, "Bing"):
+                        self.translator._translate_pdf_next("paper.pdf", config, None, None, "test.toml")
+            config = server.Config({"engine": "pdf2zh", "service": alias, "ignoreCache": True})
+            with patch.object(server, "execute_legacy_pdf_with_font_fallback", side_effect=InterruptedError) as run:
+                with self.assertRaises(InterruptedError):
+                    self.translator._translate_pdf("paper.pdf", config, None, "test.json")
+                cmd = run.call_args.args[0]
+                self.assertIn(LEGACY_FLAG, cmd)
+                self.assertIn("--ignore-cache", cmd)
+                resolved = prepare_table_runtime_command([sys.executable, "-u", "-m", *cmd])
+                self.assertTrue(resolved[2].endswith("bing_edge.py"))
+                self.assertEqual(resolved[resolved.index("--service") + 1], "bing")
 
     def test_bing_edge_capability_excludes_standalone_and_delegated_engines(self):
         with patch.object(self.translator, "_uses_winexe", return_value=True):
@@ -481,6 +536,24 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertEqual(payload['errorCode'], 'OUTPUT_INCOMPLETE')
         self.assertNotIn('exitCode', payload)
         self.assertIsNone(payload['outputCheck']['observed'])
+
+    def test_hybrid_switch_recovery_and_exhaustion(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, dict(taskId=task_id, service="hybrid-free", progress=0))
+        self.addCleanup(task_manager.complete_task, task_id, "failed")
+        stream = execute._EngineStream(task_id)
+        stream.observe("translate 50/100[Hybrid Free] Bilibili HTTP-429 -> Bing (Edge)")
+        task = task_manager.get_task(task_id)
+        self.assertEqual(task["hybridRoute"], "bing-edge")
+        self.assertEqual(task["hybridReason"], "HTTP-429")
+        self.assertIsNone(task["engineEvidence"])
+        stream.observe("[Hybrid Free] Bilibili ready")
+        self.assertEqual(task_manager.get_task(task_id)["hybridRoute"], "index-translate")
+        stream.observe("[Hybrid Free] totals Bilibili=5 Bing=1 unresolved=0")
+        self.assertEqual(task_manager.get_task(task_id)["hybridStats"],
+                         {"bilibili": 5, "bing": 1, "unresolved": 0})
+        stream.observe("[Hybrid Free] unavailable Bilibili=timeout Bing=HTTP-503")
+        self.assertEqual(task_manager.get_task(task_id)["engineEvidence"], "FREE_POOL_UNAVAILABLE")
 
     def test_rich_redraws_do_not_bury_errors_or_repeat_completed_steps(self):
         task_id = str(uuid4())

@@ -45,6 +45,7 @@ function harness(
     // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
     const alerts: string[] = [];
     const logs: unknown[][] = [];
+    const notices: Array<{ text: string; type: string }> = [];
     let now = 0;
     const selectedItems = [1, 2, 3].map((id) => ({ id }));
     const localFile = { bytes: new Uint8Array(), removed: [] as string[] };
@@ -141,6 +142,9 @@ function harness(
         PathUtils: { filename: () => "paper.pdf" },
         Date: { now: () => now },
         Zotero: {
+            getMainWindow: () => ({
+                confirm: () => assert.fail("Unexpected confirmation"),
+            }),
             Promise: {
                 delay: async (ms: number) => {
                     now += ms;
@@ -149,6 +153,13 @@ function harness(
         },
         ztoolkit: {
             log: (...args: unknown[]) => logs.push(args),
+            ProgressWindow: class {
+                createLine(line: { text: string; type: string }) {
+                    notices.push(line);
+                    return this;
+                }
+                show() {}
+            },
             getGlobal: (key: string) =>
                 key === "alert"
                     ? (message: string) => alerts.push(message)
@@ -184,6 +195,7 @@ function harness(
         prefs,
         alerts,
         logs,
+        notices,
         calls,
         handleResponse,
         getActiveLLMApiConfig,
@@ -919,37 +931,262 @@ test("SiliconFlow defaults apply to existing profiles without mutating them or o
     );
 });
 
-test("Bing Edge checks support before sending the PDF, classic Bing stays unchanged", async () => {
-    for (const bingEdge of [false, true]) {
-        const submitted: string[] = [];
-        const { helper } = harness(
-            async () => ({ status: 200, data: { ...serverHealth, bingEdge } }),
+test("Hybrid incomplete results notify once per document without reporting a failed job", () => {
+    const { helper, notices } = harness(async () => ({}));
+    for (let i = 0; i < 2; i++) {
+        helper.notifyServerWarnings(
+            {
+                warnings: [
+                    "Hybrid Free 有部分请求未取得有效译文，请检查文件中是否有段落保留原文。",
+                ],
+            },
+            helper.getServerConfig(),
+        );
+    }
+    assert.equal(notices.length, 2);
+    assert.ok(
+        notices.every(
+            (n) => n.text === "hybrid-check-result" && n.type === "default",
+        ),
+    );
+});
+
+test("Hybrid Free respects persistent switches across a batch without prompts", async () => {
+    const submitted: any[] = [];
+    const { helper, prefs } = harness(
+        async () => ({
+            status: 200,
+            data: {
+                ...serverHealth,
+                chatProviders: ["hybrid-free"],
+                hybridPool: ["hymt", "glmFlash"],
+            },
+        }),
+        async ({ body }) => {
+            submitted.push(JSON.parse(String(body)));
+            return { ok: true, text: async () => '{"status":"success"}' };
+        },
+    );
+    prefs.poolAskLocal = prefs.poolAskFlash = true;
+    prefs.poolEnableLocal = prefs.poolEnableFlash = true;
+    prefs.hymtQps = 2;
+    prefs.hymtPoolSize = 3;
+    let reads = 0;
+    helper.getActiveLLMApiConfig = (id: string) => {
+        if (id !== "zhipu") return null;
+        reads++;
+        return { apiKey: "fixture" };
+    };
+    const submit = async (fileName: string) => {
+        await helper.sendRequest(
+            { fileName, base64: "fixture" },
+            {
+                ...helper.getServerConfig(),
+                serverUrl: "http://127.0.0.1:8890",
+                engine: "pdf2zh_next",
+                next_service: "hybrid-free",
+                hybridPool: { apiKey: "stale" },
+            },
+            "translate",
+        );
+    };
+    await submit("first.pdf");
+    await submit("second.pdf");
+    prefs.poolEnableFlash = false;
+    await submit("local.pdf");
+    prefs.poolEnableLocal = false;
+    prefs.poolEnableFlash = true;
+    await submit("flash.pdf");
+    prefs.poolEnableFlash = false;
+    await submit("legacy.pdf");
+    assert.deepEqual(
+        submitted.map((body) => body.hybridPool),
+        [
+            {
+                hymt: true,
+                qps: "2",
+                poolSize: "3",
+                glmFlash: true,
+                apiKey: "fixture",
+            },
+            {
+                hymt: true,
+                qps: "2",
+                poolSize: "3",
+                glmFlash: true,
+                apiKey: "fixture",
+            },
+            { hymt: true, qps: "2", poolSize: "3" },
+            { glmFlash: true, apiKey: "fixture" },
+            undefined,
+        ],
+    );
+    assert.equal(reads, 3);
+});
+
+test("Hybrid Free ignores old GLM opt-ins and sends no key or glossary", async () => {
+    for (const enabled of [true, false]) {
+        const submitted: any[] = [];
+        const { helper, prefs } = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    ...serverHealth,
+                    chatProviders: enabled ? ["hybrid-free"] : [],
+                },
+            }),
             async ({ body }) => {
-                submitted.push(JSON.parse(String(body)).next_service);
+                submitted.push(JSON.parse(String(body)));
                 return { ok: true, text: async () => '{"status":"success"}' };
             },
         );
-        const send = (service: string) =>
-            helper.sendRequest(
-                { fileName: "paper.pdf", base64: "offline-fixture" },
-                {
-                    ...helper.getServerConfig(),
-                    engine: "pdf2zh_next",
-                    next_service: service,
-                },
-                "translate",
-            );
-        if (bingEdge) await send("bing-edge");
-        else
-            await assert.rejects(
-                send("bing-edge"),
-                /bing-edge-server-required/,
-            );
-        await send("bing");
-        assert.deepEqual(
-            submitted,
-            bingEdge ? ["bing-edge", "bing"] : ["bing"],
+        prefs.hybridUseGLM = true;
+        helper.getActiveLLMApiConfig = (service: string) => {
+            assert.notEqual(service, "zhipu");
+            return null;
+        };
+        const send = helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            {
+                ...helper.getServerConfig(),
+                engine: "pdf2zh_next",
+                next_service: "hybrid-free",
+                llm_api: { apiKey: "private" },
+                glossaryCsv: "hidden",
+            },
+            "translate",
         );
+        if (!enabled) {
+            await assert.rejects(send, /chat-provider-server-required/);
+            assert.equal(submitted.length, 0);
+        } else {
+            await send;
+            assert.equal(submitted[0].next_service, "hybrid-free");
+            assert.equal(submitted[0].llm_api, undefined);
+            assert.equal(submitted[0].glossaryCsv, undefined);
+            assert.equal(submitted[0].disableGlossary, "true");
+        }
+    }
+});
+
+test("Hy-MT3 warnings remain visible on each successful PDF", () => {
+    const { helper, notices } = harness(async () => ({}));
+    for (let i = 0; i < 2; i++) {
+        helper.notifyServerWarnings(
+            { warnings: ["[HYMT_PARTIAL] Local inference failed"] },
+            helper.getServerConfig(),
+        );
+    }
+    assert.equal(notices.length, 2);
+    assert.ok(
+        notices.every((n) => n.text === "hymt-partial" && n.type === "default"),
+    );
+});
+
+test("Every PDF kept after memory protection has a localized warning", () => {
+    const { helper, notices } = harness(async () => ({}));
+    for (let i = 0; i < 2; i++) {
+        helper.notifyServerWarnings(
+            { warnings: ["[HYMT_MEMORY] Low RAM stopped Hy-MT3. PDF kept."] },
+            helper.getServerConfig(),
+        );
+    }
+    assert.equal(notices.length, 2);
+    assert.ok(
+        notices.every(
+            (n) => n.text === "hymt-partial-memory" && n.type === "default",
+        ),
+    );
+});
+
+test("Local Hy-MT3 checks the Server first, keeps the CSV and never reads a cloud key", async () => {
+    for (const enabled of [true, false]) {
+        const submitted: any[] = [];
+        const { helper, prefs } = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    ...serverHealth,
+                    chatProviders: enabled ? ["hymt-local"] : [],
+                },
+            }),
+            async ({ body }) => {
+                submitted.push(JSON.parse(String(body)));
+                return { ok: true, text: async () => '{"status":"success"}' };
+            },
+        );
+        prefs.hymtQps = 5;
+        prefs.hymtPoolSize = 16;
+        helper.getActiveLLMApiConfig = () => {
+            assert.fail("local jobs must not look up saved API keys");
+        };
+        const send = helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            {
+                ...helper.getServerConfig(),
+                engine: "pdf2zh_next",
+                next_service: "hymt-local",
+                llm_api: { apiKey: "private" },
+                glossaryCsv: "hidden",
+            },
+            "translate",
+        );
+        if (!enabled) {
+            await assert.rejects(send, /hymt-required/);
+            assert.equal(submitted.length, 0);
+        } else {
+            await send;
+            assert.equal(submitted[0].next_service, "hymt-local");
+            assert.equal(submitted[0].llm_api, undefined);
+            assert.equal(submitted[0].glossaryCsv, "hidden");
+            assert.equal(submitted[0].qps, "5");
+            assert.equal(submitted[0].poolSize, "16");
+            assert.equal(submitted[0].disableGlossary, "true");
+        }
+    }
+});
+
+test("both Bing aliases require the matching Edge hook before upload", async () => {
+    for (const engine of ["pdf2zh_next", "pdf2zh"]) {
+        for (const supported of [false, true]) {
+            const submitted: string[] = [];
+            const next = engine === "pdf2zh_next";
+            const key = next ? "next_service" : "service";
+            const { helper } = harness(
+                async () => ({
+                    status: 200,
+                    data: {
+                        ...serverHealth,
+                        bingEdge: next ? supported : !supported,
+                        bingEdgeLegacy: next ? !supported : supported,
+                    },
+                }),
+                async ({ body }) => {
+                    submitted.push(JSON.parse(String(body))[key]);
+                    return {
+                        ok: true,
+                        text: async () => '{"status":"success"}',
+                    };
+                },
+            );
+            for (const service of ["bing", "bing-edge"]) {
+                const config = {
+                    ...helper.getServerConfig(),
+                    engine,
+                    [key]: service,
+                };
+                const send = helper.sendRequest(
+                    { fileName: "paper.pdf", base64: "offline-fixture" },
+                    config,
+                    "translate",
+                );
+                if (supported) await send;
+                else await assert.rejects(send, /bing-edge-server-required/);
+                assert.equal(config[key], service);
+            }
+            const wire = next ? "bing-edge" : "bing";
+            assert.deepEqual(submitted, supported ? [wire, wire] : []);
+        }
     }
 });
 
@@ -1452,6 +1689,14 @@ test("preference UI masks credentials, syncs active service, and opens Web Monit
         "cus****0xyz",
     );
 
+    prefs.next_service = "bing-edge";
+    prefExports.syncSelectedServiceOnActivate("not-in-menu");
+    assert.equal(prefs.next_service, "bing");
+    assert.equal(
+        elements.get("zotero-prefpane-pdf2zh-next_serviceSelect").value,
+        "bing",
+    );
+
     activeApis.set("k1", {
         key: "k1",
         service: "deepseek",
@@ -1599,6 +1844,20 @@ test("progress is monotonic per file and batch, supports details and isolates ca
             taskId,
         });
     update("accepted");
+    popup.updateFile({
+        phase: "running",
+        current: 1,
+        total: 4,
+        fileName: "a",
+        endpoint: "translate",
+        percent: 0,
+        detail: "Hy-MT3 · Downloading model · 35%",
+    });
+    const download = lines.find((line) =>
+        line.text.includes("Downloading model"),
+    );
+    assert.match(download.text, /35%/);
+    assert.doesNotMatch(download.text, /12%/);
     update("running", 80);
     assert.equal(lines.at(-2).progress, 70);
     assert.match(lines.at(-2).text, /70%/);
@@ -1718,4 +1977,171 @@ test("failed translations copy only their own log and keep a fallback when logs 
             "http://localhost:8890/api/task/task-1/log?full=1&lang=en",
         );
     }
+});
+
+test("component status separates old Server features from engine readiness", async () => {
+    const url = "http://localhost:8890";
+    const check = (data: object) =>
+        serverErrors.probeServerHealth(url, async () => ({
+            status: 200,
+            data: {
+                ...serverHealth,
+                message: "PDF2zh Server is running",
+                ...data,
+            },
+        }));
+    const old = await check({});
+    assert.equal(
+        serverErrors.componentStatus(old, "4.3.3", "bing").hint,
+        "components-mismatch",
+    );
+    assert.equal(
+        serverErrors.componentStatus(old, "4.3.3", "hybrid-free").hint,
+        "components-unsupported",
+    );
+    for (const [state, key] of [
+        ["ready", "components-ready"],
+        ["warmup-error", "components-assets"],
+        ["environment-error", "components-dependency"],
+        ["checking", "components-checking"],
+        ["constructor", "components-unknown"],
+    ]) {
+        const health = await check({
+            version: "4.3.3",
+            chatProviders: ["hybrid-free"],
+            nextRuntime: {
+                state,
+                pdf2zhNext: "2.10.2",
+                babeldoc: "0.8.2",
+                path: "private",
+            },
+        });
+        const info = serverErrors.componentStatus(
+            health,
+            "4.3.3",
+            "hybrid-free",
+        );
+        assert.equal(info.hint, "");
+        assert.equal(info.state, key);
+        assert.equal(info.versions.babel, "0.8.2");
+        assert.ok(!JSON.stringify(health).includes("private"));
+    }
+});
+
+test("4.3.2 diagnostics supply installed versions without copying logs or claiming warmup passed", async () => {
+    const health = { serverUrl: "http://localhost:8890", version: "4.3.2" };
+    const data = {
+        status: "success",
+        system: { serverVersion: "4.3.2" },
+        engines: [
+            { engine: "pdf2zh", versions: { BabelDOC: "0.6.0" } },
+            {
+                engine: "pdf2zh_next",
+                versions: {
+                    "pdf2zh-next": "2.10.2",
+                    BabelDOC: "0.8.2",
+                    secret: "private",
+                },
+            },
+        ],
+        reportText: "private",
+        logTail: ["private"],
+    };
+    const read = (body: unknown) =>
+        serverErrors.readLegacyComponents(health, async (url) => {
+            assert.equal(url, health.serverUrl + "/api/doctor");
+            return { status: 200, data: body };
+        });
+    const result = await read(data);
+    assert.deepEqual(result.nextRuntime, {
+        state: "detected",
+        pdf2zhNext: "2.10.2",
+        babeldoc: "0.8.2",
+    });
+    const info = serverErrors.componentStatus(result, "4.3.3", "hybrid-free");
+    assert.equal(info.hint, "components-unsupported");
+    assert.equal(info.state, "components-detected");
+    assert.ok(!JSON.stringify(result).includes("private"));
+    assert.equal(
+        await read({ ...data, system: { serverVersion: "4.3.1" } }),
+        health,
+    );
+    assert.equal(
+        await read({
+            ...data,
+            engines: [
+                {
+                    engine: "pdf2zh_next",
+                    versions: { BabelDOC: "secret/path" },
+                },
+            ],
+        }),
+        health,
+    );
+    assert.equal(
+        await serverErrors.readLegacyComponents(health, async () => {
+            throw Error("timeout");
+        }),
+        health,
+    );
+    let calls = 0;
+    await serverErrors.readLegacyComponents(
+        { ...health, nextRuntime: { state: "checking" } },
+        async () => {
+            calls++;
+            return { status: 500, data: null };
+        },
+    );
+    assert.equal(calls, 0);
+});
+
+test("local upgrade guidance matches the installed launcher's behavior", () => {
+    const local = "http://127.0.0.1:8890";
+    for (const version of ["4.2.0", "4.2.1", "4.3.0", "4.3.1", "4.3.2"]) {
+        assert.equal(
+            serverErrors.localUpgradeHint(local, version),
+            "components-transition",
+        );
+    }
+    assert.equal(
+        serverErrors.localUpgradeHint(local, "4.3.3"),
+        "components-prompt-upgrade",
+    );
+    assert.equal(
+        serverErrors.localUpgradeHint("https://example.org", "4.3.3"),
+        "",
+    );
+    assert.equal(serverErrors.localUpgradeHint(local, "4.3.4"), "");
+    assert.equal(serverErrors.localUpgradeHint(local, undefined), "");
+});
+
+test("OpenAI-compatible requests with a blank model never upload the PDF", async () => {
+    let calls = 0;
+    const { helper } = harness(
+        async () => ({}),
+        async () => {
+            calls++;
+            throw new Error("unexpected upload");
+        },
+    );
+    for (const service of ["openailiked", "openaicompatible", "My Gateway"]) {
+        helper.getActiveLLMApiConfig = () => ({
+            service,
+            model: "   ",
+            apiType: service === "My Gateway" ? "openai-compatible" : undefined,
+        });
+        await assert.rejects(
+            helper.sendRequest(
+                { fileName: "paper.pdf", base64: "fixture" },
+                {
+                    ...helper.getServerConfig(),
+                    engine: "pdf2zh_next",
+                    next_service: service,
+                },
+                "crop-compare",
+            ),
+            /engine-API_MODEL_REQUIRED/,
+        );
+    }
+    assert.equal(calls, 0);
 });

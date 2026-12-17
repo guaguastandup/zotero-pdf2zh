@@ -58,11 +58,11 @@ python server.py --host 0.0.0.0
 
 插件支持用文译翻译完整 PDF。配置、输出和任务管理见[文译使用指南](./wenyi.md)。
 
-### Bing 和 Bing (Edge)
+### Bing
 
-- 已经使用 Bing 的用户可以保留原配置。Bing (Edge) 是独立的实验选项，需要同时使用支持此功能的插件和本地 Python 版 `pdf2zh_next` Server。
-- 选择 Bing (Edge) 后，待翻译文本会发往 `edge.microsoft.com`。这个入口也可能拒绝请求或限流。建议先用非敏感的一页文件测试。
-- 两个入口不自动互换。选择其他服务也不会改动已保存的 API 配置。
+- 原来的 Bing 和 Bing (Edge) 现在共用一个 Bing 选项，旧设置无需重新选择。待翻译的文本会发往 `edge.microsoft.com`。
+- Python 版 `pdf2zh_next` 需要支持 Edge 的 Server。使用 `pdf2zh` 1.x 请同时更新 Server。独立 EXE 不支持此接口。
+- 接口可能限流或拒绝请求。失败时不会再请求旧网页接口。
 
 ## LLM API 配置
 
@@ -118,11 +118,25 @@ attention mechanism,注意力机制
 
 愿意配置自己 API 的用户可以试用智谱 GLM-4.7-Flash。官方提供免费调用，需要用户注册 BigModel 并创建自己的 API Key。在「LLM API 配置管理」中选择 `zhipu`，填写 Key 和模型 `glm-4.7-flash`，激活并保存，再在当前 `pdf2zh_next` 引擎的翻译服务下拉框选择 `zhipu`。先用一页原文验证，QPS 和并发按账号实际限制设置。[官方公告](https://www.zhipuai.cn/zh/news/148) · [开放平台](https://bigmodel.cn/) · [模型文档](https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash)
 
+## Hybrid Free 免费池（实验性）
+
+选择本地 Python 版 `pdf2zh_next` → **Hybrid Free**。默认按段先用哔哩哔哩，失败再用 Bing，无需 Key。
+
+- **可选服务。** 同步更新插件和本机 Server 后，可分别勾选混元和 GLM。两项默认关闭，勾选后对后续所有免费池任务生效，取消勾选即可停用。两项均开启时顺序为哔哩哔哩 → GLM-4.7-Flash → 本地 Hy-MT3 → Bing。混元的 QPS 和 Pool Size 可独立设置（默认 10 / 0，0 从 1–2 路起步，根据吞吐量自动调整，正整数指定并发上限）。免费池取混元设置和池整体上限中的较小值，最高 3 QPS、3 并发。
+- **智谱和混元。** GLM 只使用已激活的智谱 Key，固定调用 Flash 并关闭思考。混元会在任务开始时准备模型，首次下载约 1.9 GB。多篇论文共享一个模型，免费池在模型启动中或内存不足时跳过混元。只想本地翻译时，请直接选混元。
+- **混元内存保护。** 冷启动时，1 路至少需要 4 GiB 可用系统内存，每增加 1 路多预留 1 GiB。Windows 同时检查系统提交额度与 Vulkan 设备余量。两者不能相加。内存不足时会降低并发，无法加载时单独使用混元会提示错误，免费池则跳过混元。解析 PDF 需要额外空间。运行中可用内存或提交余量低于 1 GiB 时暂停新请求，恢复后继续。连续 5 次每秒采样均低于 1 GiB，或任一次低于 512 MiB 时，停止本地模型。若在本地翻译开始前停止，任务会直接提示原因。已有部分译文时，请根据提示检查 PDF。默认空闲 180 秒后卸载，可在启动 Server 前设置 `ZOTERO_HY_KEEP_ALIVE`（秒，最多 600，0 表示用完即卸载）。
+- **等待和限流。** 单次远程调用最多等 10 秒，混元单独使用和参与免费池时均按流式输出判断进度，首个文本片段最多等 120 秒，后续连续 60 秒没有新文本视为停滞，总时限按输入长度设为 4–20 分钟。遇到超时、网络错误、429 或服务端故障会切换，至少 30 秒内暂时跳过该服务，并尊重更长的 Retry-After。权限拒绝或内容过滤不会转发给下一家。以上不含模型准备、排队和 PDF 排版。
+- **核对译文。** 会检查空响应、占位符和部分英译中漏译特征。终端 `--bing` 是引擎入口，`[Hybrid Free] totals` 统计有效返回和失败请求，含连通检查，不含缓存命中。`unresolved` 大于零时请核对原文。零也不能保证没有漏译。
+- **隐私。** 补译会向对应服务发送原文段落。免费池不使用自定义术语表或自动术语提取。
+
 ## Bilibili Index-Translate 和 OpenCode Go
 
-请同时更新插件和 Server，选择本地 Python 版 `pdf2zh_next`，先用一页非敏感文档试译。建议从 1 QPS 开始。
+请同时更新插件和 Server，选择本地 Python 版 `pdf2zh_next`，先用一页非敏感文档试译。
 
 - **Bilibili Index-Translate** 直接在翻译服务中选择，无需填写密钥或单独启动代理。提取的文字会发往 B 站的在线服务。遇到限流请稍后重试。
+  - 建议使用 3–5 QPS。Pool Size 设为 0 表示跟随 QPS。
+  - 从 4.3.3 起，两项都不超过 5 时保持原值。任一项超过 5 时，两项都取 5、QPS 和非零 Pool Size 中的最小值。
+  - 例如，QPS 为 10、Pool Size 为 3 时，本次任务按 3 和 3 运行。插件保存的设置不变。
 - **OpenCode Go（实验性）** 面向编程助手。请先[确认订阅允许此用途](https://opencode.ai/docs/console/go/#where-can-i-use-it)。在 LLM API 配置中选择 OpenCode Go，填写 Go 专用密钥，选择支持 Chat Completions 的模型，保存并激活。模型列表能加载不代表密钥可用，翻译可能消耗订阅额度。
 
 在 OpenCode Go 的「思考模式」中，DeepSeek V4 系列默认请求关闭思考。选强度会开启思考，选「跟随模型默认值」则不发送思考参数。点击「获取模型列表」刷新可用档位。部分模型只提供强度设置，最终行为取决于服务端。

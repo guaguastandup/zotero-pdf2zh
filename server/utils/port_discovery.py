@@ -52,6 +52,10 @@ def is_port_available(host: str, port: int) -> bool:
 
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as binder:
         try:
+            # Match Werkzeug on POSIX: a completed /health request can leave a
+            # TIME_WAIT socket after shutdown. Never enable Windows port sharing.
+            if os.name == "posix":
+                binder.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             binder.bind((probe_host, port_num))
             return True
         except OSError:

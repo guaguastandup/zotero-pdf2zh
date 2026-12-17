@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 import logging
-from utils.hook_report import record as report_effect
+from utils.hook_report import emit_marker, record as report_effect
 import re
 from types import SimpleNamespace
 
@@ -127,7 +127,7 @@ class ReferenceLayoutModel:
             if native.rotation or native.cropbox != native.mediabox:
                 logger.warning('Reference Skip: rotated/cropped page detected; keeping native document layout')
                 report_effect("references", "rotated")
-                print('[ZOTERO:REF-SKIP] rotated')
+                emit_marker('[ZOTERO:REF-SKIP] rotated')
                 yield from predictions
                 return
             records[page.page_number] = _records(native, result)

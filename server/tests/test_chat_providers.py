@@ -17,7 +17,7 @@ class ProviderTest(unittest.TestCase):
         free = config(INDEX, apiKey="unrelated", apiUrl="https://example.com")
         self.assertEqual(free.llm_api["apiKey"], "index")
         self.assertEqual(free.llm_api["apiUrl"], BASE[INDEX])
-        self.assertEqual(free.qps, 1)
+        self.assertEqual((free.qps, free.pool_size), (5, 5))
         with self.assertRaises(ValueError):
             config(GO)
         with self.assertRaises(ValueError):
@@ -25,8 +25,45 @@ class ProviderTest(unittest.TestCase):
         go = config(GO, apiKey="example", model="glm-5.3")
         self.assertEqual(go.llm_api["apiUrl"], BASE[GO])
         self.assertEqual(go.engine_service, "openai")
+        self.assertEqual((go.qps, go.pool_size), (1, 1))
         self.assertEqual(config(INDEX, apiType="openai-compatible", configMode="replace",
             model="custom", apiUrl="https://example.com").engine_service, "openaicompatible")
+
+    def test_index_rate_limits_only_apply_to_this_job(self):
+        sample = Path(__file__).resolve().parents[1] / "config/config.toml.example"
+        for qps, pool, expected in [
+            (1, 1, (1, 1)), (3, 4, (3, 4)), (5, 2, (5, 2)), (5, 5, (5, 5)),
+            (4, 0, (4, 0)), (10, 0, (5, 5)), (10, 2, (2, 2)),
+            (3, 20, (3, 3)), (6, 7, (5, 5)), (100, 5, (5, 5)),
+        ]:
+            with self.subTest(qps=qps, pool=pool):
+                request = dict(engine="pdf2zh_next", next_service=INDEX,
+                               qps=str(qps), poolSize=str(pool))
+                c = Config(request)
+                self.assertEqual((c.qps, c.pool_size), expected)
+                with c.runtime_config_file(str(sample)) as path:
+                    cfg = toml.load(path)["translation"]
+                    self.assertEqual(cfg["qps"], expected[0])
+                    self.assertEqual(cfg["pool_max_workers"], expected[1] or "null")
+                self.assertEqual(c.qps, expected[0])
+                custom = Config(dict(request, llm_api=dict(apiType="openai-compatible",
+                    apiUrl="https://example.com", model="fixture", configMode="replace")))
+                self.assertEqual((custom.qps, custom.pool_size), (qps, pool))
+
+    def test_index_old_glossary_limits(self):
+        import tempfile
+        sample = Path(__file__).resolve().parents[1] / "config/config.toml.example"
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "config.toml"
+            settings = toml.load(sample)
+            settings["translation"].update(term_qps=99, term_pool_max_workers=20)
+            source.write_text(toml.dumps(settings), encoding="utf-8")
+            c = Config(dict(engine="pdf2zh_next", next_service=INDEX,
+                            qps=8, poolSize=3, disableGlossary=False))
+            with c.runtime_config_file(str(source)) as path:
+                runtime = toml.load(path)["translation"]
+                self.assertEqual((runtime["term_qps"], runtime["term_pool_max_workers"]), (3, 3))
+            self.assertEqual(toml.load(source)["translation"]["term_qps"], 99)
 
     def test_headers_scoped_to_job(self):
         class Translator:
@@ -39,7 +76,8 @@ class ProviderTest(unittest.TestCase):
                 pass
 
         mod = SimpleNamespace(OpenAITranslator=Translator)
-        with patch.dict(sys.modules, {"pdf2zh_next.translator.translator_impl.openai": mod}):
+        with patch.dict(sys.modules, {"pdf2zh_next.translator.translator_impl.openai": mod}), \
+                patch("utils.free_routes.limit_index_client") as limit:
             original = Translator.__init__
             sessions = []
             for service in (GO, INDEX, GO):
@@ -61,6 +99,7 @@ class ProviderTest(unittest.TestCase):
                 finally:
                     restore()
                 self.assertIs(original, Translator.__init__)
+            limit.assert_called_once()
             self.assertNotEqual(*sessions)
 
     def test_go_reasoning_through_runner(self):

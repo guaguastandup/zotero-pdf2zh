@@ -412,3 +412,69 @@ test("a missing paragraph is not conclusive evidence of a scan", () => {
         /扫描件/,
     );
 });
+
+test("OpenAI SDK import failure takes precedence over a generic warmup failure", () => {
+    const raw =
+        "ModuleNotFoundError: No module named 'openai.types.responses.response_computer_tool_call_output_screenshot_param'\nBabelDOC assets 资源准备未完成";
+    const original = (globalThis as any).Zotero.locale;
+    try {
+        for (const locale of locales) {
+            (globalThis as any).Zotero.locale = locale;
+            for (const errorCode of [
+                "ASSET_PREPARATION_FAILED",
+                "OPENAI_SDK_INCOMPLETE",
+            ]) {
+                const message = presentableError(raw, { errorCode });
+                assert.match(errorDialogSummary(message), /OpenAI/);
+                assert.ok(message.includes(raw));
+            }
+        }
+    } finally {
+        (globalThis as any).Zotero.locale = original;
+    }
+});
+
+test("old interpreter errors and new preflight failures have localized remedies", () => {
+    assert.equal(
+        classifyErrorFromText(
+            "Cannot locate the Python interpreter beside pdf2zh_next",
+        ).errorCode,
+        "NEXT_PYTHON_MISMATCH",
+    );
+    for (const code of [
+        "NEXT_ENGINE_MISSING",
+        "NEXT_PYTHON_MISMATCH",
+        "NEXT_PROBE_FAILED",
+        "DEEPSEEK_THINKING_UNSUPPORTED",
+        "API_MODEL_REQUIRED",
+    ]) {
+        for (const bundle of bundles.values()) {
+            const msg = catalog.presentableError(
+                "",
+                { errorCode: code },
+                (key) => {
+                    assert.ok(bundle.get(key), key);
+                    return bundle.get(key)!;
+                },
+            );
+            assert.ok(msg.includes(bundle.get("engine-" + code + "-title")!));
+            assert.ok(msg.includes(bundle.get("engine-" + code + "-hint")!));
+        }
+    }
+});
+
+test("Hy-MT3 uses the actual free RAM and commit sample in the dialog", () => {
+    const summary = (memoryMiB?: unknown) =>
+        errorDialogSummary(
+            presentableError("exit code 1", {
+                errorCode: "HYMT_MEMORY",
+                memoryMiB,
+            }),
+        );
+    const result = summary({ ram: 4100, commit: 0 });
+    assert.match(result, /可用内存 4100 MiB · 系统提交余量 0 MiB/);
+    assert.doesNotMatch(result, /exit code/);
+    assert.doesNotMatch(summary({ ram: 900, commit: null }), /提交余量 null/);
+    assert.doesNotMatch(summary({ ram: "untrusted" }), /untrusted/);
+    assert.doesNotMatch(summary(), /MiB/);
+});

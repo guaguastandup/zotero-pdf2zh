@@ -5,3 +5,4 @@ toml>=0.10,<1
 pypdf>=7.1,<8
 PyMuPDF==1.28.2
 packaging>=24,<27
+psutil>=6,<8

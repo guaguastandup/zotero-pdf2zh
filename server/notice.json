@@ -20,6 +20,26 @@
   },
   "notices": [
     {
+      "id": "433-prompt-upgrade",
+      "enabled": true,
+      "level": "info",
+      "affects": ["4.3.3"],
+      "title": "4.3.3 请用 Start-Server 更新",
+      "title_en": "Updating from 4.3.3",
+      "message": "请等本窗口检查更新。出现更新询问时，输入 Y 并回车。若已跳过，等翻译结束后关闭 Server，再双击平时用的 Start-Server。无需粘贴路径。请在 Zotero 中同步更新插件。",
+      "message_en": "Wait for the update check in this window. Enter Y when prompted. If you skipped it, finish translations, close the Server and reopen Start-Server. No folder path is needed. Update the plugin in Zotero too."
+    },
+    {
+      "id": "433-launcher-transition",
+      "enabled": true,
+      "level": "info",
+      "affects": ["4.1.9", "4.2.0", "4.3.0", "4.3.1", "4.3.2"],
+      "title": "只看到更新通知？旧版这样升级",
+      "title_en": "Upgrading a notification-only Server",
+      "message": "1. 保留本窗口。下载新版 server.zip，单独解压。\n2. 双击新文件夹里的 Update-Server 或 Start-Server。\n3. 等翻译结束，核对显示的原目录，关闭旧窗口，在新窗口输入 Y 并回车。请同步更新 Zotero 插件。\nhttps://github.com/guaguastandup/zotero-pdf2zh/releases/latest",
+      "message_en": "Keep this window open. Extract the new server.zip separately and run Update-Server or Start-Server from the new folder. Check the displayed folder, finish translations, close the old window and enter Y in the new one. Also update the plugin in Zotero.\nhttps://github.com/guaguastandup/zotero-pdf2zh/releases/latest"
+    },
+    {
       "id": "2026-08-refactor",
       "enabled": false,
       "level": "info",

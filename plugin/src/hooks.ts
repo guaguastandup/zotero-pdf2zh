@@ -20,11 +20,13 @@ async function onStartup() {
 }
 
 async function onMainWindowLoad(win: Window): Promise<void> {
+    if (!addon.data.alive || win.closed) return;
     // 注册右键菜单, 显示加载弹窗
     PDF2zhUIFactory.registerRightClickMenuItem(win);
 }
 
 async function onPrefsEvent(type: string, data: { [key: string]: any }) {
+    if (!addon.data.alive) return;
     switch (type) {
         case "load":
             try {
@@ -54,12 +56,24 @@ async function onMainWindowUnload(win: Window): Promise<void> {
 }
 
 function onShutdown(): void {
-    ztoolkit.unregisterAll();
-    addon.data.dialog?.window?.close();
-    // Remove addon object
+    if (!addon.data.alive) return;
     addon.data.alive = false;
-    // @ts-ignore - Plugin instance is not typed
-    delete Zotero[addon.data.config.addonInstance];
+    // Zotero owns pane unregistration. Never remove a newer instance's pane.
+    for (const cleanup of [
+        () => ztoolkit.unregisterAll(),
+        () => addon.data.dialog?.window?.close(),
+    ]) {
+        try {
+            cleanup();
+        } catch (error) {
+            Zotero.logError(
+                error instanceof Error ? error : new Error(String(error)),
+            );
+        }
+    }
+    const host = Zotero as unknown as Record<string, unknown>;
+    const key = addon.data.config.addonInstance;
+    if (host[key] === addon) delete host[key];
 }
 
 /**

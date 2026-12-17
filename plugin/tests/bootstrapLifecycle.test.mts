@@ -137,3 +137,18 @@ test("disable while Zotero is initializing prevents a delayed registration", asy
     await startup;
     assert.deepEqual(events, ["shutdown"]);
 });
+
+test("a pending window cannot attach after shutdown", async () => {
+    let ready!: () => void;
+    const wait = new Promise<void>((resolve) => {
+        ready = resolve;
+    });
+    const { context, events } = harness(() => wait);
+    const startup = context.startup(data, 3);
+    const pending = context.onMainWindowLoad({ window: {} });
+    await new Promise((resolve) => setImmediate(resolve));
+    context.shutdown(data, 4);
+    ready();
+    await Promise.all([startup, pending]);
+    assert.deepEqual(events, ["register", "script", "shutdown", "destruct"]);
+});

@@ -399,6 +399,10 @@ def _resolve_lines(native, region, boxes, words, translator):
 def cell_layouts(native, bounds, recover_cells=None, translator=None):
     """Return disjoint cell boxes, or None if text cannot be assigned safely."""
     import pymupdf
+    def preserve(reason):
+        logger.info("Table preserved on page %s: %s", native.number + 1, reason)
+        return None
+
     region = pymupdf.Rect(bounds)
     images = [pymupdf.Rect(image['bbox']) for image in native.get_image_info()
               if region.intersects(pymupdf.Rect(image['bbox']))]
@@ -410,11 +414,11 @@ def cell_layouts(native, bounds, recover_cells=None, translator=None):
             if direction in ((0, -1), (0, 1)):
                 vertical.append(pymupdf.Rect(line["bbox"]))
             elif direction != (1, 0):
-                return None
+                return preserve("rotated text")
     # Invisible OCR/duplicate text must retain native paragraph classification.
     if any(span.get('type') == 3 and (pymupdf.Rect(span['bbox']) & region).get_area() > 0
            for span in native.get_texttrace()):
-        return None
+        return preserve("invisible text")
     words = native.get_text("words", clip=region)
     if recover_cells is None:
         from utils.table_runtime import recover_table_cells as recover_cells
@@ -459,7 +463,7 @@ def cell_layouts(native, bounds, recover_cells=None, translator=None):
         clean, protected = _protect_conflicts(boxes)
     if clean and _valid_cells(clean + protected, words, region, blocks):
         return _cell_text(native, clean, name_boxes) + [(tuple(box), "") for box in protected]
-    return None
+    return preserve("no reliable cell layout")
 
 
 def _text_grid(native, region, words):
@@ -646,8 +650,8 @@ class NativeTableModel:
         kept = self.preserved_tables - before[1]
         report_effect("tables", "applied" if cells or kept else "ocr" if ocr else "none",
                count=cells, preserved=kept)
-        if self.mode == 'fixed' and self.preserved_tables:
-            logger.warning('表格适配：%s 个无法安全拆分的表格保留原文，未启用增强翻译。', self.preserved_tables)
+        if self.mode == 'fixed' and kept:
+            logger.warning('表格适配：本次有 %s 个表格无法安全拆分，已保留这些表格的原文。', kept)
         logger.info('Native table policy %s: %s text cells, %s protected tables',
                     self.mode, self.translated_cells, self.preserved_tables)
 

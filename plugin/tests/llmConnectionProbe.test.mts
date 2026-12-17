@@ -71,6 +71,23 @@ async function probe(
     return { result, requests };
 }
 
+test("Official Luna uses completion tokens immediately, gateways retain their probe", async () => {
+    for (const url of [
+        "https://api.openai.com/v1",
+        "https://example.test/v1",
+    ]) {
+        const { requests } = await probe(
+            "gpt-6-luna",
+            [[200, completion]],
+            url,
+        );
+        const limit = url.includes("api.openai.com")
+            ? { max_completion_tokens: 16 }
+            : { max_tokens: 1 };
+        assert.deepEqual(requests, [chatRequest(url, "gpt-6-luna", limit)]);
+    }
+});
+
 function chatRequest(baseUrl: string, model: string, limits: object) {
     return {
         method: "POST",

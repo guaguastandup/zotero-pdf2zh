@@ -320,7 +320,7 @@ class TaskManager:
                 history_item["filePaths"] = list(file_paths)
             if output_dir:
                 history_item["outputDir"] = output_dir
-            for key in ("pluginVersion", "endpoint"):
+            for key in ("pluginVersion", "endpoint", "hybridRoute", "hybridReason", "hybridStats"):
                 if key in task:
                     history_item[key] = task[key]
             if result:

@@ -11,11 +11,19 @@ SERVER = Path(__file__).resolve().parents[2] / "server"
 
 
 class LauncherTests(unittest.TestCase):
+    def test_interactive_launchers_always_offer_upgrades(self):
+        self.assertEqual([p.name for p in SERVER.glob("Start-Server*.cmd")], ["Start-Server-Windows.cmd"])
+        for name in ("Start-Server-Windows.cmd", "Start-Server.command"):
+            script = (SERVER / name).read_text(encoding="utf-8")
+            self.assertIn("server.py --reuse-running --update-mode=prompt", script)
+            self.assertNotIn("--update-mode=notify", script)
+        self.assertIn("Start-Server-Windows.cmd", (SERVER / "Update-Server.cmd").read_text(encoding="utf-8"))
+
     def test_incomplete_archive_stops_before_setup(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / "server"
             folder.mkdir()
-            for name in ("Start-Server-Windows.cmd", "Start-Server.cmd", "Start-Server.command"):
+            for name in ("Start-Server-Windows.cmd", "Start-Server.command"):
                 shutil.copy2(SERVER / name, folder)
             if os.name == "nt":
                 # The failed launch must also restore the caller's directory.
@@ -53,8 +61,8 @@ class LauncherTests(unittest.TestCase):
             name = "Start-Server-Windows.cmd" if windows else "Start-Server-macOS.command"
             launcher = folder / name
             shutil.copy2(SERVER / name, launcher)
-            for legacy in ("Start-Server.cmd", "Start-Server.command"):
-                shutil.copy2(SERVER / legacy, folder / legacy)
+            if not windows:
+                shutil.copy2(SERVER / "Start-Server.command", folder)
             if windows:
                 # Windows CI preloads the real wheels for this offline test.
                 shutil.copy2(SERVER / "requirements.txt", folder)
@@ -99,7 +107,7 @@ class LauncherTests(unittest.TestCase):
             self.assertEqual(output.count("Server Python:"), 1, output)
             cwd, args, version = json.loads((folder / "probe.json").read_text())
             self.assertEqual(Path(cwd).resolve(), folder.resolve())
-            self.assertEqual(args, ["--reuse-running", "--update-mode=notify", "--port=8891"])
+            self.assertEqual(args, ["--reuse-running", "--update-mode=prompt", "--port=8891"])
             self.assertEqual(version, [3, 12])
 
 
@@ -178,4 +186,4 @@ class AutomaticMirrorTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 7)
                 self.assertIn("ustc.edu.cn", lines[3])
                 self.assertIn("--offline", lines[3])
-                self.assertIn("server.py --reuse-running --update-mode=notify --port=8891", lines[3])
+                self.assertIn("server.py --reuse-running --update-mode=prompt --port=8891", lines[3])
