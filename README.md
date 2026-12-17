@@ -84,9 +84,12 @@
 
 #### 已安装用户怎么更新？
 
-**平时照常双击启动文件。** 从 4.3.3 起，发现新版时，终端会询问是否更新。输入 `Y` 并回车，等待新版在原窗口启动。输入 `N` 或直接回车可以继续使用当前版本。
+**插件和 Server 都要更新。** 先等翻译任务结束，再看 Server 窗口顶部的版本号。
 
-**第一次从 4.1.9～4.3.2 升级**，部分启动器只显示通知。请先让旧 Server 保持运行，完整解压新版到另一个文件夹，双击新版的 [Start-Server 启动文件](#start-server)。看到原安装目录后，等任务结束，关闭旧窗口，在新窗口确认目录无误后输入 `Y`。以后继续用原来的快捷方式即可。
+- **4.3.3 及以后**　重新启动 Server，出现更新询问后输入 `Y` 并回车。
+- **4.3.2 及以前，或只看到通知**　关闭旧 Server，把新版 `server.zip` 完整解压到新文件夹，双击里面的 [Start-Server 启动文件](#start-server)。以后从新文件夹启动即可。
+
+旧目录里的配置、译文和日志会保留。想沿用旧目录和快捷方式，可以选择[原位更新](#in-place-update)。
 
 <a id="start-server"></a>
 
@@ -115,10 +118,14 @@
 3. 找到 **Python Server IP**。本机默认地址为 `http://127.0.0.1:8890` 或 `http://localhost:8890`。远程用户请填自己的服务地址。
 4. 点击 **检查连接**。如果失败，请[核对端口](#network)。
 
-**② 先试试免 Key 翻译**
+**② 第一次翻译怎么选？**
 
-- **翻译引擎**选 `pdf2zh_next`。
-- **翻译服务**选 `siliconflowfree`。已有 API Key 的朋友可以[配置自己的服务](#services)。
+- **翻译引擎**选 `pdf2zh_next`（Python 版）。
+- **翻译服务**按需要选一个。
+  - 想免 Key 试译普通论文，又不想下载模型，选 **Hybrid Free**。保持默认设置即可，先用哔哩哔哩，失败时由 Bing 补译。
+  - 希望论文留在自己的电脑上，确认 Server 在本机运行，单独选[腾讯混元 Hy-MT3（本地）](#hymt-local)。首次使用会下载约 2 GB 的文件。
+  - 已有 API Key，可以[配置自己的翻译服务](#services)。
+- **近期建议暂时避开 SiliconFlow Free 和 Google**，有用户反馈限流或连接异常。
 - **源语言和目标语言**按论文选择。例如，英文论文译成中文就选 English → 简体中文。
 - **输出文件**想只看译文就选 Mono，想对照原文就选 Dual。
 
@@ -198,18 +205,28 @@
 
 ### 翻译服务怎么选？
 
-| 类型 | 服务名称 | 特点与建议 |
+**Hybrid Free 会把待译文字发给在线服务。** 即使勾选了混元，免费池仍会尝试在线翻译。处理敏感文档时，请在本机启动 Server，直接选择本地混元。
+
+| 你的需求 | 推荐选择 | 使用说明 |
 | --- | --- | --- |
-| **免 Key 体验** | SiliconFlow Free（`siliconflowfree`） | 免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。<br />1. 初次试译可保留插件默认 QPS<br />2. 此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务<br />3. 此服务仅支持 pdf2zh_next 引擎 |
-| **本地翻译（实验性）** | 腾讯混元 Hy-MT3（本地） | 使用 Python 版 `pdf2zh_next`。首次翻译自动下载，之后复用。无需 API Key 或 Ollama。 |
-| **免费池（实验性）** | Hybrid Free | 本地 Python 版 `pdf2zh_next` 默认先用哔哩哔哩，失败时由 Bing 补译。可勾选额外服务，在 Bing 之前尝试 GLM-4.7-Flash（需智谱 Key）或本机混元。免费池会向在线服务发送原文，敏感文档请单选本地混元。 |
-| **免密钥（实验性）** | Bilibili Index-Translate | 使用本地 Python 版 `pdf2zh_next`，选择后即可试译。提取的文字会发送至 B 站公网服务，请勿用于敏感文档。 |
+| 免 Key 试译，不想下载模型 | **Hybrid Free**（实验性） | 本地 Python 版 `pdf2zh_next` 默认先用哔哩哔哩，失败时由 Bing 补译。可额外勾选 GLM-4.7-Flash（需智谱 Key）或本地混元，在 Bing 之前尝试。 |
+| 在自己电脑上长期翻译 | **[腾讯混元 Hy-MT3（本地）](#hymt-local)**（实验性） | 使用 Python 版 `pdf2zh_next`，无需 API Key 或 Ollama。启动至少需要 4 GiB 可用系统内存，解析 PDF 还需要额外内存。 |
+| 单独使用哔哩哔哩 | **Bilibili Index-Translate**（实验性） | 使用本地 Python 版 `pdf2zh_next`，无需密钥。提取的文字会发送至 B 站公网服务。 |
+| 单独使用必应 | **Bing** | 原 Bing 和 Bing (Edge) 设置均可沿用，统一使用微软 Edge 翻译接口。请使用配套 Server 和 Python 版引擎，建议并发不超过 2。 |
+| 翻译文学作品或长篇著作 | **Wenyi（文译）** | 在「翻译引擎」中选择 Wenyi，再选 DeepSeek。需自备 API Key，耗时和费用通常较高，建议先试几页。 |
 | **订阅服务（实验性）** | OpenCode Go | 在「LLM API 配置管理」中填写 Go 专用密钥并选择模型。请先[确认订阅允许文档翻译](https://opencode.ai/docs/console/go/#where-can-i-use-it)，使用会消耗额度。 |
 | **免密钥** | Bing | 原 Bing 和 Bing (Edge) 设置均可沿用，统一使用微软 Edge 翻译接口。请使用配套 Server 和 Python 版引擎。 |
 | **自有 API** | `zhipu` | 推荐 `glm-4.7-flash`（[获取 Key](https://bigmodel.cn/usercenter/proj-mgmt/apikeys) · [官方公告](https://www.zhipuai.cn/zh/news/148)） |
-| **高质量推荐** | `deepseek` | 质量高且支持缓存命中；推荐 `deepseek-v4-flash`（思考开关默认关闭，需 `pdf2zh_next >= 2.9.0`） |
+| **自备 API 翻译论文** | `deepseek` | 质量高且支持缓存命中；推荐 `deepseek-v4-flash`（思考开关默认关闭，需 `pdf2zh_next >= 2.9.0`） |
 | **OpenAI 兼容接口** | `openailiked` / 自定义服务 | 填写支持 OpenAI 格式的服务地址（如火山引擎 `https://ark.cn-beijing.volces.com/api/v3`） |
-| **其他常用** | `AliyunDashScope` / SiliconFlow（`silicon`） / `google` | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`；`bing/google` 易限流，并发请设 ≤ 2 |
+| **其他自有 API** | `AliyunDashScope` / SiliconFlow（`silicon`） | 硅基流动 URL 填 `https://api.siliconflow.cn/v1`。 |
+
+**近期暂不推荐以下两项**，已经在用的朋友可以先切换到上表中的其他服务。
+
+- **SiliconFlow Free（`siliconflowfree`）**　近期有较多限流反馈，可能长时间重试或漏译。这项免 Key 服务仅支持 `pdf2zh_next`，由[硅基流动](https://www.siliconflow.cn/)、[pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [BabelDOC](https://github.com/funstory-ai/BabelDOC) 联合提供。使用自己 API Key 的 SiliconFlow（`silicon`）不在这条提醒范围内。
+- **Google（`google`）**　近期有用户反馈连接异常，建议暂时换用其他服务。
+
+<a id="hymt-local"></a>
 
 ### 在本机用混元翻译
 
@@ -548,17 +565,37 @@ python server.py --enable_venv=False
 
 ### 根据当前 Server 版本更新
 
-版本号在 Server 启动窗口顶部。等翻译结束后再更新，已有配置、译文和日志留在原目录。
+先等翻译结束，在 Server 窗口顶部查看版本号。**无需逐个安装中间版本。**
 
-- **4.3.4 及以后**：在平时使用的文件夹里双击 `Update-Server.cmd`（macOS 用 `Update-Server.command`，Linux 运行 `sh ./Update-Server.command`）。正常启动时也会检查更新。
-- **4.3.3**：关闭旧窗口，照常双击 **Start-Server**，发现新版后输入 **Y** 并回车。若看到要求粘贴路径的提示，关闭该窗口，改用 **Start-Server**。下载失败也可以用下面的方法。
-- **4.1.9、4.2.x、4.3.0～4.3.2**：旧启动器只显示通知。按下面三步升级一次即可，无需逐个安装中间版本。
+**4.3.3 及以后**
 
-1. **保留旧 Server 窗口**。从 [发布页](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest) 下载新版 `server.zip`，完整解压到另一个文件夹。
-2. 双击**新版**里的 `Update-Server.cmd` 或 `Update-Server.command`。新版的 Start-Server 也能识别正在运行的旧版。
-3. 核对新窗口显示的旧版本和目录。关闭旧 Server 窗口，保留新窗口，在新窗口输入 **Y** 并回车。如果没有看到原目录，先确认旧 Server 正在本机运行。
+1. 关闭 Server 窗口，双击平时使用的 **Start-Server**。4.3.3 用户如果看到要求粘贴路径的提示，请关闭该窗口，改用 **Start-Server**。
+2. 发现新版后输入 `Y` 并回车，等待新版在原窗口启动。输入 `N` 或直接回车可暂时保留当前版本。
+3. 从 4.3.4 起，也可以直接在平时使用的文件夹里双击 `Update-Server.cmd`（macOS 用 `Update-Server.command`，Linux 运行 `sh ./Update-Server.command`）。
 
-以后继续用原来的启动入口。在 **Zotero → 工具 → 插件** 中同步更新插件，打开插件设置点击「检查连接」。使用本地混元时，选择 `pdf2zh_next` 的 Python 引擎和 `Hy-MT3` 本地服务。
+**4.3.2 及以前，或自动更新失败（推荐换新文件夹）**
+
+部分旧版只提示发现新版本，不会询问是否更新。按下面三步操作即可。
+
+1. 关闭旧 Server 窗口。
+2. 从[发布页](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest) 下载新版 `server.zip`，完整解压到**新文件夹**，不要覆盖旧目录。
+3. 双击新文件夹里对应系统的 [Start-Server 启动文件](#start-server)。首次启动可能需要重新准备依赖。以后从新文件夹启动，使用快捷方式的朋友记得更新快捷方式。
+
+原有的 Server 配置、译文和日志仍在旧文件夹中，不会自动搬到新目录。请先保留旧文件夹，确认新版正常工作。
+
+**最后更新 Zotero 插件**　打开 **Zotero → 工具 → 插件**，安装同版 XPI，再到 PDF2zh 设置里点击「检查连接」，核对 Server 版本。
+
+<a id="in-place-update"></a>
+
+### 可选：保留旧目录和快捷方式
+
+从 **4.1.9～4.3.2** 升级且想继续使用原目录时，可用下面的方法代替换新文件夹。只有这种方式需要同时打开两个窗口。
+
+1. **保持旧 Server 运行**。把新版 `server.zip` 完整解压到另一个文件夹。
+2. 双击新版里的 `Update-Server.cmd` 或 `Update-Server.command`，也可以使用新版 Start-Server。等待新窗口显示旧版目录。
+3. 确认目录无误，关闭旧 Server 窗口，在**新窗口**输入 `Y` 并回车。如果没有识别到原目录，先确认旧 Server 正在本机运行。
+
+完成后继续用原来的快捷方式启动，同步更新 Zotero 插件并检查连接。
 
 ### 更新中断怎么办？
 
@@ -657,11 +694,9 @@ python update_packages.py
 
 - **没配 API 能用吗？**
 
-  `pdf2zh_next` 下可以用 `siliconflowfree`。
+  可以。用 Python 版 `pdf2zh_next`，普通论文可先试 **Hybrid Free**。如果不希望文字发送到在线服务，请在本机运行 Server，单独选择[本地混元](#hymt-local)。
 
-  这是免 Key 服务，仅支持翻译引擎 pdf2zh_next，由[@硅基流动](https://www.siliconflow.cn/)、[@pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 和 [@BabelDOC](https://github.com/funstory-ai/BabelDOC)联合提供服务。
-
-  此服务可能会存在漏翻译的情况，如果需要高质量翻译请优先选择其他服务。
+  近期 **SiliconFlow Free 和 Google 暂不推荐**。免费服务可能限流或漏译，建议先试一两页，对照原文检查结果。更多选择见[翻译服务怎么选](#services)。
 
 - **Token 消耗多**
 
@@ -702,7 +737,7 @@ python update_packages.py
 ### 提问前，请先做这几件事
 
 1. 查一下[常见问题](#faq)和[已有 Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)，重复问题可能不再回复。
-2. 打开 Server 网页，找到失败的那次任务，复制对应日志。
+2. 打开 Server 网页的「翻译任务」，找到失败的那篇 PDF，点击「复制本次日志」。也可以在 `server/logs/server.log` 中按失败时间查找完整记录。
 3. 如果启动就失败了，请把终端里第一条具体报错及前后几行保存为 txt。
 4. 分享前遮住 API Key、Token、文件名、论文内容和个人路径。
 
