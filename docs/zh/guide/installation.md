@@ -221,7 +221,7 @@ https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-p
 3. 安装后重启 Zotero；
 4. 打开 Zotero 设置，选择「Zotero PDF2zh」；
 5. Python Server IP 保持 `http://127.0.0.1:8890`（除非您自己修改过地址），点击“检查连接”。
-6. 保持默认引擎 `pdf2zh_next` 和免 Key 服务 `siliconflowfree`，右键一份论文的原文 PDF，选择“PDF2zh → 翻译PDF”。完成后在论文条目下查看结果附件。
+6. 选择 `pdf2zh_next` 引擎和 Hybrid Free 服务，右键一份论文的原文 PDF，选择“PDF2zh → 翻译PDF”。完成后在论文条目下查看结果附件。
 
 ## 10. 默认启动参数
 

@@ -10,7 +10,7 @@
 
 1. **准备运行环境。** 检查 Zotero 已启用插件，并找到配套的官方 Server。本地新装优先运行完整解压目录里的 Start-Server 启动器，由它准备 uv、Python 3.12 和 Server 依赖，不要另写一套安装或启动脚本。已有可用 Conda 环境就沿用。看到监听地址即可进入下一步，无需等待后台资源准备完成。使用已有远程 Server 的用户直接核对服务地址，Docker 用户核对已有容器。安装或依赖报错先查 [关于环境](./faq/environment.md)。
 2. **确认插件连的是这个 Server。** 对照启动日志和 Zotero 设置里的完整地址，让用户点「检查连接」。本机默认端口是 8890，自定义端口要两端一致，Docker 以映射到主机的端口为准。若刚改过启动入口或代理，查监听 PID 和启动时间，确认接收请求的确实是预期进程。连接失败或复用了旧实例，查 [关于网络](./faq/network.md)。
-3. **选择翻译服务和阅读选项。** 默认用 `pdf2zh_next + siliconflowfree`，可以免 Key 试译。主动带用户认一次自有 API 的配置入口：愿意用自己账号的，按下文选智谱免费 API、DeepSeek 或硅基流动，让用户在 Zotero 里亲自输入 Key，选模型并激活配置；想先免费体验的就继续。确认目标语言，以及想看单语译文还是双语对照。配置问题查 [关于翻译服务](./faq/translation-service.md)。
+3. **选择翻译服务和阅读选项。** 保留用户已有的服务设置。首次免费试译可选 `pdf2zh_next + Hybrid Free`。如需 API，由用户在 Zotero 中填写 Key，选择模型并激活配置。确认目标语言，以及想看单语译文还是双语对照。配置问题查 [关于翻译服务](./faq/translation-service.md)。
 4. **让用户亲手发起一次翻译。** 用一页可选中文字的无敏感英文 PDF，在 Zotero 展开条目，右键原文 PDF 附件，点「PDF2zh → 翻译PDF」。Agent 看当前 Server 有没有收到这次任务，记下时间或任务 ID。没有新任务就回查所选附件、右键菜单和第 2 步的地址；已有任务就跟踪它。菜单问题查 [关于插件功能](./faq/plugin-features.md)。
 5. **观察首次资源准备。** 4.3.0 在托管模式启动后后台准备默认 pdf2zh_next 环境并预热 BabelDOC 资源；首个任务等待同一准备过程。4.2.0 仍可能在首次任务才准备资源。缓存完整时只做本地校验；预热不使用 API，也不需要试译来触发下载。观察本次日志、下载字节或缓存文件大小；仍在增长就等候。下载失败时，看具体资源、错误和运行中 Server 使用的网络、代理及缓存目录，先查 [关于网络](./faq/network.md)。只有日志已进入服务商请求并报认证、限流或额度错误时，才回到第 3 步查对应账号。
 6. **确认翻译正常结束。** 对照同一任务的结束状态，让用户在原 Zotero 条目下打开这次新增的附件，检查译文语言、所选布局，以及页面有无异常彩框。引擎完成但条目下没有新附件，就查本次输出文件和导入记录；有附件但效果异常，查 [关于翻译效果](./translation-options.md)。这一步通过后，再和本地用户验证下次双击启动的图标。
@@ -29,7 +29,7 @@
 
 1. **安装目录和空间。** 确认压缩包已完整解压，能在同一层找到 `server.py` 和 `requirements.txt`。用平常启动 Server 的账号在该目录创建并删除一个临时文件，再检查安装盘和用户缓存所在盘的剩余空间。Windows 的 C 盘和 D 盘都可以；优先选长期保留、当前用户可写的目录。若只有桌面图标启动失败，对照图标的工作目录、带空格路径的引号和工具路径。换目录时记得更新图标。[权限问题](./faq/environment.md#权限问题)
 2. **分段测网络。** 从 Zotero 所在电脑访问已配置的 Server；从实际下载文件的机器访问发行包地址，确认响应能作为 ZIP 打开。依赖安装失败时，在运行 Server 的环境里执行 `python manage_packages.py network` 检查 Python 包源。字体、模型和翻译 API 各有自己的地址，哪个阶段报错就测哪个地址。Docker 或远程部署要在对应容器或主机里复测；记录失败的域名、超时或 HTTP 状态即可。[网络 FAQ](./faq/network.md)
-3. **按所选服务查账号。** 用 `pdf2zh_next + siliconflowfree` 可跳过密钥和余额检查。用自己的 Key 时，核对当前引擎的服务、已激活的配置、Base URL 和模型。请用户在服务商控制台确认该项目有可用额度、模型已开通，密钥由用户在插件内填写。模型列表能加载时，再按第 4 步用一页原文验证实际翻译。[服务配置](./configuration.md)
+3. **按所选服务查账号。** 用 `pdf2zh_next + Hybrid Free` 可跳过密钥和余额检查。用自己的 Key 时，核对当前引擎的服务、已激活的配置、Base URL 和模型。请用户在服务商控制台确认该项目有可用额度、模型已开通，密钥由用户在插件内填写。模型列表能加载时，再按第 4 步用一页原文验证实际翻译。[服务配置](./configuration.md)
 
 ### 下载配套文件
 
@@ -85,7 +85,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 
 | 用户想怎么用 | Agent 在 Zotero 里怎么做 |
 | --- | --- |
-| 先免费翻一篇 | 在「Zotero PDF2zh」设置选择引擎 `pdf2zh_next`，翻译服务选 `siliconflowfree`（SiliconFlow Free），保留默认请求速率，直接试一页。这个免 Key 服务仅供该引擎使用；遇到限流或漏译，再介绍自有 API。 |
+| 先免费翻一篇 | 选择 `pdf2zh_next` 和 Hybrid Free，用一页不含敏感信息的 PDF 试译。免费池会向在线服务发送待译文字。仅限本机处理时，请在本机启动 Server 并单独选择混元。 |
 | 想用自己的免费 API | 推荐试用智谱 `glm-4.7-flash`。带用户注册 BigModel 并创建 API Key，让用户在插件的 `zhipu` 配置中亲自填写 Key，模型填 `glm-4.7-flash`，激活并保存，然后在翻译服务下拉框选择 `zhipu`。免费 API 同样需要 Key；QPS 和并发按账号实际限制设置，再试译一页。[官方免费公告](https://www.zhipuai.cn/zh/news/148) · [开放平台](https://bigmodel.cn/) |
 | 用自己的 DeepSeek 账号 | 帮用户打开官方开放平台，请用户登录、创建 API Key，再在插件内填写。在编辑器选 `deepseek`，保留插件预设地址 `https://api.deepseek.com/v1`。先选账号当前可调用的 Flash 模型；普通翻译沿用默认关闭思考。模型 ID 和计费以平台当前说明为准。[创建 Key](https://platform.deepseek.com/api_keys) · [官方 API 说明](https://api-docs.deepseek.com/zh-cn/) |
 | 用自己的硅基流动账号 | 帮用户打开官方 API 密钥页创建 Key。在编辑器选 `silicon`（SiliconFlow），Base URL 填 `https://api.siliconflow.cn/v1`，从账户可用的对话模型中选一个，保留完整模型 ID。翻译服务也选 `silicon`；若仍选 `siliconflowfree`，这次翻译就没有使用用户刚配的账号。[创建 Key](https://cloud.siliconflow.cn/account/ak) · [官方快速开始](https://docs.siliconflow.cn/docs/userguide/quickstart) |
@@ -155,7 +155,7 @@ conda run --no-capture-output -n zotero-pdf2zh-server python server.py --env_too
 | Server 重启后进度停住，或仅部分设置失效 | 先查任务记录、结果目录及本次服务选项，再决定是否需要重试。 | [已知问题与处理建议](./faq/plugin-features.md#known-issues) |
 | 获取模型或试译时，模型服务域名解析失败、连接超时或 TLS 报错 | 从报错的那一端检查 Base URL、域名、代理和证书。Zotero 编辑器获取模型列表和 Server 调用翻译 API 可能经过不同的网络；用出错的一端复测。 | [网络 FAQ](./faq/network.md) |
 | API 返回 401、无效密钥，或 403、模型无权限 | 看服务商返回的错误正文。认证失败时，请用户在当前账号的官方控制台确认 Key 有效，并在正确的激活配置中重填；权限错误或模型不存在时，核对账号、模型完整 ID 和访问权限。 | [翻译服务 FAQ](./faq/translation-service.md) |
-| API 明确提示余额不足、额度耗尽或欠费 | 让用户核对对应 API 账号或项目的余额、赠送额度有效期和用量限制。暂停批量重试。由用户选择充值、调整额度，或切到 `pdf2zh_next + siliconflowfree`；再用同一页验证。 | [服务选择与配置](./configuration.md) |
+| API 明确提示余额不足、额度耗尽或欠费 | 让用户核对对应 API 账号或项目的余额、赠送额度有效期和用量限制。暂停批量重试。由用户选择充值、调整额度，或切到 `pdf2zh_next + Hybrid Free`；再用同一页验证。 | [服务选择与配置](./configuration.md) |
 | 报 429，或免费服务偶尔漏译 | 先看返回正文。若是频率限制，按服务商给出的等待时间重试，降低 Next 的 QPS；若明确是额度耗尽，按上一行处理。若短文已译完但正文有漏译，用同一页对比用户选定的其他服务。 | [翻译服务 FAQ](./faq/translation-service.md) |
 | 显示完成但找不到译文、布局不对、裁剪操作被拒 | 核对任务结果、勾选的输出、原条目下附件和实际输入类型。改语言或模型后重译要回到原文 PDF。 | [翻译选项](./translation-options.md) · [插件功能 FAQ](./faq/plugin-features.md) |
 

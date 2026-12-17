@@ -17,22 +17,33 @@
 
 在 Zotero 中使用 [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)、[PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 或 [Wenyi](https://github.com/BigDawnGhost/wenyi) 翻译 PDF，支持批量翻译、双语对照、双栏裁剪及自定义术语表。
 
-**下载**　[Zotero 插件（.xpi）](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [Server（.zip）](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip)　｜　[安装说明](#quick-start) · [版本更新](#update) · [目录](#contents)
+</div>
 
-[项目文档](https://zotero-pdf2zh.github.io/) · [English guide](https://zotero-pdf2zh.github.io/en/) · [开发者指南](CONTRIBUTING.md) · [与 Omni Translate 的功能对照](./docs/zh/guide/compatibility.md)
+<a id="agent-install"></a>
+
+**用 AI 安装或更新**　将下面这段话复制给能操作电脑的 AI 助手。
+
+```text
+请按项目 README 帮我安装或更新 Zotero PDF2zh。
+https://github.com/guaguastandup/zotero-pdf2zh
+先检查已有安装，保留原来的设置和译文。请使用同一官方版本的插件和 Server。
+本机安装请用 Start-Server 启动。检查连接后，和我确认翻译服务。
+如需 API Key，由我在 Zotero 中填写。
+用一页不含敏感信息的 PDF 试译，确认 Zotero 中能打开译文，并告诉我下次如何启动。
+```
+
+[手动安装](#quick-start) · [更新旧版](#update) · [问题排查与 QQ 群](#community) · [项目文档](https://zotero-pdf2zh.github.io/) · [目录](#contents)
+
+**下载**　[Zotero 插件（.xpi）](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [Server（.zip）](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) · [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh)
 
 [English](./i18n/README.en.md) · [日本語](./i18n/README.ja.md) · [한국어](./i18n/README.ko.md) · [Italiano](./i18n/README.it.md) · [Français](./i18n/README.fr.md)
-
-插件界面支持中、英、日、韩、法五种语言，Server 监控页和文档站支持中英文。
-
-</div>
 
 <a id="community"></a>
 
 ## 问题排查与 QQ 交流群
 
-- 请先查阅[常见问题](#faq)，或在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 中搜索报错信息。安装及环境配置问题也可以参考 [AI 辅助安装](#agent-install)。
-- 群内提问请先阅读群公告，提供**插件和 Server 版本、操作步骤、插件设置截图及完整日志（.txt）**。请隐去密钥和个人信息。[日志获取方式及提问格式](#asking)
+- 请先查阅[常见问题](#faq)，或在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues) 中搜索报错信息。也可以将隐去密钥和个人信息的完整日志交给 AI 排查。
+- 群内提问请先阅读群公告，提供**插件和 Server 版本、操作步骤、插件设置截图及完整日志（.txt）**。分享前请隐去密钥和个人信息。[日志获取方式及提问格式](#asking)
 - 插件和 Server 均可免费下载。第三方收费安装、修改版及整合包的售后请联系收款方。[关于二次开发、倒卖与售后](#distribution)
 
 **QQ 交流群**　入群口令 `github`。建议优先加入 **14 群**，其他群有空位时也可加入。
@@ -55,8 +66,8 @@
 - **翻译服务**　[服务对照表](#services) · [API 配置](#填写并激活自己的-api) · [DeepSeek 与硅基流动](#paid-api) · [本地混元](#hymt-local)
 - **翻译选项**　[引擎对比](#engines) · [术语表、参考文献、表格与公式](#reading-options) · [附件标题](#attachment-title)
 - **插件使用**　[右键菜单](#modes) · [进度与取消](#progress) · [设置及监控页面](#screenshots)
-- **其他安装方式**　[AI 辅助安装](#agent-install) · [快捷方式与端口](#shortcuts) · [uv](#uv) · [Conda](#conda) · [启动参数](#arguments)
-- **部署与维护**　[Docker](#docker) · [Homebrew](#homebrew) · [Windows EXE](#winexe) · [自管环境](#manual-env) · [原位更新](#in-place-update) · [依赖更新](#dependencies)
+- **其他安装方式**　[快捷方式](#shortcuts) · [uv](#uv) · [Conda](#conda) · [Docker](#docker) · [部署与维护文档](#arguments)
+- **开发文档**　[开发者指南](CONTRIBUTING.md) · [与 Omni Translate 的功能对照](./docs/zh/guide/compatibility.md) · [English guide](https://zotero-pdf2zh.github.io/en/)
 - **常见问题**　[连接与下载](#network) · [Windows 环境](#environment) · [翻译效果](#quality) · [提问须知](#asking) · [QQ 交流群](#community)
 - **支持项目**　[致谢与贡献](#thanks) · [如何赞助](#support) · [邀请链接](#invites) · [赞助者名单](#sponsors) · [开源协议](#license)
 
@@ -66,45 +77,41 @@
 
 ## 安装说明
 
-支持 Zotero 7–11 桌面版。首次安装请下载[同一版本](https://github.com/guaguastandup/zotero-pdf2zh/releases)的插件和 Server。已有远程 Server 的用户只需安装插件并[配置连接](#try-translate)。
+适用于 Zotero 7–11 桌面版。已有远程 Server 的用户只需安装插件，在第三步填写服务器地址。
 
 <a id="download"></a>
 
-### 第一步　下载并安装插件和 Server
+### 第一步　安装插件，解压 Server
 
-1. 下载 [zotero-pdf-2-zh.xpi](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)，**无需解压**。
-2. 在 Zotero 中打开 **工具 → 插件**，将 `.xpi` 文件拖入窗口安装。若安装后未显示 PDF2zh 设置页，请重启 Zotero。
-3. 下载 [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip)，**完整解压**。
+从[同一发行版](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest)下载以下两个文件。
 
-备用下载　[Server 4.3.5](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.5/server.zip) · [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh/raw/main/server.zip)（镜像可能有延迟，请核对版本）。
+- **[zotero-pdf-2-zh.xpi](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)**　打开 Zotero 的「工具 → 插件」，将文件拖入窗口安装，无需解压。
+- **[server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip)**　完整解压。
 
 <a id="start-server"></a>
 
 ### 第二步　启动 Server
 
-在解压后的 `server` 目录中，双击对应系统的启动文件。
+双击对应系统的启动文件。
 
-| 操作系统 | 启动文件 |
+| 系统 | 启动文件 |
 | --- | --- |
 | Windows | `Start-Server-Windows.cmd` |
 | macOS | `Start-Server-macOS.command` |
 | Linux | `Start-Server-Linux.desktop` |
 
-- 首次启动会自动安装 uv、Python 3.12 及相关依赖。**翻译期间请保持 Server 窗口打开。**
-- Linux 用户请按提示允许执行。若桌面环境不支持双击启动，可在该目录执行 `sh ./Start-Server-macOS.command`。
-- 若提示 Server 已在运行，请核对版本和端口。版本一致时可关闭新窗口，继续使用原服务。
+首次启动会自动安装依赖。**翻译期间请保持 Server 窗口打开。**
 
 <a id="try-translate"></a>
 
-### 第三步　Zotero 插件设置
+### 第三步　设置并试译
 
-1. 打开 **Zotero 设置 → PDF2zh**（macOS 使用 `Cmd + ,`，Windows / Linux 使用 `Ctrl + ,`）。
-2. 在 **Python Server IP** 中填写终端显示的地址，点击 **检查连接**。本机默认为 `http://127.0.0.1:8890` 或 `http://localhost:8890`。连接失败请[检查端口](#network)。
-3. **翻译引擎**建议选择 `pdf2zh_next`。请参照[下表](#services)选择**翻译服务**。
-4. 设置源语言、目标语言及输出格式。`Mono` 为纯译文，`Dual` 为双语对照。
-5. 右键点击论文条目或 PDF 附件，选择 **PDF2zh → 翻译PDF**。翻译完成后，译文会自动添加到原条目下。
+1. 打开 Zotero 的「设置 → PDF2zh」，点击「检查连接」。[连接失败时如何排查](#network)
+2. 设置源语言和目标语言。首次试译可选择 `pdf2zh_next` 引擎和 [Hybrid Free](#services) 服务。
+3. 选择输出格式。`Mono` 为纯译文，`Dual` 为双语对照。
+4. 右键原文 PDF，选择「PDF2zh → 翻译PDF」。完成后在原条目下打开译文附件。
 
-首次翻译可能需要下载字体和版面模型。资源准备期间无需重复提交，此过程不消耗翻译额度。
+首次翻译可能需要下载字体和模型，请勿重复提交。
 
 <a id="services"></a>
 <a id="翻译服务怎么选"></a>
@@ -167,53 +174,15 @@
 
 <a id="在本机用混元翻译"></a>
 
-### 腾讯混元 Hy-MT3 本地部署
+### 腾讯混元 Hy-MT3 本地翻译
 
-在 `pdf2zh_next` 中选择 **腾讯混元 Hy-MT3（本地）**。请在 Server 所在磁盘预留至少 **2.2 GB** 空间，首次建议单篇试译 1–2 页。
+在 `pdf2zh_next` 中选择「腾讯混元 Hy-MT3（本地）」。模型运行在 Server 所在的电脑上。使用远程 Server 时，PDF 会上传到该服务器。
 
-混元在 Server 所在电脑上运行，单独使用时不会切换到在线服务。使用远程 Server 时，PDF 会上传到该服务器。支持导入 CSV 术语表，自动术语提取已关闭。
+- **首次使用**　Server 自动下载[模型](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)和 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13358)。请预留至少 2.2 GB 磁盘空间和 4 GiB 可用内存，解析 PDF 还需额外内存。
+- **并发设置**　建议先将 QPS 和 Pool Size 均设为 `1`，试译一两页后逐步调高。Pool Size 为 `0` 时自动调节。内存紧张时，Server 会降低实际并发，保留已保存的设置。
+- **连续翻译**　多篇论文可共享同一个模型。默认空闲 3 分钟后释放，也可在网页「翻译任务」中手动释放。
 
-#### 模型下载与复用
-
-- Server 会将[混元翻译模型](https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF)和 [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 运行包下载到 `server/hymt-local/`，合计约 1.93 GB。下载中断可以重试。
-- 连续翻译时，配置相同且内存充足可复用已加载的模型。空闲 3 分钟或可用内存不足时自动释放。
-- 更换 Server 目录时，可以在关闭 Server 后一起复制 `hymt-local/`。
-
-#### 下载失败的处理方法
-
-模型约 1.91 GB，运行包约 15–31 MB。
-
-- 官方 GitHub 下载失败时，Server 通过 gh-proxy.com 重试公开运行包，始终校验固定的 SHA-256。设置 `ZOTERO_HY_OFFICIAL_ONLY=1` 可停用代理。
-- 如仍无法下载，请在能联网的设备上按终端给出的地址下载 [llama.cpp b13358](https://github.com/ggml-org/llama.cpp/releases/tag/b13358) 对应的压缩包，保留原文件名，直接放进 `server/hymt-local/`，无需解压。
-
-  Windows x64 优先使用 `llama-b13358-bin-win-vulkan-x64.zip`，CPU 备用包为 `llama-b13358-bin-win-cpu-x64.zip`。
-
-- 也可以从另一台相同平台的电脑仅复制模型和运行包，Server 会校验后复用。
-
-#### 并发与内存
-
-本地推理对 CPU、GPU 和内存占用较高，建议根据实际负载逐步提高并发。
-
-| 参数 | 含义 | 默认值 | 初次试译建议 |
-| --- | --- | --- | --- |
-| QPS | 每秒请求上限 | `10` | `1` |
-| Pool Size | 并发段落数 | `0`（自动） | `1` |
-
-- **自动调节**　Pool Size 填 `0` 时先用 1–2 路，再按实际吞吐量调速。填正整数可自定并发上限。
-- **资源保护**　Server 会根据可用内存和设备余量调整本次并发，不修改已保存的设置。
-- **内存要求**　首次加载至少需要 4 GiB **可用系统内存**，解析 PDF 另需内存。Windows 同时检查系统提交余量。
-- **内存保护**　从 4.3.5 起，Windows 会为 PDF 解析预留内存。单篇任务在首次推理前触发保护时，符合条件的任务会释放多路模型，改为单路重试一次。若仍提示内存不足，请关闭占用内存较多的程序后单篇重试。
-- **多篇论文**　同一 Server 的多篇论文按段落轮流使用同一个模型。网页「翻译任务」可查看推理槽位、排队数和近期原文字符吞吐量，空闲时可以手动释放模型。并行论文数量默认仍为 1。
-
-#### 硬件加速与运行日志
-
-- **Windows** 优先尝试 Vulkan 显卡加速，首次检测会下载对应的运行包。若未检测到可用内存至少 3 GiB 的显卡，或显卡运行包下载、校验、启动失败，会尝试使用 CPU。可在启动前设置 `ZOTERO_HY_DEVICE=cpu` 跳过检测。
-- **Linux** 使用 CPU。
-- **CPU 线程**　CPU 默认使用 2 个推理线程。可在启动前通过环境变量 `ZOTERO_HY_THREADS` 指定 1 到 6 个线程，实际数量不超过可用逻辑处理器数。
-
-终端中的 `Hy-MT3 #12 · 350 chars · 8.2s` 表示第 12 次请求处理了 350 个字符，耗时 8.2 秒。
-
-运行包按系统选择，支持 Apple 芯片 Mac、Windows 和 Linux 的 x64 或 ARM64，独立版翻译 EXE 暂不支持。
+支持 Apple 芯片 Mac、Windows 和 Linux。Windows 优先尝试 Vulkan 加速，无可用显卡时使用 CPU。[混元与免费池设置](./docs/zh/guide/configuration.md#hybrid-free-免费池实验性)
 
 ---
 
@@ -307,10 +276,10 @@
 
 | 选项 | 适用场景与效果 | 效果示例 |
 | --- | --- | --- |
-| **翻译PDF** | 按设置生成纯译文（mono）或双语（dual）附件 | <img src="./images/image3.png" width="240" /> |
-| **裁剪PDF** | 在页面中线竖向裁开并上下拼接，**适合手机/平板阅读** | <img src="./images/image4-1.png" width="240" /> |
+| **翻译PDF** | 按设置生成纯译文（mono）或双语（dual）附件 | <img src="./images/image3.png" alt="纯译文" width="240" /> |
+| **裁剪PDF** | 将双栏论文拆成单栏，方便在手机上阅读 | <img src="./images/image4-1.png" alt="单栏裁剪" width="240" /> |
 | **双语对照** | 左原文、右译文并排显示（可勾选“译文页在前”交换） | <img src="./images/image4-3.png" alt="双语对照效果预览" width="240" /> |
-| **双语对照（裁剪后拼接）** | 专为**双栏论文**设计：先拆单栏再左右对照拼接 | <img src="./images/image4-2.png" width="240" /> |
+| **双语对照（裁剪后拼接）** | 将双栏论文拆成单栏后，左右对照原文和译文 | <img src="./images/image4-2.png" alt="裁剪后双语对照" width="240" /> |
 
 <a id="progress"></a>
 
@@ -327,137 +296,69 @@
 
 ### 插件设置与 Server 监控页面
 
+下图以开发版插件的 Hybrid Free 设置为例。
+
 <div align="center">
-  <img src="./images/preference.png" width="560" alt="Zotero 插件设置页面" /><br>
-  <small>Zotero 插件设置页面</small><br><br>
-  <img src="./images/html2.png" width="420" alt="Web 实时翻译进度" />
-  <img src="./images/html3.png" width="420" alt="Web 历史记录与下载" /><br>
-  <small>浏览器访问 Server 实际地址（默认 <code>http://127.0.0.1:8890</code>）查看实时翻译进度、配置与历史记录</small>
+  <img src="./images/preference.png" width="720" alt="Zotero 设置中选择 pdf2zh_next 和 Hybrid Free" />
 </div>
+
+| Server 翻译任务 | 翻译历史与下载 |
+| --- | --- |
+| ![查看任务进度及日志](./images/html2.png) | ![查看翻译历史及下载译文](./images/html3.png) |
 
 [返回目录](#contents)
 
 ---
 
-<a id="launcher"></a>
+<a id="update"></a>
+<a id="in-place-update"></a>
 
+## 版本更新
+
+**更新 Zotero 插件不会自动更新 Server。** 请在翻译结束后，按 Server 窗口顶部显示的版本更新。部分旧版只通知有新版本，不会询问是否更新。
+
+| 当前 Server 版本 | 更新方法 |
+| --- | --- |
+| 4.3.3 及以上 | 关闭 Server，重新双击平时使用的 `Start-Server`。提示更新时输入 `Y` 并回车 |
+| 4.3.2 及以下，或自动更新失败 | 关闭旧 Server，下载新版 [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip)，完整解压到**新文件夹**，双击[启动文件](#start-server) |
+
+换目录时请保留旧文件夹，原有配置、译文和日志仍在其中。如需在原目录更新，参见[旧版升级说明](./docs/zh/guide/installation.md#根据当前-server-版本更新)。
+
+1. 将与 Server 版本相同的[插件文件](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi)拖入 Zotero 的「工具 → 插件」窗口。
+2. 打开「设置 → PDF2zh」，点击「检查连接」，确认插件和 Server 版本一致。
+
+[查看各版本更新日志](https://github.com/guaguastandup/zotero-pdf2zh/releases)
+
+---
+
+<a id="launcher"></a>
 <a id="其他安装和启动方式"></a>
 
-## 其他安装方式与启动参数
+## 其他安装方式
 
-<a id="agent-install"></a>
-
-### AI 辅助安装
-
-可将以下提示词发送给能操作本机的 AI Agent。
-
-> 请先读官方指南 https://zotero-pdf2zh.github.io/zh/guide/agent-install.html ，帮我安装或排查 Zotero PDF2zh。保留我已有的设置，只使用官方发布包和文档支持的配置，不开启调试模式，不改 Server 或引擎源码。
->
-> 1. 检查环境，安装同一版本的插件和 Server。本机安装请使用随包提供的 Start-Server 启动文件。
-> 2. 核对插件连接的地址与实际服务版本。如更换过启动方式，请确认当前端口对应的进程。
-> 3. 按我的阅读习惯选择翻译服务和输出格式。如需 API Key，由我自行输入。
-> 4. 检查连接，用一页不含敏感信息的 PDF 试译。
-> 5. 观察首次资源准备和任务进度。如有报错，按项目 README 从第一个失败环节排查。
-> 6. 在原条目下打开译文，确认文字和版式正常。本机部署请帮我创建并验证下次能用的双击启动快捷方式。
-
-### 启动器与依赖下载
-
-- **uv**　优先用电脑上已有的版本。找不到时，从 astral.sh 下载到当前目录的 `.launcher-tools`，失败后尝试 `uv.agentsmirror.com`。
-
-- **Python 依赖**　先用已有配置，失败后依次尝试清华、中科大和官方 PyPI。不会修改系统默认包源或 shell 配置。
-
-- **字体和模型**　由 BabelDOC 单独下载。切换 PyPI 镜像不影响这部分下载，也不改变翻译 API 地址。
+已用 `Start-Server` 正常启动的用户可跳过本节。
 
 <a id="shortcuts"></a>
 
-### 建立快捷方式
+### 桌面快捷方式
 
-启动文件需要和 `server.py`、`requirements.txt` 放在一起。只把快捷方式放到桌面。
-
-| 系统 | 推荐做法 |
-| --- | --- |
-| Windows | 右键 `Start-Server-Windows.cmd`，选择「发送到 → 桌面快捷方式」。部分系统需先点「显示更多选项」 |
-| macOS | 在 Finder 选中 `Start-Server-macOS.command`，按 `Cmd + L` 制作替身，把替身拖到桌面 |
-| Linux | 用桌面环境提供的快捷方式，目标指向解压目录里的启动器，并允许执行 |
-
-如需自己写启动脚本，下面两种写法都调用随包的启动器。将示例路径换成自己的目录。
-
-**Windows** 可将下面两行保存为桌面上的 `PDF2zh.cmd`。
-
-```bat
-@echo off
-call "D:\PDF2zh\server\Start-Server-Windows.cmd"
-```
-
-**macOS / Linux** 可将下面一行加入自己的 shell 配置，重新打开终端后运行 `pdf2zh-server`。Linux 也可以直接调用同目录的 `Start-Server.command`。
-
-```sh
-alias pdf2zh-server='sh "$HOME/Applications/PDF2zh/server/Start-Server.command"'
-```
-
-旧版脚本可查阅[安装文档](https://zotero-pdf2zh.github.io/zh/guide/installation.html)和 [2.4.3 归档分支](https://github.com/guaguastandup/zotero-pdf2zh/tree/archive/v2.4.3/2.4.3%20version)。
-
-### 自动寻址和指定端口
-
-- 默认先找已经运行的 PDF2zh 服务，可以复用就不再启动第二个。
-- 如果其他程序占用 8890，启动器会依次尝试 8891–8899。都被占用时，由系统分配空闲端口。
-- 插件在本机默认配置下先检查已保存的地址，失败后再自动查找。仍找不到时，把终端显示的实际地址填到「Python Server IP」。
-
-**指定端口（以 8891 为例）**
-
-1. 在 `server.py` 旁新建 `launcher-port.txt`。
-2. 写入 `8891`，保存后重新启动 Server。命令行启动可直接指定 `--port=8891`。
-3. 将插件地址改成 `http://127.0.0.1:8891`，点击「检查连接」。
-
-手动指定的端口被占用时，请改用空闲端口。移动目录可能影响 uv 环境，Conda 环境则保存在 Conda 自己的目录下。换目录后记得更新快捷方式。
+请将启动文件留在原目录。Windows 用户可右键启动文件，选择「发送到 → 桌面快捷方式」。macOS 用户可在 Finder 中按 `Cmd + L` 制作替身。
 
 <a id="uv"></a>
 
-### 用 uv 手动启动
+### 使用 uv 启动
 
-1. 打开终端，进入解压后的 Server 目录。
-2. 执行 `ls server.py`（Windows 用 `dir server.py`），确认能找到文件。
-3. 已安装 uv 可直接执行下方的「启动 Server」命令。
-
-**安装 uv**
-
-```sh
-# macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-```
-
-```powershell
-# Windows CMD 或 PowerShell
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
-
-若提示找不到 `uv`，先关闭终端再重新打开。如果仍然找不到，可按终端类型临时补充 PATH。
-
-| 终端 | 当前会话的 PATH 设置 |
-| --- | --- |
-| Windows CMD | `set "PATH=%USERPROFILE%\.local\bin;%PATH%"` |
-| Windows PowerShell | `$env:Path = "$env:USERPROFILE\.local\bin;$env:Path"` |
-| macOS / Linux | `export PATH="$HOME/.local/bin:$PATH"` |
-
-**启动 Server**
+已安装 uv 的用户可在 Server 目录运行以下命令。
 
 ```sh
 uv run --no-project --python 3.12 --with-requirements requirements.txt server.py --reuse-running --update-mode=prompt
 ```
 
-需要手动指定清华 PyPI 镜像时，在同一终端先执行对应的一行，再运行上述启动命令。
-
-| 终端 | 当前会话的镜像设置 |
-| --- | --- |
-| Windows CMD | `set "UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple"` |
-| Windows PowerShell | `$env:UV_DEFAULT_INDEX = "https://pypi.tuna.tsinghua.edu.cn/simple"` |
-| macOS / Linux | `export UV_DEFAULT_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple` |
-
 <a id="conda"></a>
 
-### 用 Conda 手动启动
+### 使用 Conda 启动
 
-安装 [Miniconda](https://www.anaconda.com/docs/getting-started/miniconda/install#windows-command-prompt) 后，在 Server 目录执行以下命令。已有可用环境时，跳过创建环境的一行。
+在 Server 目录运行以下命令。下次启动只需激活环境并运行最后一行。
 
 ```sh
 conda create -n zotero-pdf2zh-server python=3.12 -y
@@ -466,195 +367,32 @@ python -m pip install -r requirements.txt
 python server.py --env_tool=conda
 ```
 
-**下次启动**只需要进入 Server 目录，执行下面两行。翻译引擎的依赖由各自的托管环境准备。
-
-```sh
-conda activate zotero-pdf2zh-server
-python server.py --env_tool=conda
-```
-
-<a id="arguments"></a>
-
-### 常用启动参数
-
-将参数追加在 `server.py` 后。例如 `python server.py --port=9999`，此时插件地址填 `http://127.0.0.1:9999`。
-
-| 参数 | 说明 | 默认值 |
-| --- | --- | --- |
-| `--host` | 监听地址（默认仅本机访问。远程部署时显式传 `0.0.0.0` 并注意防火墙） | `127.0.0.1` |
-| `--port` | 服务端口号 | `8890` |
-| `--check_update` | 启动时检查更新 | `True` |
-| `--update_source` | 优先更新源（`github` / `gitee`，失败自动切换另一个） | `gitee` |
-| `--enable_mirror` | 启用 pip 镜像加速 | `True` |
-| `--mirror_source` | 自定义镜像源 URL | `https://mirrors.ustc.edu.cn/pypi/simple` |
-| `--enable_winexe` | 使用 Windows 预编译 exe（需配合 `--winexe_path`） | `False` |
-| `--env_tool` | `auto` 沿用已有 uv 或 Conda 环境，新建时优先 uv | `auto` |
-| `--reuse-running` | 发现已运行的本机 PDF2zh 服务时复用 | 手动启动默认关闭，双击启动器开启 |
-| `--update-mode` | `notify` 仅通知，`prompt` 交互询问，`off` 不检查 | 命令行和双击启动器默认 `prompt`，Docker 默认 `notify` |
-
----
-
 <a id="docker"></a>
 
 ### Docker 部署
-
-1. 运行 `docker version` 和 `docker compose version`，确认两条命令都可用。
-2. 从下面两种方案中选一种。已有源码时跳过 `git clone`，直接进入相应目录。
-
-**方案一 · Server 和引擎分开运行**　由 [@Rosetears520](https://github.com/Rosetears520) 提供，[查看方案一说明](./docker/README.md)。此方案挂载宿主机 Docker 套接字，只在可信主机上使用可信镜像。
-
-```sh
-git clone https://github.com/guaguastandup/zotero-pdf2zh.git
-cd zotero-pdf2zh/docker
-docker pull awwaawwa/pdfmathtranslate-next:latest
-docker compose up -d --build
-docker compose logs --tail=50 pdf2zh-server
-```
-
-**方案二 · 从仓库中的 Server 构建镜像**　由 [@taozhe6](https://github.com/taozhe6) 提供，[查看方案二说明](./docker2/README.md)。默认将译文保存在 `docker2/zotero-pdf2zh/translated/`。
 
 ```sh
 git clone https://github.com/guaguastandup/zotero-pdf2zh.git
 cd zotero-pdf2zh/docker2
 docker compose up -d
-docker compose logs --tail=50
 ```
 
-**启动后检查**
-
-1. 在宿主机浏览器打开 `http://127.0.0.1:8890/health`。
-2. 确认 `status` 为 `ok`，核对版本。
-3. 同一台电脑上的 Zotero 填写 `http://127.0.0.1:8890`，去掉末尾的 `/health`。
-
-另有 [@xucongyong](https://github.com/xucongyong) 提供的社区镜像 [vanxv/zotero-pdf2zh](https://hub.docker.com/r/vanxv/zotero-pdf2zh)。容器内的引擎版本以实际镜像为准。
+本机连接地址为 `http://127.0.0.1:8890`。构建及更新方法见 [Docker 部署指南](./docker2/README.md)。
 
 <a id="homebrew"></a>
-
-### Homebrew / Linuxbrew（macOS / Linux）
-
-使用社区维护的 [NightWatcher314/zotero-pdf2zh-server](https://github.com/NightWatcher314/zotero-pdf2zh-server)，另见 [#187](https://github.com/guaguastandup/zotero-pdf2zh/issues/187)。插件仍然单独安装。
-
-```sh
-brew --version
-brew tap NightWatcher314/formula
-brew info zotero-pdf2zh
-brew install zotero-pdf2zh
-zotero-pdf2zh --port 47700
-```
-
-- 在插件中填写 `http://127.0.0.1:47700`。
-- macOS 用户如需后台运行，先停止前台服务。
-- 执行 `brew services start zotero-pdf2zh`。
-- 用 `brew services list` 查看状态，重新核对端口。
-
 <a id="winexe"></a>
-
-### Windows 预编译 EXE
-
-独立 EXE 自带翻译引擎，仍需启动 Server，部分 Python 增强选项不可用。
-
-1. 按上面的步骤准备好 Server 的 Python 环境。
-2. 从 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 下载带 `with-assets` 的 win64 压缩包。
-3. 解压到 `server/` 目录下。
-4. 将下方示例路径换成实际的 `pdf2zh.exe` 路径，再执行命令。
-
-```shell
-python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0.x.x-win64/pdf2zh/pdf2zh.exe"
-```
-
-如果出现 DLL 报错，请安装 [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
-
+<a id="arguments"></a>
 <a id="manual-env"></a>
-
-### 自行管理翻译环境
-
-建议优先使用托管环境。`pdf2zh_next 2.10.2` 的上游依赖声明与 BabelDOC 0.8.2 存在版本约束差异，项目只对经过验证的组合做兼容处理。
-
-升级请使用 `python update_packages.py --engine pdf2zh_next`，不要只改下面的 BabelDOC 版本号。
-
-如果有明确需要，以下命令仍保留给 **4.2.0 与 BabelDOC 0.7.1** 的手工环境。在独立的 Python 3.12 环境中执行。
-
-```sh
-python -m pip install -r requirements.txt pdf2zh_next==2.10.2 BabelDOC==0.7.1 PyMuPDF==1.28.2 "bitstring>=4.3.0,<5"
-python server.py --enable_venv=False
-```
-
-[返回目录](#contents)
-
----
-
-<a id="update"></a>
-
-## 版本更新
-
-**插件和 Server 均需更新**，无需逐个安装中间版本。请等待翻译结束，在 Server 窗口顶部查看当前版本。
-
-**自动更新（4.3.3 及以后）**
-
-1. 关闭 Server 窗口，双击平时使用的 **Start-Server**。4.3.3 用户如果看到要求粘贴路径的提示，请关闭该窗口，改用 **Start-Server**。
-2. 发现新版后输入 `Y` 并回车，等待新版在原窗口启动。输入 `N` 或直接回车可暂时保留当前版本。
-**手动更新（4.3.4 及以后）**
-
-- Windows 双击 `Update-Server.cmd`。
-- macOS 双击 `Update-Server.command`。
-- Linux 运行 `sh ./Update-Server.command`。
-
-**4.3.2 及以前，或自动更新失败（推荐换新文件夹）**
-
-部分旧版只提示发现新版本，不会询问是否更新。如需保留原目录和快捷方式，请先查看[原位更新](#in-place-update)。
-
-1. 关闭旧 Server 窗口。
-2. 从[发布页](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest) 下载新版 `server.zip`，完整解压到**新文件夹**，不要覆盖旧目录。
-3. 双击新文件夹里对应系统的 [Start-Server 启动文件](#start-server)。首次启动可能需要重新准备依赖。以后从新文件夹启动，如有快捷方式，请同步修改目标路径。
-
-原有的 Server 配置、译文和日志仍在旧文件夹中，不会自动搬到新目录。请先保留旧文件夹，确认新版正常工作。
-
-**最后更新 Zotero 插件**　打开 **Zotero → 工具 → 插件**，安装同版 XPI，再到 PDF2zh 设置里点击「检查连接」，核对 Server 版本。
-
-<a id="in-place-update"></a>
-
-### 原位更新（保留旧目录和快捷方式）
-
-使用 **4.1.9–4.3.2** 的用户如需保留原安装目录，可按以下步骤操作。
-
-1. **保持旧 Server 运行**。把新版 `server.zip` 完整解压到另一个文件夹。
-2. 双击新版里的 `Update-Server.cmd` 或 `Update-Server.command`，也可以使用新版 Start-Server。等待新窗口显示旧版目录。
-3. 确认目录无误，关闭旧 Server 窗口，在**新窗口**输入 `Y` 并回车。如果没有识别到原目录，先确认旧 Server 正在本机运行。
-
-完成后继续用原来的快捷方式启动，同步更新 Zotero 插件并检查连接。
-
-### 更新中断与恢复
-
-- 下载失败、文件校验不通过时，原安装保持不变。原地更新时，如果新版启动检查失败，程序会尝试恢复备份。断电或意外退出后，先重新打开原来的启动文件。
-- Docker 和后台服务不会停下来等待输入。Docker 用户沿用容器更新方式。
-
 <a id="dependencies"></a>
 
-### 托管环境的依赖更新（从 4.3.4 起）
+### 其他部署与维护文档
 
-- 已有的托管 uv 环境更新 pdf2zh_next 时，会在备用目录准备新版，检查通过后切换。
-- 请等任务结束再更新，并为备用环境预留磁盘空间。不要单独移动或删除带 `.alt` 的目录，它可能是正在使用的环境。
-- Conda 和自管环境沿用原有更新方式。
+- [AI 辅助安装与排查](./docs/zh/guide/agent-install.md)
+- [Homebrew / Linuxbrew](./docs/zh/guide/homebrew.md)（[@NightWatcher314](https://github.com/NightWatcher314/zotero-pdf2zh-server)）
+- [Windows 独立 EXE、启动参数和自管环境](./docs/zh/guide/installation.md)
+- [翻译引擎依赖更新](./docs/zh/guide/package-update.md) · [BabelDOC 0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)
 
-需要手动检查或更新时，在 Server 目录用能运行 Server 的 Python 环境执行。使用启动器的新用户通常无需运行这些命令。
-
-```sh
-# 查看实际引擎版本
-python manage_packages.py status
-
-# 只更新 pdf2zh_next 环境
-python update_packages.py --engine pdf2zh_next
-
-# 需要检查其他引擎时，运行完整更新工具
-python update_packages.py
-```
-
-| 插件与 Server | pdf2zh_next | BabelDOC | 使用建议 |
-| --- | --- | --- | --- |
-| 4.3.0 – 4.3.5 | 2.10.2 | 0.8.2 | 默认托管环境使用 PyMuPDF 1.28.2，启动后后台检查资源 |
-| 4.2.0 | 2.10.2 | 0.7.1 | 可以继续使用配套环境。升级时请同时核对插件、Server 和引擎 |
-
-技术细节见 [0.8.2 适配说明](./docs/zh/guide/babeldoc-0.8.2.md)、[翻译选项](https://zotero-pdf2zh.github.io/zh/guide/translation-options.html)和[依赖基线说明](./server/doc/dependency-baseline.md)。
+[返回目录](#contents)
 
 ---
 
@@ -675,9 +413,14 @@ python update_packages.py
 
 1. 在 Server 窗口找到实际监听地址。8890 被占用时，端口可能已经变化。
 2. 在地址后加上 `/health`，用浏览器打开，例如 `http://127.0.0.1:8890/health`。
-3. 如果能看到 `status` 和 `version`，把实际地址去掉 `/health`，填入「Python Server IP」。
+3. 如果能看到 `status` 和 `version`，把实际地址去掉 `/health`，填入「Python服务器IP地址」。
 4. 点击 **检查连接**。
 5. 如果终端已经有翻译日志，请先在网页历史确认原任务状态，避免重复提交。
+
+#### 混元模型或运行包下载失败
+
+- 重新启动翻译，Server 会校验并复用已下载的文件。
+- 若提示 llama.cpp 下载失败，可按终端给出的链接手动下载对应压缩包，保留原文件名，放入 `server/hymt-local/`，无需解压。
 
 #### 首次翻译较慢，或出现 `assets download failed`
 
@@ -690,7 +433,7 @@ python update_packages.py
 <a id="environment"></a>
 <a id="关于环境"></a>
 
-### Windows 和环境报错
+### 插件与运行环境
 
 #### 提示 `Cannot locate the Python interpreter beside pdf2zh_next`
 
@@ -699,11 +442,9 @@ Server 能启动，仍可能找不到运行翻译引擎的 Python。先看终端
 - **用过旧脚本或快捷方式**　等任务结束，关闭旧窗口，直接双击当前 Server 目录的 `Start-Server-Windows.cmd`。无需卸载系统 Python 或 Conda。
 - **有意自行管理环境**　在启动 Server 的同一个终端运行 `where.exe python` 和 `where.exe pdf2zh_next`，再用 `python -m pip show pdf2zh-next` 核对安装位置。若有多套 Python，请在安装了引擎的环境中启动 Server。
 
-#### 为什么虚拟环境没有出现在 Server 目录里？
+#### 安装后找不到 PDF2zh 设置页
 
-- Windows 下，默认启动器会优先复用可用的旧环境。预计安装路径过长时，新建或修复的 uv 环境会放在 `%LOCALAPPDATA%\PDF2zh\envs` 下，终端会显示实际位置。
-- 在同一目录更新 Server 可以继续使用这个环境。解压到不同目录的 Server 各自管理依赖，可能会分别占用磁盘空间。无需手动复制虚拟环境。
-- 只有新环境通过检查后才会从旧目录切换过去。配置、日志和译文仍保存在原来的位置。Conda 和自行管理的 Python 环境不受此规则影响。
+在「工具 → 插件」中确认已启用 PDF2zh，重启 Zotero 后再打开设置。
 
 #### 提示缺少 Flask 或出现路径转义警告
 
@@ -797,6 +538,7 @@ Server 能启动，仍可能找不到运行翻译引擎的 Python。先看终端
 
 ## 🙏 致谢、贡献与支持
 
+- Docker 部署与镜像　[@Rosetears520](./docker/README.md) · [@taozhe6](./docker2/README.md) · [@xucongyong](https://hub.docker.com/r/vanxv/zotero-pdf2zh)
 - [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)（[@Byaidu](https://github.com/Byaidu)）
 - [PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)（[@awwaawwa](https://github.com/awwaawwa)）
 - [zotero-plugin-template](https://github.com/windingwind/zotero-plugin-template)（[@windingwind](https://github.com/windingwind)）

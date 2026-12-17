@@ -18,7 +18,7 @@
 
 **可以使用，但有限制：**
 
-如果您选择 pdf2zh_next 引擎，并且使用 **siliconflowfree** 服务，就可以获得免费的服务。
+使用 `pdf2zh_next` 引擎时，可选择 **Hybrid Free** 或 **哔哩哔哩**。SiliconFlow Free 也是免 Key 服务，近期有用户反馈限流。
 
 ::: warning 注意
 免费服务可能存在以下限制：
@@ -109,7 +109,7 @@
 
 ### 选择建议
 
-- **初次尝试**：使用 siliconflowfree
+- **初次尝试**　可选 Hybrid Free
 - **轻度使用**：使用 openailiked（火山引擎）或 zhipu
 - **长期使用**：使用 deepseek，性价比最高
 

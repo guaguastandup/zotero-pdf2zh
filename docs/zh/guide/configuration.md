@@ -66,7 +66,7 @@ python server.py --host 0.0.0.0
 
 ## LLM API 配置
 
-使用自己的 API Key 时，在「LLM API 配置管理」中新增或编辑服务，勾选“激活此配置”并保存，再在当前引擎的“翻译服务”下拉框选择同名服务。默认的 siliconflowfree 可直接试译。
+使用自己的 API Key 时，在「LLM API 配置管理」中新增或编辑服务，勾选“激活此配置”并保存，再在当前引擎的“翻译服务”下拉框选择同名服务。首次免费试译可选 Hybrid Free。SiliconFlow Free 是独立的免 Key 服务，遇到限流可更换服务。
 
 **通过硅基流动使用 DeepSeek** 时，请选 `pdf2zh_next` 和内置的 **SiliconFlow（silicon）**。从 4.3.1 起，编辑器的「思考模式」默认关闭。旧配置中手动选过开启或不发送思考参数的，请检查这一项。建议先译一页，在硅基流动后台核对用量，再批量翻译。[查看三种模式](./extra-params.md#siliconflow)
 

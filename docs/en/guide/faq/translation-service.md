@@ -2,10 +2,11 @@
 
 ## Can I use without API configuration?
 
-Yes! Use **siliconflowfree** service with pdf2zh_next engine for free translation (may have some omissions).
+Select **pdf2zh_next** and **Hybrid Free** or **Bilibili**. Check the result for skipped passages.
 
 ## Recommended Services
 
-- **siliconflowfree** - Free, no configuration required
+- **Hybrid Free** - Tries Bilibili first and falls back to Bing by default.
+- **SiliconFlow Free** - No key required. Rate limits can interrupt translation.
 - **deepseek** - High quality, with caching mechanism (recommended)
 - **openailiked** - Use an OpenAI-compatible provider. Check the model quota and rate limits in your provider account.
