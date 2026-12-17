@@ -97,7 +97,9 @@ jobs:
                       manager.ensure_env = lambda engine: True
                       manager._existing = lambda engine, tool: ('conda', conda_dir, conda_python)
                       final_cmd, env = manager._resolved_command(['pdf2zh_next', '--version'])
-                      assert Path(final_cmd[0]) == conda_cli
+                      # Even if a stale launcher exists, use the validated interpreter.
+                      assert Path(final_cmd[0]) == conda_python, final_cmd
+                      assert final_cmd[1:] == ['-u', '-m', 'pdf2zh_next.main', '--version'], final_cmd
                       effective_path = env['PATH'].split(os.pathsep)
                       assert str(conda_dir) in effective_path
                       assert str(conda_dir / 'Scripts') in effective_path
