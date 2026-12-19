@@ -1,6 +1,6 @@
 # Set up Zotero PDF2zh with an AI agent
 
-Copy this prompt into an agent that can operate your computer.
+Copy this prompt into an AI agent that can operate your computer. We recommend the free, open-source **[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)** ([Releases](https://github.com/deepseek-ai/deepseek-harness/releases)), which anyone can download and run; Claude Code, Codex, Cursor, and Antigravity also work if you already use them.
 
 > Read https://zotero-pdf2zh.github.io/en/guide/agent-install.html and help me set up or troubleshoot Zotero PDF2zh. Preserve working settings. Use the official matching plugin and Server and the Start-Server launcher for my OS. Check the running version and address. Help me choose a service, verify the connection and translate one page in Zotero. I will enter any keys myself. Verify the new attachment and how to start the local Server next time.
 

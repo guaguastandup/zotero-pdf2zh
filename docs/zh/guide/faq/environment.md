@@ -208,7 +208,7 @@ chmod +x ./Start-Server-macOS.command
 chmod +x ./Start-Server-Linux.desktop
 ```
 
-如果 Linux 文件管理器仍不允许启动，可在该目录运行 `sh ./Start-Server.command`。如果报错指向依赖安装或缓存目录，请检查当前用户的写权限，按[安装指南](../installation.md)使用托管环境。
+如果 Linux 文件管理器仍不允许启动，可在该目录运行 `sh ./Start-Server-macOS.command`。如果报错指向依赖安装或缓存目录，请检查当前用户的写权限，按[安装指南](../installation.md)使用托管环境。
 
 ---
 
