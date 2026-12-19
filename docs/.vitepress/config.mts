@@ -42,10 +42,10 @@ export default defineConfig({
             {
               text: '入门',
               items: [
-                { text: '安装指南', link: '/zh/guide/installation' },
                 { text: '快速开始', link: '/zh/guide/quick-start' },
+                { text: '让 AI Agent 帮你安装', link: '/zh/guide/agent-install' },
+                { text: '安装指南', link: '/zh/guide/installation' },
                 { text: '进度、取消与任务详情', link: '/zh/guide/progress' },
-                { text: '让 Agent 帮你安装', link: '/zh/guide/agent-install' },
                 { text: 'Docker 部署', link: '/zh/guide/docker' },
                 { text: 'Homebrew 部署', link: '/zh/guide/homebrew' }
               ]

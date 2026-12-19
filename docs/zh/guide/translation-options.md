@@ -6,6 +6,10 @@
 
 在 Zotero 中选中论文条目或 PDF 附件，右键打开「PDF2zh」菜单。
 
+<div align="center">
+  <img src="/images/menu.png" alt="Zotero 右键菜单" width="420" />
+</div>
+
 v4.1.0 起会识别附件当前状态，避免把已经处理过的 PDF 再次送入不兼容操作。
 
 ## PDF 状态
@@ -22,6 +26,8 @@ origin
 
 ## 翻译 PDF
 
+<img src="/images/image3.png" alt="纯译文示例" width="320" />
+
 **输入：** 原始 PDF / 论文条目。
 
 根据插件设置生成 mono、dual 以及用户启用的附加输出。
@@ -29,6 +35,8 @@ origin
 对已经生成的 mono / dual / compare / crop-compare 再执行「翻译 PDF」会被拒绝；需要重新翻译时请回到原始附件。
 
 ## 裁剪 PDF（Crop）
+
+<img src="/images/image4-1.png" alt="单栏裁剪示例" width="320" />
 
 **支持输入：**
 
@@ -57,6 +65,8 @@ Crop 主要用于把双栏论文拆成更适合窄屏阅读的单栏结构。
 
 ## 双语对照（Compare）
 
+<img src="/images/image4-3.png" alt="双语对照示例" width="420" />
+
 **支持输入：**
 
 - origin
@@ -69,6 +79,8 @@ Crop 主要用于把双栏论文拆成更适合窄屏阅读的单栏结构。
 `compare` 是终态；对 `compare` 再执行 Compare 会直接提示选择原文或 dual。
 
 ## 双语对照（裁剪后拼接 / Crop-Compare）
+
+<img src="/images/image4-2.png" alt="裁剪后双语对照示例" width="420" />
 
 **支持输入：**
 
