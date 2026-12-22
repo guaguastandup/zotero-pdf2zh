@@ -91,7 +91,7 @@ pref-noMono          = Skip translated-only (Mono) output
 pref-skipClean       = Skip cleanup (may improve compatibility)
 pref-disableRichTextTranslate = Disable rich text translation (may improve compatibility)
 pref-enhanceCompatibility = Enhance compatibility (enables skip clean / disable rich text and may force translation first)
-pref-translateTableText = Translate table text (experimental)
+pref-translateTableText = Translate table text, keeping each number in its cell (leave the original table when off)
 pref-skipReferences = Skip reference list translation (experimental; keeps in-text citations)
 pref-prettierTables = Prettier tables
 pref-onlyIncludeTranslatedPage = Keep only translated pages when selecting or skipping pages
@@ -137,7 +137,7 @@ pref-notice-gitee-label = 🌷 Gitee:
 pref-notice-docs-label = 🌷 Docs:
 pref-notice-free = 🌷 This plugin is free and open source. Visit the repository for community links.
 
-pref-ocrConflict = Forced OCR pauses enhanced tables and math compatibility. Your preferences are saved. Native table text translation remains available.
+pref-ocrConflict = Forced OCR pauses cell-stable tables and math compatibility. Your preferences are saved. Table text then uses the engine's own table handling.
 
 pref-openai-compatible =
     .label = OpenAI-compatible

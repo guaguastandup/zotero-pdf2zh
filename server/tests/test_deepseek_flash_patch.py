@@ -178,6 +178,10 @@ class RealTransformTests(unittest.TestCase):
         with patch.object(deepseek_flash_patch, "version", return_value="2.9.0"):
             restore = deepseek_flash_patch.install_deepseek_flash_patch()
             try:
+                from babeldoc.format.pdf.document_il.midend.il_translator import (
+                    ILTranslator,
+                )
+                self.assertTrue(ILTranslator.translate_paragraph._zotero_source_echo)
                 disabled = settings("disabled").transform()
                 self.assertEqual(disabled.openai_model, "deepseek-flash")
                 self.assertEqual(
@@ -206,6 +210,8 @@ class RealTransformTests(unittest.TestCase):
                 restore()
         self.assertIs(DeepSeekSettings.transform, original)
         self.assertIsNone(settings("disabled").transform()._openai_extra_body)
+        from babeldoc.format.pdf.document_il.midend.il_translator import ILTranslator
+        self.assertFalse(getattr(ILTranslator.translate_paragraph, "_zotero_source_echo", False))
 
     def test_patched_validate_accepts_low_effort_only_for_api_tiers(self):
         """2.10.2 原生启动校验硬拒 low; 补丁只对 API 支持的档位放行。"""

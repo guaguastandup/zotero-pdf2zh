@@ -50,7 +50,9 @@ class RequestConfigTest(unittest.TestCase):
                 with config.runtime_config_file(self.source("pdf2zh_next")) as path:
                     data = toml.load(path)
                     self.assertEqual(data["translation"]["pool_max_workers"], 2)
-                    self.assertTrue(data["pdf"]["translate_table_text"])
+                    self.assertFalse(data["pdf"]["translate_table_text"])
+                    self.assertEqual(config.table_mode, "fixed")
+                    self.assertTrue(config.table_mode_inferred)
                     self.assertEqual(config.pool_size, 0)
 
     def test_five_extra_fields_then_two_and_then_empty(self):

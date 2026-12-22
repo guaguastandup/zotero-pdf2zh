@@ -48,13 +48,12 @@ pref("__prefsPrefix__.glossaryCsv", "");
 // Opt in to extra model requests. Imported CSV glossaries work independently.
 pref("__prefsPrefix__.disableGlossary", true);
 pref("__prefsPrefix__.noDual", false);
-pref("__prefsPrefix__.noMono", false);
+pref("__prefsPrefix__.noMono", true);
 pref("__prefsPrefix__.skipClean", false);
 pref("__prefsPrefix__.disableRichTextTranslate", false);
 pref("__prefsPrefix__.enhanceCompatibility", false);
 pref("__prefsPrefix__.translateTableText", false);
-// Keep new features opt-in for existing installations.
-pref("__prefsPrefix__.prettierTables", false);
+pref("__prefsPrefix__.prettierTables", true);
 pref("__prefsPrefix__.skipReferences", false);
 pref("__prefsPrefix__.ignoreCache", false);
 pref("__prefsPrefix__.onlyIncludeTranslatedPage", false);

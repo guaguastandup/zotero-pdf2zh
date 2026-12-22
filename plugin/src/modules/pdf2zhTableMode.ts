@@ -1,11 +1,19 @@
 export type TableMode = "preserve" | "fixed" | "adaptive";
 
-/** Apply prettier table processing only when both table options are enabled. */
+/** Translating table text uses cell-stable layout. Leaving it off keeps
+the source glyphs.
+
+An empty mode is not "leave the table alone": the body translator can still
+rewrite table text and slide a label into the next cell. `preserve` puts
+those glyphs back. The second preference used to select BabelDOC's
+experimental reflow and is ignored.
+*/
 export function tableModeFromPref(
     value: unknown,
     translateTableText: unknown,
 ): TableMode | "" {
-    return translateTableText === true && value === true ? "fixed" : "";
+    void value;
+    return translateTableText === true ? "fixed" : "preserve";
 }
 
 /** Missing capabilities mean an old Server; malformed responses remain errors. */

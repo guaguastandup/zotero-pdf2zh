@@ -29,7 +29,7 @@ class TableModeTests(unittest.TestCase):
             path = Path(temp) / "config.toml"
             for enabled, mode, expected_ocr in (
                 (False, None, False),
-                (True, None, True),
+                (True, None, False),
                 (True, "fixed", False),
                 (True, "preserve", False),
             ):

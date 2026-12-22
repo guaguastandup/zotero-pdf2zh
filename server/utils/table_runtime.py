@@ -16,6 +16,7 @@ from utils.deepseek_thinking import EFFORT_PATCH_FLAG, FLASH_PATCH_FLAG
 from statistics import median
 
 from utils.table_batching import process_page_in_table_batches
+from utils.table_cells import grid_is_locked, numbers_kept
 from utils.table_columns import (
     _is_value,
     assemble_table_cells,
@@ -58,6 +59,26 @@ REFERENCE_FLAG = "--zotero-reference-skip"
 # Legacy Python hooks and native Rust-layout adapters have separate entry points.
 SUPPORTED_BABELDOC_VERSIONS = ("0.6.2", "0.6.4", "0.7.1", "0.8.2")
 logger = logging.getLogger(__name__)
+
+
+def resolve_table_units(units, analyze):
+    """Return ``(units, analysis_units, status)``.
+
+    A locked grid is already one glyph per cell. ``analyze`` is the structure
+    request, and calling it would be allowed to merge those cells.
+    """
+    if grid_is_locked(units):
+        return units, units, {"success": True, "locked_grid": True}
+    status = {}
+    analyzed, analysis_units = analyze(units, status)
+    return analyzed, analysis_units, status
+
+
+def split_unresolved_header(lines, units, curves, centers, *, locked, key, policies):
+    """A locked cell, or one the structure pass already judged, stays whole."""
+    if locked or key in policies:
+        return None
+    return split_header_run(lines, units, curves, centers)
 
 
 def table_policy_supported():
@@ -446,36 +467,40 @@ def install_table_policy(mode):
                 lambda run: get_char_unicode_string(translation_characters(run)),
             )
             translator = getattr(finder.translation_config, "translator", None)
-            candidates = []
-            spans = []
-            if callable(getattr(translator, "llm_translate", None)):
-                # Keep raw fragments available: local recovery must not prevent
-                # the whole-table analysis from rejecting a proposed merge.
-                original_units = [[run] for line in original_lines for run in line]
-                candidates = candidate_groups(original_units, units)
-                spans = candidate_groups(original_units, spanning_units)
-                units = original_units
             cancelled = getattr(finder.translation_config, "raise_if_cancelled", None)
             if cancelled:
                 cancelled()
             policies = {}
-            analysis_status = {}
-            analysis_units = units
-            units = group_table_semantics(
-                units,
-                region.box,
-                page.pdf_curve,
-                lambda run: get_char_unicode_string(translation_characters(run)),
-                translator,
-                policies,
-                column_boundaries=columns,
-                row_boundaries=row_boundaries,
-                merge_candidates=candidates,
-                status=analysis_status,
-                spanning_candidates=spans,
-                image_rects=images,
-                protected_rects=retained_boxes,
-            )
+
+            def analyze(current, status):
+                candidates = []
+                spans = []
+                working = current
+                if callable(getattr(translator, "llm_translate", None)):
+                    # Keep raw fragments available: local recovery must not prevent
+                    # the whole-table analysis from rejecting a proposed merge.
+                    original_units = [[run] for line in original_lines for run in line]
+                    candidates = candidate_groups(original_units, current)
+                    spans = candidate_groups(original_units, spanning_units)
+                    working = original_units
+                grouped = group_table_semantics(
+                    working,
+                    region.box,
+                    page.pdf_curve,
+                    lambda run: get_char_unicode_string(translation_characters(run)),
+                    translator,
+                    policies,
+                    column_boundaries=columns,
+                    row_boundaries=row_boundaries,
+                    merge_candidates=candidates,
+                    status=status,
+                    spanning_candidates=spans,
+                    image_rects=images,
+                    protected_rects=retained_boxes,
+                )
+                return grouped, working
+
+            units, analysis_units, analysis_status = resolve_table_units(units, analyze)
             if cancelled:
                 cancelled()
             if callable(
@@ -501,10 +526,14 @@ def install_table_policy(mode):
                 key = frozenset(id(c) for line in lines for c in line)
                 # A confirmed sentence remains one cell; only unresolved glued
                 # headers are subdivided using repeated numerical evidence.
-                split = (
-                    None
-                    if key in policies
-                    else split_header_run(lines, units, page.pdf_curve, centers)
+                split = split_unresolved_header(
+                    lines,
+                    units,
+                    page.pdf_curve,
+                    centers,
+                    locked=bool(analysis_status.get("locked_grid")),
+                    key=key,
+                    policies=policies,
                 )
                 repaired.extend(split or [lines])
                 if split:
@@ -803,6 +832,16 @@ def install_table_policy(mode):
                 restore_source(paragraph, source)
                 logger.warning(
                     "Table label kept unchanged on page %s: partial name translation",
+                    page.page_number + 1,
+                )
+            return 1.0, None
+        # A cell that loses or rewrites a number is the shift the reader sees.
+        # Keep the source glyphs instead of placing the altered text.
+        if not numbers_kept(source.unicode or "", paragraph.unicode or ""):
+            if apply_layout:
+                restore_source(paragraph, source)
+                logger.warning(
+                    "Table cell kept unchanged on page %s: number tokens changed",
                     page.page_number + 1,
                 )
             return 1.0, None

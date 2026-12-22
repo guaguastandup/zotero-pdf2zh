@@ -5,7 +5,7 @@ import {
     supportsTableMode,
 } from "../src/modules/pdf2zhTableMode.ts";
 
-test("unchecked or old mode preferences keep legacy behavior", () => {
+test("translating table text always requests cell-stable layout", () => {
     for (const value of [
         undefined,
         null,
@@ -16,18 +16,17 @@ test("unchecked or old mode preferences keep legacy behavior", () => {
         "preserve",
         "adaptive",
         "true",
+        true,
     ]) {
-        assert.equal(tableModeFromPref(value, true), "");
+        assert.equal(tableModeFromPref(value, true), "fixed");
     }
-    assert.equal(tableModeFromPref(true, true), "fixed");
 });
 
-test("the master table switch gates a saved prettier-table choice", () => {
+test("leaving table translation off keeps the source glyphs", () => {
     for (const master of [false, undefined, null, "true"]) {
-        assert.equal(tableModeFromPref(true, master), "");
+        assert.equal(tableModeFromPref(true, master), "preserve");
     }
-    assert.equal(tableModeFromPref(false, true), "");
-    assert.equal(tableModeFromPref(true, true), "fixed");
+    assert.equal(tableModeFromPref(false, true), "fixed");
 });
 
 test("capabilities distinguish legacy servers from malformed responses", () => {
