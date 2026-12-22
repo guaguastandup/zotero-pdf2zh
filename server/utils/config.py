@@ -18,6 +18,7 @@ from utils.config_map import (
 )
 from utils.openai_reasoning import apply_luna_temperature_policy, validate_openai_none
 from utils.deepseek_thinking import (
+    flash_concurrency,
     is_deepseek_thinking_model,
     normalize_deepseek_extra_data,
     remove_stale_thinking_fields,
@@ -460,6 +461,17 @@ class Config:
             }
         # 面向用户的提示（会随任务信息返回给插件展示）
         self.warnings = []
+        if self.engine == pdf2zh_next and self.service == "deepseek":
+            tuned_qps, tuned_pool = flash_concurrency(
+                self.qps, self.pool_size, self.llm_api.get("model")
+            )
+            if (tuned_qps, tuned_pool) != (self.qps, self.pool_size):
+                logger.info(
+                    "⚡ DeepSeek Flash 专用并发：QPS %s -> %s（未改动自定义 QPS 或 Pool Size）",
+                    self.qps,
+                    tuned_qps,
+                )
+                self.qps, self.pool_size = tuned_qps, tuned_pool
         # Advisory only: providers have different quotas. Use effective QPS
         # after provider-specific limits and exclude the local runtime.
         if self.engine == pdf2zh_next and not local and self.qps >= 100:

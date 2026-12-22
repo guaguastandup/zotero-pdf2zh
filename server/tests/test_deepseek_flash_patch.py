@@ -35,6 +35,7 @@ class DeepSeekFlashTests(unittest.TestCase):
             "deepseek-flash",
         )
         self.assertEqual(user["extraData"]["deepseek_thinking_mode"], "disabled")
+        self.assertIs(user["extraData"]["deepseek_enable_json_mode"], True)
 
     def _prepare(self, available):
         with tempfile.TemporaryDirectory() as directory:
