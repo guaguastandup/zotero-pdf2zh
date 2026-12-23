@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import threading
 import time
@@ -17,6 +18,24 @@ logger = get_logger("asset_warmup")
 
 class AssetWarmupError(RuntimeError):
     """Resource preparation failed, independently of environment installation."""
+
+
+def retryable_warmup(detail):
+    # Earlier network warnings can precede a permanent failure in the same run.
+    if re.search(r"PermissionError|access denied|permission denied|read-only file system|"
+                 r"no space left|ENOSPC|WinError (?:5|112)\b|ModuleNotFoundError|ImportError|"
+                 r"cannot import name|no module named|CERTIFICATE_VERIFY_FAILED|"
+                 r"certificate verify failed|CancelledError|KeyboardInterrupt|"
+                 r"(?:HTTP\S*|status|error)\s*[:=]?\s*['\"]?4(?!08|29)\d\d\b", detail, re.I):
+        return False
+    return bool(re.search(
+        r"(?:Read|Connect|Write|Pool)Timeout|TimeoutError|timed out|ConnectionError|ConnectError|"
+        r"ReadError|RemoteProtocolError|connection (?:reset|aborted|refused)|"
+        r"temporary failure in name resolution|getaddrinfo failed|name or service not known|"
+        r"WinError (?:10054|10060|11001)|failed to get fastest upstream|"
+        r"(?:HTTP\S*|status|error)\s*[:=]?\s*['\"]?(?:408|429|5\d\d)\b|"
+        r"\b(?:408|429|5\d\d) (?:Client|Server) Error|"
+        r"file .+ is corrupted|failed to verify downloaded", detail, re.I))
 
 
 def _runtime_key(python: Path, env: dict[str, str]) -> tuple:
@@ -65,7 +84,28 @@ class AssetWarmup:
             task_manager.report_stage("正在检查首次翻译所需资源。请保持 Server 窗口打开。", task_id=task_id)
             logger.info(console_text("正在检查首次翻译所需资源。请保持 Server 窗口打开。",
                                      "Checking first-use resources. Keep the Server window open."))
-            self._run(python, env, task_id)
+            deadline = time.monotonic() + self.timeout
+            for attempt, pause in enumerate((5, 15, None), start=1):
+                self.check_cancelled(task_id)
+                try:
+                    self._run(python, env, task_id, deadline)
+                    break
+                except AssetWarmupError as exc:
+                    detail = str(exc)
+                    if pause is None or not retryable_warmup(detail):
+                        raise
+                    after = re.search(r"Retry-After\s*[:=]\s*(\d{1,12})\b", detail, re.I)
+                    if after:
+                        pause = max(pause, int(after[1]))
+                    if time.monotonic() + pause >= deadline:
+                        raise
+                    message = console_text(
+                        f"BabelDOC 资源下载或校验失败，{pause} 秒后自动重试（{attempt+1}/3）。",
+                        f"BabelDOC download or verification failed. Retrying in {pause}s ({attempt+1}/3).")
+                    logger.warning("%s", message)
+                    task_manager.report_stage(message, task_id=task_id)
+                    self._wait_retry(pause, task_id)
+            self.check_cancelled(task_id)
             self._ready_key = key
             logger.info(console_text("BabelDOC 资源已就绪。", "BabelDOC resources are ready."))
         finally:
@@ -75,7 +115,13 @@ class AssetWarmup:
         if self._closed.is_set() or (task_id and task_manager.is_cancelled(task_id)):
             raise TaskCancelledError("资源准备已取消。")
 
-    def _run(self, python, env, task_id):
+    def _wait_retry(self, seconds, task_id):
+        end = time.monotonic() + seconds
+        while (remaining := end - time.monotonic()) > 0:
+            self.check_cancelled(task_id)
+            self._closed.wait(min(remaining, 0.2))
+
+    def _run(self, python, env, task_id, deadline):
         # No PDF, provider configuration or API call is involved. Do not use the
         # system BabelDOC executable, since its version/cache may differ.
         command = [str(python), "-I", "-u", "-X", "utf8", "-m", "babeldoc.main", "--warmup"]
@@ -110,7 +156,6 @@ class AssetWarmup:
 
         reader = threading.Thread(target=read_task_output, daemon=True)
         reader.start()
-        deadline = time.monotonic() + self.timeout
         try:
             while process.poll() is None:
                 self.check_cancelled(task_id)

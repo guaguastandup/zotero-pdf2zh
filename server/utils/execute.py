@@ -320,12 +320,14 @@ class _EngineStream:
         if not line:
             return
         if self.service == "hybrid-free" and "[Hybrid Free]" in line:
-            totals = re.search(r"\[Hybrid Free\] totals Bilibili=(\d{1,9}) Bing=(\d{1,9}) unresolved=(\d{1,9})(?: GLM=(\d{1,9}) HyMT=(\d{1,9}))?", line)
+            totals = re.search(r"\[Hybrid Free\] totals Bilibili=(\d{1,9}) Bing=(\d{1,9}) unresolved=(\d{1,9})(?: GLM=(\d{1,9}) HyMT=(\d{1,9}))?(?: repaired=(\d{1,9}))?", line)
             if totals:
                 task = task_manager.get_task(self.task_id) or {}
                 previous = task.get("hybridStats") or {}
-                stats = {k: previous.get(k, 0) + int(v) for k, v in
-                         zip(("bilibili", "bing", "unresolved", "glm", "hymt"), totals.groups()) if v is not None}
+                stats = dict(previous)
+                for key, value in zip(("bilibili", "bing", "unresolved", "glm", "hymt", "repaired"), totals.groups()):
+                    if value is not None:
+                        stats[key] = stats.get(key, 0) + int(value)
                 update = {"hybridStats": stats}
                 if stats["unresolved"]:
                     warning = "Hybrid Free 有部分请求未取得有效译文，请检查文件中是否有段落保留原文。"
@@ -345,7 +347,7 @@ class _EngineStream:
                         "hybridReason": reason[:96]})
                 else:
                     cause, _, fallback = reason.partition(" -> ")
-                    route = {"Hy-MT3": "hymt-local", "GLM-4.7-Flash": "glm-flash"}.get(fallback, "bing-edge" if fallback else "index-translate")
+                    route = {"Hy-MT3": "hymt-local", "GLM-4.7-Flash": "glm-flash", "Bilibili": "index-translate"}.get(fallback, "bing-edge" if fallback else "index-translate")
                     task_manager.update_task(self.task_id, {
                         "engineEvidence": None, "hybridRoute": route, "hybridReason": cause[:24]})
                 return

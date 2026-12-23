@@ -128,7 +128,7 @@ def _stream(conn, body, chars):
             raise TimeoutError("Hy-MT3 " + expired) from None
 
 
-def translate(text, language, glossary):
+def translate(text, language, glossary, *, check_placeholders=True):
     body = dict(model="hymt3", messages=[dict(role="user", content=prompt(text, language, glossary))],
                 temperature=.7, top_p=.6, top_k=20, repeat_penalty=1.05, max_tokens=4096,
                 seed=433, stream=True)
@@ -140,10 +140,10 @@ def translate(text, language, glossary):
         finally:
             conn.close()
     # Math may move with word order. Style nesting must stay intact.
-    if (Counter(FORMULA.findall(text)) != Counter(FORMULA.findall(result))
+    if check_placeholders and (Counter(FORMULA.findall(text)) != Counter(FORMULA.findall(result))
             or STYLE.findall(text) != STYLE.findall(result)):
         raise ValueError("Hy-MT3 changed formula or style placeholders")
-    return result.strip()
+    return result.strip() if check_placeholders else result
 
 
 def load_glossary(path, language):

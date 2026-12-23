@@ -19,7 +19,6 @@ from utils import bing_edge
 HYBRID = "hybrid-free"
 GOOGLE = "google"
 ROUTES = {HYBRID: "--bing", GOOGLE: "--google", "hymt-local": "--openai"}
-_TOKEN = re.compile(r"""\{v[^{}\s]+\}|<style\b[^>]*>|</style>""")
 _RESULT = re.compile(r'class="(?:t0|result-container)">(.*?)<', re.S)
 
 
@@ -46,10 +45,26 @@ class Gate:
     def __init__(self, path):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(path)) as db:
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS pool (
                 service TEXT PRIMARY KEY, next REAL DEFAULT 0, until REAL DEFAULT 0,
                 failures INTEGER DEFAULT 0, generation INTEGER DEFAULT 0, reason TEXT DEFAULT '')""")
+            db.execute("CREATE TABLE IF NOT EXISTS index_usage (second INTEGER PRIMARY KEY, tokens INTEGER)")
+            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                # Old Index rows stored the provider's Retry-After in next and
+                # an additional guessed 5–30 minute embargo in until.
+                db.execute("UPDATE pool SET until=next WHERE service=? AND reason='HTTP-429'", (INDEX,))
+                db.execute("PRAGMA user_version=1")
+
+    def record_tokens(self, tokens):
+        if type(tokens) is not int or not 0 < tokens < 10**8:
+            return
+        with closing(sqlite3.connect(self.path)) as db, db:
+            now = int(time.time())
+            db.execute("DELETE FROM index_usage WHERE second<=?", (now - 60,))
+            db.execute("INSERT INTO index_usage VALUES (?,?) ON CONFLICT(second) "
+                       "DO UPDATE SET tokens=tokens+excluded.tokens", (now, tokens))
 
     def acquire(self, service, qps, *, primary=False):
         while True:
@@ -60,20 +75,30 @@ class Gate:
                     "SELECT next,until,failures,generation,reason FROM pool WHERE service=?",
                     (service,)).fetchone()
                 now = time.time()
-                # Old versions persisted guessed 30s–30min cooldowns in "until".
-                # They are not proof that this paragraph cannot be translated.
-                # "next" enforces QPS and server-specified Retry-After across jobs.
-                if primary and next_at - now > 1:
-                    return None, reason or "HTTP-429"
-                if not primary and until > now:
+                if until > now:
                     return None, reason
                 delay = next_at - now
+                if service == INDEX:
+                    used = db.execute("SELECT coalesce(sum(tokens),0) FROM index_usage "
+                                      "WHERE second>?", (now - 60,)).fetchone()[0]
+                    if used >= 100_000:
+                        if primary:
+                            return None, "TPM"
+                        # Standalone has no fallback. Wait outside the transaction.
+                        delay = max(delay, 1)
+                    elif used >= 90_000:
+                        qps = min(qps, 1)
                 if delay <= 0:
                     # Only one recovery probe. A killed worker cannot hold this forever.
                     db.execute("UPDATE pool SET next=?,until=? WHERE service=?",
-                               (now + 1 / qps, now + 60 if failures and not primary else 0, service))
+                               (now + 1 / qps, now + 60 if failures else 0, service))
                     return generation, ""
             time.sleep(min(delay, 1))
+
+    def remaining(self, service):
+        with closing(sqlite3.connect(self.path)) as db:
+            row = db.execute("SELECT until FROM pool WHERE service=?", (service,)).fetchone()
+        return max(0, row[0] - time.time()) if row else 0
 
     def finish(self, service, generation, reason="", retry_after=0):
         with closing(sqlite3.connect(self.path)) as db, db:
@@ -84,19 +109,14 @@ class Gate:
             db.execute("BEGIN IMMEDIATE")
             failures, current = db.execute(
                 "SELECT failures,generation FROM pool WHERE service=?", (service,)).fetchone()
-            if service == INDEX and (retry_after or reason == "HTTP-429"):
-                # Back off briefly for a bare 429. Never shorten an explicit delay.
-                pause = max(retry_after, (3, 6, 12)[min(2, failures)] if reason == "HTTP-429" else 0)
-                db.execute("UPDATE pool SET next=max(next, ?) WHERE service=?",
-                           (time.time() + pause, service))
             if current != generation:
                 # A late response must never cancel a newer cooldown.
                 if retry_after:
                     db.execute("UPDATE pool SET until=max(until,?) WHERE service=?",
                                (time.time() + retry_after, service))
                 return
-            window = (300, 900, 1800) if reason == "HTTP-429" else (30, 60, 120)
-            until = time.time() + max(retry_after, window[min(2, failures)])
+            window = (5, 15, 30, 60) if reason == "HTTP-429" else (8, 15, 30, 60)
+            until = time.time() + max(retry_after, window[min(3, failures)])
             db.execute("UPDATE pool SET failures=failures+1, generation=generation+1, "
                        "until=?,reason=? WHERE service=?", (until, reason, service))
 
@@ -127,50 +147,17 @@ def limit_index_client(client):
         except Exception:
             gate.finish(INDEX, ticket)
             raise
+        try:
+            gate.record_tokens(getattr(getattr(result, "usage", None), "total_tokens", None))
+        except sqlite3.Error:
+            logging.getLogger(__name__).debug("Cannot record Index usage", exc_info=True)
         gate.finish(INDEX, ticket)
         return result
 
     resource.create = limited
 
 
-class InvalidResult(ValueError):
-    pass
-
-
-def _validate(source, result, translator):
-    if not isinstance(result, str) or not result.strip() or _TOKEN.findall(source) != _TOKEN.findall(result):
-        raise InvalidResult("empty translation or damaged placeholders")
-    src = (translator.lang_in or "auto").lower().split("-")[0]
-    dst = (translator.lang_out or "").lower().split("-")[0]
-    prose = _TOKEN.sub(" ", source)
-    words = re.findall(r"[A-Za-z]{2,}", prose)
-    if src != dst and dst == "zh" and not re.search(r"[\u3400-\u9fff]", prose):
-        clean = _TOKEN.sub(" ", result)
-        heading = " ".join(words).lower() in {
-            "abstract", "introduction", "related work", "methods", "results", "discussion",
-            "conclusion", "conclusions", "experimental results", "materials and methods",
-        }
-        if (heading or (len(words) >= 2 and any(w.islower() for w in words))) and not re.search(r"[\u3400-\u9fff]", clean):
-            raise InvalidResult("short source returned without Chinese")
-        if len(words) >= 6:
-            from collections import Counter
-            def figures(value):
-                return Counter(re.findall(r"\d+(?:\.\d+)?", value.replace(",", "")))
-            if figures(prose) - figures(clean):
-                raise InvalidResult("missing numeric evidence")
-            if len(words) >= 12 and len(re.findall(r"[\u3400-\u9fff]", clean)) < len(words) * .35:
-                raise InvalidResult("implausibly short translation")
-            for part in re.split(r"(?<=[.!?])\s+", prose.strip()):
-                if len(part.split()) >= 3 and part.casefold().strip(".!?") in clean.casefold():
-                    raise InvalidResult("untranslated sentence")
-    if src != dst and len(words) >= 5 and any(w.islower() for w in words):
-        clean = _TOKEN.sub(" ", result)
-        if " ".join(prose.split()).casefold() == " ".join(clean.split()).casefold():
-            raise InvalidResult("source paragraph returned unchanged")
-    return result.strip()
-
-
-def _index(translator, text, timeout=(6, 30)):
+def _index(translator, text, timeout=(6, 30), gate=None):
     # Plain paragraphs only. Do not send an LLM prompt or batch JSON to Bing.
     target = {"zh-Hans": "zh-CN", "zh-Hant": "zh-TW"}.get(translator.lang_out, translator.lang_out)
     response = translator.session.post(
@@ -182,6 +169,11 @@ def _index(translator, text, timeout=(6, 30)):
                              f"Translate into {target}. Return only the translation. "
                              "Preserve placeholders and style tags exactly.\n\n" + text}]),
         timeout=timeout, allow_redirects=False)
+    if gate is not None and response.status_code == 200:
+        try:
+            gate.record_tokens(response.json().get("usage", {}).get("total_tokens"))
+        except (ValueError, AttributeError, TypeError, sqlite3.Error):
+            pass  # Accounting must not discard an otherwise valid translation.
     return _chat_result(response, "Bilibili")
 
 
@@ -221,6 +213,50 @@ def _glm(translator, text, key):
     return _chat_result(response, "GLM-4.7-Flash")
 
 
+class InvalidResult(RuntimeError):
+    """No usable service response was received."""
+
+
+def sentences(text):
+    """Split only outside style spans. Never cut a formula, number or abbreviation."""
+    parts = []
+    start = depth = 0
+    for match in re.finditer(r"<style\b[^>]*>|</style>|(?<=[.!?])\s+(?=[A-Z])", text):
+        value = match[0]
+        if value.startswith("<"):
+            depth += -1 if value == "</style>" else 1
+            if depth < 0:
+                return [text]
+        elif not depth:
+            part = text[start:match.start()].strip()
+            if re.search(r"\b(?:Fig|Eq|Ref|Sec|Dr|Prof|Mr|Mrs|[A-Z]|et al|e\.g|i\.e)\.$", part):
+                continue
+            parts.append(part)
+            start = match.end()
+    if depth:
+        return [text]
+    return [*parts, text[start:].strip()]
+
+
+def chunks(text):
+    """Group long paragraphs on sentence boundaries without splitting styles."""
+    result = []
+    for part in sentences(text):
+        if result and len(result[-1]) + len(part) < 900:
+            result[-1] += " " + part
+        else:
+            result.append(part)
+    return result
+
+
+class _Unavailable(RuntimeError):
+    """Carry safe fragments past the engine cache without caching a partial PDF."""
+
+    def __init__(self, detail, partial=None):
+        super().__init__("HybridFreeUnavailable " + detail)
+        self.partial = partial
+
+
 class Hybrid:
     def __init__(self, gate, *, glm_key="", local=False, local_qps=1, local_workers=1):
         self.gate = gate
@@ -234,7 +270,11 @@ class Hybrid:
         self.lock = threading.Lock()
         self.last = None
         self.counts = {service: 0 for service, _ in self.routes}
-        self.counts["unresolved"] = 0
+        self.counts.update(unresolved=0, repaired=0)
+        self.notices = set()
+        self.failover = None  # Per PDF, independent of the shared HTTP cooldown.
+        self.recovery_wait = 20.0
+        self.recovery_attempts = 6
         self.cooldown = {}
         self.slots = {s: threading.BoundedSemaphore(local_workers if s == LOCAL else qps)
                       for s, qps in self.routes}
@@ -244,35 +284,25 @@ class Hybrid:
             c = self.counts
             if sum(c.values()):
                 _route_notice(f"totals Bilibili={c[INDEX]} Bing={c[EDGE]} unresolved={c['unresolved']} "
-                              f"GLM={c.get(GLM, 0)} HyMT={c.get(LOCAL, 0)}")
+                              f"GLM={c.get(GLM, 0)} HyMT={c.get(LOCAL, 0)} repaired={c['repaired']}")
+
+    @staticmethod
+    def _read_timeout(text):
+        n = len(text)
+        return 8 if n <= 200 else 15 if n <= 600 else 25 if n <= 1500 else 35
 
     def _edge(self, translator, text):
-        try:
-            return _validate(text, bing_edge.translate(translator, text), translator)
-        except (InvalidResult, bing_edge.InvalidResponse):
-            parts = re.split(r"(?<=[.!?])\s+(?=[A-Z])", text.strip())
-            if not 2 <= len(parts) <= 4 or _TOKEN.search(text):
-                raise
-            results = []
-            for part in parts:
-                ticket, _ = self.gate.acquire(EDGE, 2)
-                if ticket is None:
-                    raise InvalidResult("Bing unavailable")
-                value = _validate(part, bing_edge.translate(translator, part), translator)
-                if value == part and len(part.split()) >= 3:
-                    raise InvalidResult("untranslated sentence")
-                results.append(value)
-            return " ".join(results)
+        return bing_edge.translate(translator, text)
 
     def _call(self, service, translator, text):
         if service == INDEX:
-            return _index(translator, text, (2, 8))
+            return _index(translator, text, (2, self._read_timeout(text)), self.gate)
         if service == GLM:
             return _glm(translator, text, self.glm_key)
         if service == LOCAL:
             from utils import hymt_translator
             try:
-                return hymt_translator.translate(text, translator.lang_out, [])
+                return hymt_translator.translate(text, translator.lang_out, [], check_placeholders=False)
             except TimeoutError as exc:
                 import requests
                 raise requests.Timeout() from exc
@@ -309,84 +339,164 @@ class Hybrid:
 
         threading.Thread(target=run, daemon=True).start()
         try:
-            return done.result(timeout=REMOTE_LIMIT)
+            limit = self._read_timeout(text) + 2 if service == INDEX and len(text) > 200 else REMOTE_LIMIT
+            return done.result(timeout=limit)
         except TimeoutError:
             raise requests.Timeout() from None
 
     def translate(self, translator, text):
-        import requests
         if not text.strip():
             return text
-        errors = []
-        for service, qps in self.routes:
-            label = LABELS[service]
-            if service == LOCAL and any(os.path.isfile(os.environ.get(key, ""))
-                                        for key in ("ZOTERO_HY_PRESSURE", "ZOTERO_HY_STOPPED")):
-                errors.append(f"{label}=stopped")
-                continue
+        # BabelDOC needs the final text synchronously. Never hand an incomplete
+        # result to the cache and attempt to fix it after layout has started.
+        parts = chunks(text) if len(text) > 1500 else [text]
+        try:
+            outputs = []
+            failure = None
+            for part in parts:
+                try:
+                    outputs.append(self._translate_part(translator, part))
+                except _Unavailable as exc:
+                    failure = exc
+                    outputs.append(exc.partial or part)
+            if failure is not None:
+                if outputs != parts:
+                    failure.partial = " ".join(outputs)
+                raise failure
+            return " ".join(outputs)
+        except Exception:
             with self.lock:
-                until, why = self.cooldown.get(service, (0, ""))
-            if time.monotonic() < until:
-                errors.append(f"{label}={why}")
-                continue
-            ticket, reason = self.gate.acquire(service, qps, primary=service == INDEX)
-            if ticket is None:
-                errors.append(f"{label}={reason}")
-                continue
-            retry = 0
-            try:
-                candidate = self._bounded(service, translator, text)
-                result = _validate(text, candidate, translator)
-            except requests.HTTPError as error:
-                status = error.response.status_code
-                reason = f"HTTP-{status}"
-                retry = _retry_after(error.response)
-                if service == GLM and status in (401, 402):
-                    retry = float("inf")  # Same credentials throughout this job.
-                if status not in (408, 429) and not 500 <= status < 600 and not (
-                        service == GLM and status in (401, 402)):
-                    self.gate.finish(service, ticket)
-                    with self.lock:
-                        self.counts["unresolved"] += 1
-                    raise RuntimeError(f"Hybrid Free {label} HTTP {status}") from None
-            except requests.Timeout:
-                reason = "timeout"
-            except requests.ConnectionError:
-                reason = "network"
-            except (InvalidResult, bing_edge.InvalidResponse) as exc:
-                self.gate.finish(service, ticket)
-                errors.append(f"{label}=invalid")
-                logging.getLogger(__name__).warning("Hybrid Free %s: %s", label, exc)
-                continue
-            except RuntimeError:
-                self.gate.finish(service, ticket)
-                with self.lock:
-                    self.counts["unresolved"] += 1
-                raise
-            else:
-                self.gate.finish(service, ticket)
-                with self.lock:
-                    self.counts[service] += 1
-                    state = (service, tuple(errors))
-                    if state != self.last:
-                        if errors:
-                            _route_notice(" ".join(errors).replace("=", " ", 1) + " -> " + label)
-                        else:
-                            _route_notice("Bilibili ready")
-                        self.last = state
-                return result
-            # Quarantine locally. Never sleep through Retry-After in a PDF worker.
-            with self.lock:
-                self.cooldown[service] = (time.monotonic() + max(retry, 30), reason)
-            self.gate.finish(service, ticket, reason if service in (INDEX, EDGE) else "", retry)
-            errors.append(f"{label}={reason}")
-        detail = " ".join(errors)
+                self.counts["unresolved"] += 1
+            raise
+
+    def _notice_once(self, message):
         with self.lock:
-            self.counts["unresolved"] += 1
+            if message not in self.notices:
+                self.notices.add(message)
+                _route_notice("diagnostic · " + message)
+
+    def _attempt(self, service, qps, translator, text, errors):
+        import requests
+        label = LABELS[service]
+        if service == LOCAL and any(os.path.isfile(os.environ.get(key, ""))
+                                    for key in ("ZOTERO_HY_PRESSURE", "ZOTERO_HY_STOPPED")):
+            errors.append(f"{label}=stopped")
+            return None
+        with self.lock:
+            until, why = self.cooldown.get(service, (0, ""))
+        if time.monotonic() < until:
+            errors.append(f"{label}={why}")
+            return None
+        ticket, reason = self.gate.acquire(service, qps, primary=service == INDEX)
+        if ticket is None:
+            errors.append(f"{label}={reason}")
+            return None
+        retry = 0
+        try:
+            # Route by availability only. BabelDOC owns the returned text.
+            result = self._bounded(service, translator, text)
+            if not isinstance(result, str) or not result.strip():
+                raise InvalidResult("no response text")
+        except requests.HTTPError as error:
+            status = error.response.status_code
+            reason = f"HTTP-{status}"
+            retry = _retry_after(error.response)
+            if service == GLM and status in (401, 402):
+                retry = float("inf")
+            elif status not in (408, 429) and not 500 <= status < 600:
+                self.gate.finish(service, ticket)
+                self._notice_once(f"{label} HTTP {status} · no translation received")
+                raise RuntimeError(f"Hybrid Free {label} HTTP {status}") from None
+        except requests.Timeout:
+            reason = "timeout"
+        except requests.ConnectionError:
+            reason = "network"
+        except (InvalidResult, bing_edge.InvalidResponse) as exc:
+            self.gate.finish(service, ticket)
+            errors.append(f"{label}=invalid")
+            if isinstance(exc, InvalidResult):
+                self._notice_once(f"{label} · response check: {exc}")
+            else:
+                self._notice_once(f"{label} · invalid response format")
+            return None
+        except Exception:
+            self.gate.finish(service, ticket)
+            raise
+        else:
+            self.gate.finish(service, ticket)
+            return result
+
+        if service in (INDEX, EDGE):
+            self.gate.finish(service, ticket, reason, retry)
+        else:
+            # Credential and local resource state belong to this job only.
+            self.gate.finish(service, ticket)
+            with self.lock:
+                self.cooldown[service] = (time.monotonic() + max(retry, 8), reason)
+        errors.append(f"{label}={reason}")
+        return None
+
+    def _success(self, service, result, errors, repaired=False):
+        with self.lock:
+            self.counts[service] += 1
+            self.counts["repaired"] += int(repaired)
+            if service == INDEX:
+                # An in-flight primary request can outlive a switch. Keep its
+                # translation, but only promote it after a fallback failed.
+                if self.failover and not errors:
+                    return result
+                self.failover = None
+            reason = self.failover or "unavailable"
+            state = (service, reason, repaired)
+            if state != self.last:
+                if service != INDEX:
+                    _route_notice(f"Bilibili {reason} -> {LABELS[service]}")
+                else:
+                    _route_notice("Bilibili ready")
+                if repaired:
+                    _route_notice("recovered via " + LABELS[service])
+                self.last = state
+        return result
+
+    def _translate_part(self, translator, text):
+        errors = []
+        with self.lock:
+            # After an outage, keep the configured alternatives ahead of
+            # Bilibili for this job, even after its shared cooldown expires.
+            routes = self.routes[1:] + self.routes[:1] if self.failover else self.routes
+        for service, qps in routes:
+            result = self._attempt(service, qps, translator, text, errors)
+            if result is not None:
+                return self._success(service, result, errors)
+            if service == INDEX:
+                with self.lock:
+                    self.failover = errors[-1].partition("=")[2]
+
+        # Only wait if a recovery probe is due soon. Budget is shared by all
+        # callbacks for this PDF, so an outage cannot add a delay per paragraph.
+        due = [(delay, service, qps) for service, qps in routes
+               if service in (INDEX, EDGE) and 0 < (delay := self.gate.remaining(service)) <= 8]
+        if due:
+            # Preserve the configured route order when two probes are due together.
+            delay, service, qps = min(due, key=lambda item: item[0])
+            with self.lock:
+                retry = self.recovery_attempts > 0 and self.recovery_wait >= delay
+                if retry:
+                    self.recovery_attempts -= 1
+                    self.recovery_wait -= delay
+            if retry:
+                _route_notice(f"retry {LABELS[service]} in {delay:.1f}s")
+                time.sleep(delay)
+                result = self._attempt(service, qps, translator, text, [])
+                if result is not None:
+                    return self._success(service, result, errors, repaired=True)
+
+        detail = " ".join(sorted(errors, key=lambda item: not item.startswith("Bilibili=")))
+        with self.lock:
             if self.last != detail:
                 _route_notice("unavailable " + detail)
                 self.last = detail
-        raise RuntimeError("HybridFreeUnavailable " + detail)
+        raise _Unavailable(detail)
 
 
 def _google(translator, text, rate_limit_params=None):
@@ -465,14 +575,35 @@ def install(route):
         translate = _google
     else:
         raise ValueError("Unknown free route")
+    if route == HYBRID:
+        # BaseTranslator.translate caches only normal returns. The exception
+        # also reaches the existing task warning marker before we recover.
+        original_translate = cls.translate
+        inherited = "translate" not in vars(cls)
+
+        @wraps(original_translate)
+        def with_partial(self, *args, **kwargs):
+            try:
+                return original_translate(self, *args, **kwargs)
+            except _Unavailable as exc:
+                if exc.partial is None:
+                    raise
+                _route_notice("kept translated fragments; unresolved text retained in source language")
+                return exc.partial
+
+        cls.translate = with_partial
     original = cls.name, cls.do_translate
     # Do not serve old Bing-dominated cache entries for this new route.
-    cls.name = "hybrid-v3-" + "".join(s[0] for s, _ in pool.routes) if route == HYBRID else route
+    cls.name = "hybrid-v4-" + "".join(s[0] for s, _ in pool.routes) if route == HYBRID else route
     cls.do_translate = translate
 
     def restore():
         cls.name, cls.do_translate = original
         if route == HYBRID:
+            if inherited:
+                del cls.translate
+            else:
+                cls.translate = original_translate
             for logger in loggers:
                 logger.removeFilter(label)
             pool.report()

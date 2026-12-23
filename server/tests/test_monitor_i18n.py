@@ -25,8 +25,10 @@ const context = require("node:vm").createContext({
   document: { getElementById(id) { return elements[id] ??= { style: {}, addEventListener() {} }; } },
 });
 const run = code => require("node:vm").runInContext(code, context);
-run(html.split("<script>")[1].split("</script>")[0]);
+run(html.split("<script>").find(script => script.includes("function taskMessage(")).split("</script>")[0]);
 assert.equal(run("currentLang"), "en");
+context.hybrid = {finished:true,status:"success",hybridStats:{bilibili:3,bing:2,repaired:1,unresolved:2}};
+assert.match(run("taskMessage(hybrid)"), /1 recovered.*2 unsuccessful/);
 assert.deepEqual([...run("Object.keys(I18N.zh)")].sort(), [...run("Object.keys(I18N.en)")].sort());
 for (const [, key] of html.matchAll(/data-i18n(?:-title)?="([\w]+)"/g)) {
   assert.ok(run("I18N.en." + key), key);
@@ -58,6 +60,7 @@ let copied;
 context.navigator.clipboard = {writeText: async text => { copied = text; }};
 run("copyTaskReport({}, 'sample')").then(() => assert.equal(copied, output));
 run("currentLang = 'zh'; updateTasks([task]); displayHistory([failed])");
+assert.match(run("taskMessage(hybrid)"), /其中补译成功 1 次.*未取得有效译文 2 次/);
 assert.match(elements.tasksContainer.innerHTML, /正在下载首次翻译/);
 assert.match(elements.tasksContainer.innerHTML, /保留 6 个片段/);
 assert.match(elements.historyList.innerHTML, /缺少密钥/);

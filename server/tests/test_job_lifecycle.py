@@ -552,6 +552,10 @@ class JobLifecycleTest(unittest.TestCase):
         stream.observe("[Hybrid Free] totals Bilibili=5 Bing=1 unresolved=0")
         self.assertEqual(task_manager.get_task(task_id)["hybridStats"],
                          {"bilibili": 5, "bing": 1, "unresolved": 0})
+        stream.observe("[Hybrid Free] totals Bilibili=1 Bing=2 unresolved=1 GLM=0 HyMT=0 repaired=2")
+        self.assertEqual(task_manager.get_task(task_id)["hybridStats"],
+                         {"bilibili": 6, "bing": 3, "unresolved": 1, "glm": 0, "hymt": 0, "repaired": 2})
+        self.assertTrue(task_manager.get_task(task_id)["warnings"])
         stream.observe("[Hybrid Free] unavailable Bilibili=timeout Bing=HTTP-503")
         self.assertEqual(task_manager.get_task(task_id)["engineEvidence"], "FREE_POOL_UNAVAILABLE")
 

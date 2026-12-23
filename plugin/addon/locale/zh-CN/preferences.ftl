@@ -146,7 +146,7 @@ pref-load-error = PDF2zh 的部分设置未能加载。请关闭设置窗口后�
 pref-hymt-local =
     .label = 腾讯混元 Hy-MT3（本地）
 pref-hymt-local-note = 首次翻译会在运行 Server 的电脑上下载约 1.93 GB 到 server/hymt-local/，以后复用。无需 API Key 或 Ollama。支持 CSV 术语表，关闭自动术语提取，不切换在线服务。
-pref-hybrid-free-note = 免费池按段优先用哔哩哔哩，失败后依次尝试已勾选的 GLM、混元，最后用 Bing。文本可能发往在线服务。仅限本地翻译请单选混元。
+pref-hybrid-free-note = 每篇优先使用哔哩哔哩，服务不可用时本篇切换至 Bing。已勾选的 GLM、混元会在 Bing 前尝试。文本可能发往在线服务。仅限本地翻译请单选混元。
 pref-index-translate-note = 实验性服务。提取的文本将发送至 Bilibili 公网翻译，无需密钥，默认关闭思考。 建议 3–5 QPS。QPS 或 Pool Size 超过 5 时，两项均取 5 与两项正数设置中的最小值。Pool Size 为 0 时跟随 QPS。
 
 pref-opencode-go-note = 实验性服务。OpenCode Go 面向编程助手，请确认订阅允许文档翻译。使用 Go 专用密钥，可能消耗额度。

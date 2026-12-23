@@ -81,28 +81,68 @@ class FreeRoutesTest(unittest.TestCase):
         self.assertEqual(self.pool.gate.acquire(routes.INDEX, 1), (None, "HTTP-429"))
 
     def test_timeout_and_two_failures_do_not_retry_forever(self):
+        self.pool.recovery_wait = 0  # PDF has already spent its bounded recovery budget.
         self.client.session.post.side_effect = [TimeoutError(), HttpError(503), TimeoutError()]
         for _ in range(2):
             with self.assertRaisesRegex(RuntimeError, "HybridFreeUnavailable Bilibili=timeout Bing=HTTP-503"):
                 self.pool.translate(self.client, "paper")
         self.assertEqual(self.client.session.post.call_count, 2)
 
-    def test_timeout_cooldown_and_recovery(self):
+    def test_timeout_switch_lasts_for_pdf_then_new_pdf_tries_primary(self):
         with patch.object(routes, "_index", side_effect=[TimeoutError(), "恢复"]) as primary, patch.object(
                 routes.bing_edge, "translate", return_value="补译"):
             self.assertEqual(self.pool.translate(self.client, "first"), "补译")
             self.assertEqual(self.pool.translate(self.client, "second"), "补译")
             self.assertEqual(primary.call_count, 1)
-            self.pool.cooldown.clear()
-            self.assertEqual(self.pool.translate(self.client, "third"), "恢复")
+            with patch.object(routes.time, "time", return_value=routes.time.time() + 10):
+                self.assertEqual(self.pool.translate(self.client, "third"), "补译")
+                self.assertEqual(primary.call_count, 1)
+                other = routes.Hybrid(self.pool.gate)
+                self.assertEqual(other.translate(self.client, "next PDF"), "恢复")
             self.assertEqual(primary.call_args.args[2], (2, 8))
 
-    def test_bare_429_skips_next_paragraph_without_sleeping(self):
-        with patch.object(routes, "_index", side_effect=HttpError(429)) as primary, patch.object(
-                routes.bing_edge, "translate", return_value="补译"):
-            for text in ("one", "two"):
-                self.assertEqual(self.pool.translate(self.client, text), "补译")
+    def test_429_promotes_bing_until_it_also_fails(self):
+        with patch.object(routes.time, "time", return_value=1000) as clock, \
+                patch.object(routes.time, "sleep", side_effect=AssertionError("unexpected wait")), \
+                patch.object(routes, "_index", side_effect=[HttpError(429), "恢复", "仍然可用"]) as primary, \
+                patch.object(routes.bing_edge, "translate", side_effect=["一", "二", TimeoutError()]) as edge:
+            self.assertEqual(self.pool.translate(self.client, "one"), "一")
+            self.assertEqual(edge.call_args.args[1], "one")
+            clock.return_value += 90
+            self.assertEqual(self.pool.translate(self.client, "two"), "二")
             self.assertEqual(primary.call_count, 1)
+            clock.return_value += 1
+            self.assertEqual(self.pool.translate(self.client, "three"), "恢复")
+            self.assertEqual(primary.call_args.args[1], "three")
+            clock.return_value += 1
+            self.assertEqual(self.pool.translate(self.client, "four"), "仍然可用")
+            self.assertEqual(edge.call_count, 3)
+
+    def test_delayed_success_does_not_undo_failover(self):
+        from threading import Event
+        from concurrent.futures import ThreadPoolExecutor
+        started, release = Event(), Event()
+
+        def primary(client, text, *args):
+            if text == "delayed":
+                started.set()
+                release.wait(5)
+                return "迟到的译文"
+            raise TimeoutError()
+
+        with patch.object(routes, "_index", side_effect=primary) as index, \
+                patch.object(routes.bing_edge, "translate", return_value="必应"), \
+                ThreadPoolExecutor(max_workers=1) as executor:
+            delayed = executor.submit(self.pool.translate, self.client, "delayed")
+            try:
+                self.assertTrue(started.wait(2))
+                self.assertEqual(self.pool.translate(self.client, "timeout"), "必应")
+            finally:
+                release.set()
+            self.assertEqual(delayed.result(timeout=2), "迟到的译文")
+            with patch.object(routes.time, "time", return_value=routes.time.time() + 90):
+                self.assertEqual(self.pool.translate(self.client, "next"), "必应")
+            self.assertEqual(index.call_count, 2)
 
     def test_deadline_includes_stalled_connection(self):
         from threading import Event
@@ -138,51 +178,56 @@ class FreeRoutesTest(unittest.TestCase):
         with patch.object(routes, "_index", side_effect=TimeoutError()), patch.object(
                 sys.modules["requests"], "post", return_value=response, create=True) as post, patch.object(
                 hymt_translator, "translate", return_value="相关工作") as local:
-            self.assertEqual(job.translate(self.client, "Related Work"), "相关工作")
+            self.assertEqual(job.translate(self.client, "Related Work"), "Related Work")
             self.assertEqual(post.call_args.kwargs["json"]["model"], "glm-4.7-flash")
             self.assertEqual(post.call_args.kwargs["json"]["thinking"], {"type":"disabled"})
             self.assertFalse(post.call_args.kwargs["allow_redirects"])
-            local.assert_called_once_with("Related Work", "zh-Hans", [])
+            local.assert_not_called()
             self.client.session.post.assert_not_called()
 
-    def test_reject_omissions(self):
-        for text, result in [
-                ("Model evaluation results", "Model evaluation results"),
-                ("We tested the model. Accuracy increased by 5%.", "我们测试了模型。 Accuracy increased by 5%."),
-                ("We tested the model. Accuracy increased by 5%.", "我们测试了模型。")]:
-            with self.assertRaises(routes.InvalidResult):
-                routes._validate(text, result, self.client)
-        routes._validate("We tested the model. Accuracy increased by 5%.", "我们测试了模型。准确率提高了5%。", self.client)
+    def test_first_nonempty_response_wins_without_content_checks(self):
+        source = "We tested {v1} on 40K examples. Accuracy increased by 5%."
+        for value in (source, "改成了10%。", "缺少公式", "译文。 Accuracy increased by 5%.",
+                      "  <style>original</style> {v3} {v2}  "):
+            with self.subTest(value=value), patch.object(routes, "_index", return_value=value) as first, \
+                    patch.object(routes.bing_edge, "translate") as edge:
+                self.assertEqual(self.pool.translate(self.client, source), value)
+                first.assert_called_once()
+                edge.assert_not_called()
+        self.assertEqual(self.pool.counts["unresolved"], 0)
 
-    def test_invalid_result_is_not_cached_as_success(self):
-        source = "The water level increased during the observation period."
-        with patch.object(routes, "_index", return_value=source), \
-                patch.object(routes.bing_edge, "translate", return_value=source):
-            with self.assertRaisesRegex(RuntimeError, "Bilibili=invalid Bing=invalid"):
-                self.pool.translate(self.client, source)
-            self.assertEqual(self.pool.counts["unresolved"], 1)
-        for item in ("NASA", "1234", "Alice Brown", "{v2}", "x = y"):
-            self.assertEqual(routes._validate(item, item, self.client), item)
-
-    def test_edge_mixed_language_recovered_by_sentence(self):
-        source = "We checked both readings. The water level increased during the observation period."
-        partial = "我们检查了两个读数。 The water level increased during the observation period."
+    def test_bing_mixed_response_used_once(self):
+        source = "We checked both readings. The water level increased."
+        result = "我们检查了两个读数。 The water level increased."
         with patch.object(routes, "_index", side_effect=TimeoutError()), \
-                patch.object(routes.bing_edge, "translate", side_effect=[partial, "我们检查了两个读数。", "观测期间水位上升。"]) as bing:
-            self.assertEqual(self.pool.translate(self.client, source), "我们检查了两个读数。 观测期间水位上升。")
-            self.assertEqual(bing.call_count, 3)
+                patch.object(routes.bing_edge, "translate", return_value=result) as bing:
+            self.assertEqual(self.pool.translate(self.client, source), result)
+            bing.assert_called_once_with(self.client, source)
+
+    def test_no_response_text_tries_next_service(self):
+        for value in (None, "", "   ", [], {}):
+            pool = routes.Hybrid(self.pool.gate)
+            with self.subTest(value=value), patch.object(routes, "_index", return_value=value) as primary, \
+                    patch.object(routes.bing_edge, "translate", return_value="ok") as edge:
+                self.assertEqual(pool.translate(self.client, "test"), "ok")
+                primary.assert_called_once()
+                edge.assert_called_once()
+
+    def test_local_pool_does_not_check_placeholders(self):
+        from utils import hymt_translator
+        job = routes.Hybrid(self.pool.gate, local=True)
+        with patch.object(routes, "_index", side_effect=TimeoutError()), \
+                patch.object(hymt_translator, "translate", return_value="译文") as local, \
+                patch.object(job, "_edge") as edge:
+            self.assertEqual(job.translate(self.client, "test {v1}"), "译文")
+            local.assert_called_once_with("test {v1}", "zh-Hans", [], check_placeholders=False)
+            edge.assert_not_called()
 
     def test_denied_not_forwarded(self):
         self.client.session.post.side_effect = HttpError(403)
         with self.assertRaisesRegex(RuntimeError, "HTTP 403"):
             self.pool.translate(self.client, "paper")
         self.assertEqual(self.client.session.post.call_count, 1)
-
-    def test_placeholder_loss_rejected_on_both_routes(self):
-        with patch.object(routes, '_index', return_value="bad"), \
-                patch.object(routes.bing_edge, 'translate', return_value="also bad"):
-            with self.assertRaisesRegex(RuntimeError, "Bilibili=invalid Bing=invalid"):
-                self.pool.translate(self.client, "<style id='4'>text</style> {v1}")
 
     def test_standalone_index_shares_429_without_forwarding(self):
         client = Mock()

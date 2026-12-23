@@ -27,7 +27,7 @@ import unicodedata
 import weakref
 from pathlib import Path
 from pypdf import PdfReader
-from utils.asset_warmup import AssetWarmup, AssetWarmupError
+from utils.asset_warmup import AssetWarmup, AssetWarmupError, retryable_warmup
 from utils.hymt_runtime import HyError, LocalRuntime, SERVICE as HYMT, runner_asset
 from utils.error_catalog import EngineSetupError, FREE_SERVICES, failure_diagnosis
 from utils.next_runtime import external_next_python
@@ -1038,6 +1038,8 @@ class PDFTranslator:
         current = task_manager.get_task(task_id) or {}
         if current.get('effects'):
             payload['effects'] = current['effects']
+        if current.get('hybridStats'):
+            payload['hybridStats'] = dict(current['hybridStats'])
         warnings = current.get('warnings')
         if warnings:
             payload['warnings'] = list(warnings)
@@ -1374,6 +1376,8 @@ class PDFTranslator:
                         reason = cause
                     elif cause == "NETWORK_CONNECTION_FAILED" and reason == "ASSET_PREPARATION_FAILED":
                         reason = "ASSET_NETWORK_FAILED"
+            if reason == "ASSET_PREPARATION_FAILED" and retryable_warmup(str(exc)):
+                reason = "ASSET_NETWORK_FAILED"
             classified = failure_diagnosis(reason)
         elif isinstance(exc, (OutputIncompleteError, subprocess.CalledProcessError)):
             # Only after a failed process/output check. A recovered retry

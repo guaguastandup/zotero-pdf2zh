@@ -1166,11 +1166,12 @@
           const s = item.hybridStats;
           const counts = "Bilibili " + s.bilibili + (s.glm ? " · GLM-4.7-Flash " + s.glm : "") + (s.hymt ? " · Hy-MT3 " + s.hymt : "") + " · Bing " + s.bing;
           return (currentLang === "zh" ? "已生成文件。有效返回（含连通检查） " : "Files ready. Valid results (including checks) ") + counts +
+            (s.repaired ? (currentLang === "zh" ? " · 其中补译成功 " + s.repaired + " 次" : " · " + s.repaired + " recovered") : "") +
             (s.unresolved ? (currentLang === "zh" ? " · 未取得有效译文 " + s.unresolved + " 次，请检查有无漏译。" : " · " + s.unresolved + " unsuccessful. Check for untranslated passages.") : "");
         }
         if (!item.finished && ["bing-edge", "glm-flash", "hymt-local"].includes(item.hybridRoute) && item.progress < 95) {
           const provider = {"glm-flash": "GLM-4.7-Flash", "hymt-local": "Hy-MT3"}[item.hybridRoute] || "Bing";
-          return currentLang === "zh" ? "最近一次由 " + provider + " 补译，后续仍优先使用 Bilibili。" : "Last fallback: " + provider + ". Bilibili remains first.";
+          return currentLang === "zh" ? "本篇已切换至 " + provider + " 翻译。" : "This PDF switched to " + provider + ".";
         }
         if (!item.finished && item.retryNotice) return item.retryNotice + (currentLang === "zh" ? " 后自动重试，请勿重复提交。" : " until automatic retry. Do not resubmit.");
         const raw = String(item.message || item.error || "");
@@ -1633,6 +1634,7 @@
             <div class="history-summary"><div><div class="history-filename">${escapeHtml(item.fileName||t("unknownFile"))}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${escapeHtml(st)}</span></div></div>
             <div class="history-details">
               <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(serviceLabel(item.service))}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(modelLabel(item))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
+              ${isSuccess && item.hybridStats ? "<div>"+escapeHtml(taskMessage({...item, finished:true, status:"success"}))+"</div>" : ""}
               ${renderEffects(item)}${cfgSection}${filesHtml}${errorHtml}${logSection}
             </div>
           </div>`;
