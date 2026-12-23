@@ -20,6 +20,7 @@ HYBRID = "hybrid-free"
 GOOGLE = "google"
 ROUTES = {HYBRID: "--bing", GOOGLE: "--google", "hymt-local": "--openai"}
 _RESULT = re.compile(r'class="(?:t0|result-container)">(.*?)<', re.S)
+_INDEX_SESSION = threading.local()
 
 
 def _route_notice(message):
@@ -45,80 +46,127 @@ class Gate:
     def __init__(self, path):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(path)) as db, db:
+        with closing(self._connect()) as db, db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA busy_timeout=15000")
             db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS pool (
                 service TEXT PRIMARY KEY, next REAL DEFAULT 0, until REAL DEFAULT 0,
+                probe_until REAL DEFAULT 0,
                 failures INTEGER DEFAULT 0, generation INTEGER DEFAULT 0, reason TEXT DEFAULT '')""")
             db.execute("CREATE TABLE IF NOT EXISTS index_usage (second INTEGER PRIMARY KEY, tokens INTEGER)")
-            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0:
                 # Old Index rows stored the provider's Retry-After in next and
                 # an additional guessed 5–30 minute embargo in until.
                 db.execute("UPDATE pool SET until=next WHERE service=? AND reason='HTTP-429'", (INDEX,))
-                db.execute("PRAGMA user_version=1")
+                version = 1
+            if version < 2:
+                columns = {row[1] for row in db.execute("PRAGMA table_info(pool)").fetchall()}
+                if "probe_until" not in columns:
+                    db.execute("ALTER TABLE pool ADD COLUMN probe_until REAL DEFAULT 0")
+                db.execute("PRAGMA user_version=2")
+
+    def _connect(self):
+        return sqlite3.connect(self.path, timeout=15.0)
 
     def record_tokens(self, tokens):
         if type(tokens) is not int or not 0 < tokens < 10**8:
             return
-        with closing(sqlite3.connect(self.path)) as db, db:
+        with closing(self._connect()) as db, db:
             now = int(time.time())
             db.execute("DELETE FROM index_usage WHERE second<=?", (now - 60,))
             db.execute("INSERT INTO index_usage VALUES (?,?) ON CONFLICT(second) "
                        "DO UPDATE SET tokens=tokens+excluded.tokens", (now, tokens))
 
-    def acquire(self, service, qps, *, primary=False):
+    def acquire_detail(self, service, qps, *, primary=False):
         while True:
-            with closing(sqlite3.connect(self.path)) as db, db:
-                db.execute("BEGIN IMMEDIATE")
-                db.execute("INSERT OR IGNORE INTO pool(service) VALUES (?)", (service,))
-                next_at, until, failures, generation, reason = db.execute(
-                    "SELECT next,until,failures,generation,reason FROM pool WHERE service=?",
-                    (service,)).fetchone()
-                now = time.time()
-                if until > now:
-                    return None, reason
-                delay = next_at - now
-                if service == INDEX:
-                    used = db.execute("SELECT coalesce(sum(tokens),0) FROM index_usage "
-                                      "WHERE second>?", (now - 60,)).fetchone()[0]
-                    if used >= 100_000:
-                        if primary:
-                            return None, "TPM"
-                        # Standalone has no fallback. Wait outside the transaction.
-                        delay = max(delay, 1)
-                    elif used >= 90_000:
-                        qps = min(qps, 1)
-                if delay <= 0:
-                    # Only one recovery probe. A killed worker cannot hold this forever.
-                    db.execute("UPDATE pool SET next=?,until=? WHERE service=?",
-                               (now + 1 / qps, now + 60 if failures else 0, service))
-                    return generation, ""
+            try:
+                with closing(self._connect()) as db, db:
+                    db.execute("BEGIN IMMEDIATE")
+                    db.execute("INSERT OR IGNORE INTO pool(service) VALUES (?)", (service,))
+                    next_at, until, probe_until, failures, generation, reason = db.execute(
+                        "SELECT next,until,probe_until,failures,generation,reason FROM pool WHERE service=?",
+                        (service,)).fetchone()
+                    now = time.time()
+                    if until > now:
+                        return None, reason, False
+                    if probe_until > now:
+                        return None, reason or "probing", False
+                    delay = next_at - now
+                    if delay > 1 / qps + 1:
+                        # System clock jumped backwards; do not stall on stale QPS timestamp.
+                        delay = 0
+                    if service == INDEX:
+                        used = db.execute("SELECT coalesce(sum(tokens),0) FROM index_usage "
+                                          "WHERE second>?", (now - 60,)).fetchone()[0]
+                        if used >= 100_000:
+                            if primary:
+                                return None, "TPM", False
+                            # Standalone has no fallback. Wait outside the transaction.
+                            delay = max(delay, 1)
+                        elif used >= 90_000:
+                            qps = min(qps, 1)
+                    if delay <= 0:
+                        # Keep cooldown (until) separate from the single recovery probe lease.
+                        probing = bool(failures)
+                        db.execute("UPDATE pool SET next=?,until=?,probe_until=? WHERE service=?",
+                                   (now + 1 / qps, 0, now + 60 if probing else 0, service))
+                        return generation, "", probing
+            except sqlite3.Error:
+                logging.getLogger(__name__).debug("Gate acquire failed for %s", service, exc_info=True)
+                return 0, "", False
             time.sleep(min(delay, 1))
 
-    def remaining(self, service):
-        with closing(sqlite3.connect(self.path)) as db:
-            row = db.execute("SELECT until FROM pool WHERE service=?", (service,)).fetchone()
-        return max(0, row[0] - time.time()) if row else 0
+    def acquire(self, service, qps, *, primary=False):
+        ticket, reason, _ = self.acquire_detail(service, qps, primary=primary)
+        return ticket, reason
 
-    def finish(self, service, generation, reason="", retry_after=0):
-        with closing(sqlite3.connect(self.path)) as db, db:
-            if not reason:
-                db.execute("UPDATE pool SET until=0, failures=0, reason='' "
-                           "WHERE service=? AND generation=? AND failures>0", (service, generation))
-                return
-            db.execute("BEGIN IMMEDIATE")
-            failures, current = db.execute(
-                "SELECT failures,generation FROM pool WHERE service=?", (service,)).fetchone()
-            if current != generation:
-                # A late response must never cancel a newer cooldown.
-                if retry_after:
-                    db.execute("UPDATE pool SET until=max(until,?) WHERE service=?",
-                               (time.time() + retry_after, service))
-                return
-            window = (5, 15, 30, 60) if reason == "HTTP-429" else (8, 15, 30, 60)
-            until = time.time() + max(retry_after, window[min(3, failures)])
-            db.execute("UPDATE pool SET failures=failures+1, generation=generation+1, "
-                       "until=?,reason=? WHERE service=?", (until, reason, service))
+    def status(self, service):
+        try:
+            with closing(self._connect()) as db:
+                row = db.execute("SELECT until,probe_until,reason FROM pool WHERE service=?", (service,)).fetchone()
+        except sqlite3.Error:
+            logging.getLogger(__name__).debug("Gate status failed for %s", service, exc_info=True)
+            return 0, 0, ""
+        if not row:
+            return 0, 0, ""
+        now = time.time()
+        return max(0, row[0] - now), max(0, row[1] - now), row[2] or ""
+
+    def remaining(self, service):
+        cooldown, _, _ = self.status(service)
+        return cooldown
+
+    def finish(self, service, generation, reason="", retry_after=0, *, succeeded=True):
+        try:
+            with closing(self._connect()) as db, db:
+                if not reason:
+                    if succeeded:
+                        db.execute("UPDATE pool SET until=0, probe_until=0, failures=0, reason='' "
+                                   "WHERE service=? AND generation=? AND (failures>0 OR probe_until>0)",
+                                   (service, generation))
+                    else:
+                        # Release the probe lease without resetting backoff failures.
+                        db.execute("UPDATE pool SET probe_until=0 "
+                                   "WHERE service=? AND generation=? AND probe_until>0",
+                                   (service, generation))
+                    return
+                db.execute("BEGIN IMMEDIATE")
+                failures, current = db.execute(
+                    "SELECT failures,generation FROM pool WHERE service=?", (service,)).fetchone()
+                if current != generation:
+                    # A late response must never cancel a newer cooldown.
+                    if retry_after:
+                        db.execute("UPDATE pool SET until=max(until,?) WHERE service=?",
+                                   (time.time() + retry_after, service))
+                    return
+                window = (5, 15, 30, 60) if reason == "HTTP-429" else (8, 15, 30, 60)
+                until = time.time() + max(retry_after, window[min(3, failures)])
+                db.execute("UPDATE pool SET failures=failures+1, generation=generation+1, "
+                           "until=?, probe_until=0, reason=? WHERE service=?", (until, reason, service))
+        except sqlite3.Error:
+            logging.getLogger(__name__).debug("Gate finish failed for %s", service, exc_info=True)
 
 
 def _shared_gate():
@@ -145,7 +193,7 @@ def limit_index_client(client):
             # Avoid Next retrying the identical rate-limited request 100 times.
             raise RuntimeError("Bilibili HTTP 429: " + str(exc)) from exc
         except Exception:
-            gate.finish(INDEX, ticket)
+            gate.finish(INDEX, ticket, succeeded=False)
             raise
         try:
             gate.record_tokens(getattr(getattr(result, "usage", None), "total_tokens", None))
@@ -160,7 +208,8 @@ def limit_index_client(client):
 def _index(translator, text, timeout=(6, 30), gate=None):
     # Plain paragraphs only. Do not send an LLM prompt or batch JSON to Bing.
     target = {"zh-Hans": "zh-CN", "zh-Hant": "zh-TW"}.get(translator.lang_out, translator.lang_out)
-    response = translator.session.post(
+    session = getattr(_INDEX_SESSION, "session", None) or translator.session
+    response = session.post(
         BASE[INDEX] + "/chat/completions",
         headers={"Authorization": "Bearer index", "User-Agent": "Index-Translate-Client/1.0"},
         json=dict(model=INDEX_MODEL, temperature=0, max_tokens=4096, stream=False,
@@ -169,23 +218,34 @@ def _index(translator, text, timeout=(6, 30), gate=None):
                              f"Translate into {target}. Return only the translation. "
                              "Preserve placeholders and style tags exactly.\n\n" + text}]),
         timeout=timeout, allow_redirects=False)
-    if gate is not None and response.status_code == 200:
+    payload = None
+    if response.status_code == 200:
         try:
-            gate.record_tokens(response.json().get("usage", {}).get("total_tokens"))
-        except (ValueError, AttributeError, TypeError, sqlite3.Error):
-            pass  # Accounting must not discard an otherwise valid translation.
-    return _chat_result(response, "Bilibili")
+            payload = response.json()
+        except ValueError as exc:
+            raise InvalidResult("invalid chat response") from exc
+        if gate is not None:
+            try:
+                usage = payload.get("usage") if isinstance(payload, dict) else None
+                gate.record_tokens(usage.get("total_tokens") if isinstance(usage, dict) else None)
+            except (ValueError, AttributeError, TypeError, sqlite3.Error):
+                pass  # Accounting must not discard an otherwise valid translation.
+    return _chat_result(response, "Bilibili", payload=payload)
 
 
-def _chat_result(response, label):
+def _chat_result(response, label, *, payload=None):
     response.raise_for_status()
     if response.status_code != 200:
         raise InvalidResult("unexpected status")
     try:
-        choice = response.json()["choices"][0]
-        if choice.get("finish_reason") == "content_filter" or choice["message"].get("refusal"):
+        data = response.json() if payload is None else payload
+        choice = data["choices"][0]
+        finish_reason = choice.get("finish_reason")
+        if finish_reason == "content_filter" or choice["message"].get("refusal"):
             raise RuntimeError(label + " content_filter")
-        if choice.get("finish_reason") not in (None, "stop"):
+        if finish_reason == "length":
+            raise TruncatedResult("incomplete translation")
+        if finish_reason not in (None, "", "stop"):
             raise InvalidResult("incomplete translation")
         return choice["message"]["content"]
     except (KeyError, IndexError, TypeError, AttributeError, ValueError) as exc:
@@ -215,6 +275,10 @@ def _glm(translator, text, key):
 
 class InvalidResult(RuntimeError):
     """No usable service response was received."""
+
+
+class TruncatedResult(InvalidResult):
+    """Output was truncated by the provider's token limit on this paragraph."""
 
 
 def sentences(text):
@@ -257,6 +321,13 @@ class _Unavailable(RuntimeError):
         self.partial = partial
 
 
+class _FallbackResult(Exception):
+    """Return a valid fallback translation without polluting the primary route cache."""
+
+    def __init__(self, result):
+        self.result = result
+
+
 class Hybrid:
     def __init__(self, gate, *, glm_key="", local=False, local_qps=1, local_workers=1):
         self.gate = gate
@@ -268,6 +339,15 @@ class Hybrid:
             self.routes.append((LOCAL, local_qps))
         self.routes.append((EDGE, 2))
         self.lock = threading.Lock()
+        self._probe_cond = threading.Condition(self.lock)
+        self._probing = set()
+        self._recovering = None
+        self._recovery_gen = 0
+        self._recovery_ok = False
+        self._recovery_result = None
+        self._local = threading.local()
+        self._sessions = {INDEX: [], EDGE: []}
+        self._closed = False
         self.last = None
         self.counts = {service: 0 for service, _ in self.routes}
         self.counts.update(unresolved=0, repaired=0)
@@ -276,8 +356,56 @@ class Hybrid:
         self.recovery_wait = 20.0
         self.recovery_attempts = 6
         self.cooldown = {}
-        self.slots = {s: threading.BoundedSemaphore(local_workers if s == LOCAL else qps)
+        self._denied = {}
+        # Remote services can hold > qps concurrent in-flight sockets safely
+        # while Gate enforces QPS; local inference stays pinned to local_workers.
+        self.slots = {s: threading.BoundedSemaphore(local_workers if s == LOCAL else max(qps, 4))
                       for s, qps in self.routes}
+
+    def close(self):
+        with self.lock:
+            self._closed = True
+            sessions = [session for items in self._sessions.values() for session in items]
+            for items in self._sessions.values():
+                items.clear()
+        for session in sessions:
+            try:
+                session.close()
+            except Exception:
+                pass
+
+    def last_used_primary(self):
+        return bool(getattr(self._local, "all_primary", True))
+
+    def _borrow_session(self, translator, service):
+        if service not in self._sessions:
+            return None
+        import requests
+        session_cls = getattr(requests, "Session", None)
+        base = getattr(translator, "session", None)
+        if session_cls is None or not isinstance(base, session_cls):
+            return None
+        with self.lock:
+            pool = self._sessions[service]
+            if pool:
+                return pool.pop()
+        return session_cls()
+
+    def _return_session(self, service, session):
+        if session is None:
+            return
+        close_now = False
+        with self.lock:
+            pool = self._sessions.get(service)
+            if self._closed or pool is None or len(pool) >= 8:
+                close_now = True
+            else:
+                pool.append(session)
+        if close_now:
+            try:
+                session.close()
+            except Exception:
+                pass
 
     def report(self):
         with self.lock:
@@ -291,12 +419,31 @@ class Hybrid:
         n = len(text)
         return 8 if n <= 200 else 15 if n <= 600 else 25 if n <= 1500 else 35
 
+    @classmethod
+    def _edge_timeout(cls, text):
+        return (2, 8 if len(text) <= 200 else min(15, cls._read_timeout(text)))
+
+    @classmethod
+    def _call_limit(cls, service, text):
+        if service == INDEX and len(text) > 200:
+            return cls._read_timeout(text) + 2
+        if service == EDGE and len(text) > 200:
+            return min(15, cls._read_timeout(text)) + 2
+        return REMOTE_LIMIT
+
     def _edge(self, translator, text):
         return bing_edge.translate(translator, text)
 
     def _call(self, service, translator, text):
         if service == INDEX:
-            return _index(translator, text, (2, self._read_timeout(text)), self.gate)
+            session = self._borrow_session(translator, INDEX)
+            prev = getattr(_INDEX_SESSION, "session", None)
+            _INDEX_SESSION.session = session
+            try:
+                return _index(translator, text, (2, self._read_timeout(text)), self.gate)
+            finally:
+                _INDEX_SESSION.session = prev
+                self._return_session(INDEX, session)
         if service == GLM:
             return _glm(translator, text, self.glm_key)
         if service == LOCAL:
@@ -311,7 +458,12 @@ class Hybrid:
                 raise requests.ConnectionError() from exc
             except (ValueError, KeyError, IndexError) as exc:
                 raise InvalidResult("invalid local translation") from exc
-        return self._edge(translator, text)
+        session = self._borrow_session(translator, EDGE)
+        try:
+            with bing_edge.request_options(timeout=self._edge_timeout(text), session=session):
+                return self._edge(translator, text)
+        finally:
+            self._return_session(EDGE, session)
 
     def _bounded(self, service, translator, text):
         # Socket read timeouts alone don't bound a slow trickle or DNS lookup.
@@ -319,8 +471,9 @@ class Hybrid:
         import requests
         from concurrent.futures import Future
         slot = self.slots[service]
-        if not slot.acquire(timeout=1):
-            raise InvalidResult("busy")
+        limit = self._call_limit(service, text)
+        if not slot.acquire(timeout=min(limit, 5)):
+            raise requests.Timeout()
         if service == LOCAL:
             # The streaming adapter closes its own socket before we can fall back.
             try:
@@ -339,32 +492,37 @@ class Hybrid:
 
         threading.Thread(target=run, daemon=True).start()
         try:
-            limit = self._read_timeout(text) + 2 if service == INDEX and len(text) > 200 else REMOTE_LIMIT
             return done.result(timeout=limit)
         except TimeoutError:
             raise requests.Timeout() from None
 
     def translate(self, translator, text):
         if not text.strip():
+            self._local.all_primary = True
             return text
         # BabelDOC needs the final text synchronously. Never hand an incomplete
         # result to the cache and attempt to fix it after layout has started.
         parts = chunks(text) if len(text) > 1500 else [text]
         try:
             outputs = []
+            used_services = []
             failure = None
             for part in parts:
                 try:
                     outputs.append(self._translate_part(translator, part))
+                    used_services.append(getattr(self._local, "last_service", INDEX))
                 except _Unavailable as exc:
                     failure = exc
                     outputs.append(exc.partial or part)
             if failure is not None:
+                self._local.all_primary = False
                 if outputs != parts:
                     failure.partial = " ".join(outputs)
                 raise failure
+            self._local.all_primary = all(service == INDEX for service in used_services)
             return " ".join(outputs)
         except Exception:
+            self._local.all_primary = False
             with self.lock:
                 self.counts["unresolved"] += 1
             raise
@@ -375,7 +533,23 @@ class Hybrid:
                 self.notices.add(message)
                 _route_notice("diagnostic · " + message)
 
-    def _attempt(self, service, qps, translator, text, errors):
+    def _wait_probe(self, service, timeout):
+        deadline = time.monotonic() + timeout
+        with self.lock:
+            if service in self._probing:
+                while service in self._probing:
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        return
+                    self._probe_cond.wait(left)
+                return
+        while time.monotonic() < deadline:
+            cooldown_left, probe_left, _ = self.gate.status(service)
+            if cooldown_left > 0 or probe_left <= 0:
+                return
+            time.sleep(min(0.15, max(0.01, deadline - time.monotonic())))
+
+    def _attempt(self, service, qps, translator, text, errors, *, allow_probe_wait=False):
         import requests
         label = LABELS[service]
         if service == LOCAL and any(os.path.isfile(os.environ.get(key, ""))
@@ -387,56 +561,97 @@ class Hybrid:
         if time.monotonic() < until:
             errors.append(f"{label}={why}")
             return None
-        ticket, reason = self.gate.acquire(service, qps, primary=service == INDEX)
+        ticket, reason, is_probe = self.gate.acquire_detail(service, qps, primary=service == INDEX)
+        if ticket is None and allow_probe_wait and service in (INDEX, EDGE):
+            cooldown_left, probe_left, _ = self.gate.status(service)
+            if cooldown_left <= 0 and probe_left > 0:
+                self._wait_probe(service, min(probe_left, self._call_limit(service, text) + 2))
+                ticket, reason, is_probe = self.gate.acquire_detail(service, qps, primary=service == INDEX)
         if ticket is None:
+            self._local.last_skipped = True
             errors.append(f"{label}={reason}")
             return None
+        self._local.last_skipped = False
+        if is_probe:
+            with self.lock:
+                self._probing.add(service)
         retry = 0
         try:
-            # Route by availability only. BabelDOC owns the returned text.
-            result = self._bounded(service, translator, text)
-            if not isinstance(result, str) or not result.strip():
-                raise InvalidResult("no response text")
-        except requests.HTTPError as error:
-            status = error.response.status_code
-            reason = f"HTTP-{status}"
-            retry = _retry_after(error.response)
-            if service == GLM and status in (401, 402):
-                retry = float("inf")
-            elif status not in (408, 429) and not 500 <= status < 600:
-                self.gate.finish(service, ticket)
-                self._notice_once(f"{label} HTTP {status} · no translation received")
-                raise RuntimeError(f"Hybrid Free {label} HTTP {status}") from None
-        except requests.Timeout:
-            reason = "timeout"
-        except requests.ConnectionError:
-            reason = "network"
-        except (InvalidResult, bing_edge.InvalidResponse) as exc:
-            self.gate.finish(service, ticket)
-            errors.append(f"{label}=invalid")
-            if isinstance(exc, InvalidResult):
+            try:
+                # Route by availability only. BabelDOC owns the returned text.
+                result = self._bounded(service, translator, text)
+                if not isinstance(result, str) or not result.strip():
+                    raise InvalidResult("no response text")
+            except requests.HTTPError as error:
+                status = error.response.status_code
+                reason = f"HTTP-{status}"
+                retry = _retry_after(error.response)
+                if service == GLM and status in (401, 402):
+                    retry = float("inf")
+                elif status in (401, 403) or (status not in (400, 404, 405, 408, 410, 422, 429) and not 500 <= status < 600):
+                    self.gate.finish(service, ticket, succeeded=False)
+                    fused = False
+                    if service == INDEX and status in (401, 403):
+                        with self.lock:
+                            count = self._denied.get(service, 0) + 1
+                            self._denied[service] = count
+                            if count >= 3:
+                                self.cooldown[service] = (float("inf"), reason)
+                                self.failover = reason
+                                fused = True
+                    if fused:
+                        self._notice_once(f"{label} repeated HTTP {status} · switched remaining paragraphs to fallback")
+                    else:
+                        self._notice_once(f"{label} HTTP {status} · no translation received")
+                    raise RuntimeError(f"Hybrid Free {label} HTTP {status}") from None
+            except requests.Timeout:
+                reason = "timeout"
+            except requests.ConnectionError:
+                reason = "network"
+            except TruncatedResult as exc:
+                self.gate.finish(service, ticket, succeeded=False)
+                errors.append(f"{label}=truncated")
                 self._notice_once(f"{label} · response check: {exc}")
+                return None
+            except (InvalidResult, bing_edge.InvalidResponse) as exc:
+                self.gate.finish(service, ticket, succeeded=False)
+                errors.append(f"{label}=invalid")
+                if isinstance(exc, InvalidResult):
+                    self._notice_once(f"{label} · response check: {exc}")
+                else:
+                    self._notice_once(f"{label} · invalid response format")
+                return None
+            except Exception:
+                self.gate.finish(service, ticket, succeeded=False)
+                raise
             else:
-                self._notice_once(f"{label} · invalid response format")
-            return None
-        except Exception:
-            self.gate.finish(service, ticket)
-            raise
-        else:
-            self.gate.finish(service, ticket)
-            return result
+                self.gate.finish(service, ticket)
+                if service in self._denied:
+                    with self.lock:
+                        self._denied[service] = 0
+                return result
 
-        if service in (INDEX, EDGE):
-            self.gate.finish(service, ticket, reason, retry)
-        else:
-            # Credential and local resource state belong to this job only.
-            self.gate.finish(service, ticket)
-            with self.lock:
-                self.cooldown[service] = (time.monotonic() + max(retry, 8), reason)
-        errors.append(f"{label}={reason}")
-        return None
+            if service in (INDEX, EDGE):
+                if reason == "HTTP-400":
+                    # Bad/oversized single input should fall back without cooling down the whole provider.
+                    self.gate.finish(service, ticket, succeeded=False)
+                else:
+                    self.gate.finish(service, ticket, reason, retry)
+            else:
+                # Credential and local resource state belong to this job only.
+                self.gate.finish(service, ticket, succeeded=False)
+                with self.lock:
+                    self.cooldown[service] = (time.monotonic() + max(retry, 8), reason)
+            errors.append(f"{label}={reason}")
+            return None
+        finally:
+            if is_probe:
+                with self.lock:
+                    self._probing.discard(service)
+                    self._probe_cond.notify_all()
 
     def _success(self, service, result, errors, repaired=False):
+        self._local.last_service = service
         with self.lock:
             self.counts[service] += 1
             self.counts["repaired"] += int(repaired)
@@ -446,7 +661,8 @@ class Hybrid:
                 if self.failover and not errors:
                     return result
                 self.failover = None
-            reason = self.failover or "unavailable"
+            primary_error = next((item.partition("=")[2] for item in errors if item.startswith("Bilibili=")), "")
+            reason = self.failover or primary_error or "unavailable"
             state = (service, reason, repaired)
             if state != self.last:
                 if service != INDEX:
@@ -458,38 +674,112 @@ class Hybrid:
                 self.last = state
         return result
 
+    def _should_failover_primary(self, cause, text, *, skipped=False):
+        if cause in ("TPM", "truncated", "HTTP-400"):
+            return False
+        # Do not let a brief residual cooldown on the initial health check lock
+        # the whole PDF out of Bilibili before paragraph translation begins.
+        if skipped and text == "Hello":
+            with self.lock:
+                first_call = sum(self.counts.values()) == 0
+            if first_call and 0 < self.gate.remaining(INDEX) <= 8:
+                return False
+        return True
+
     def _translate_part(self, translator, text):
         errors = []
         with self.lock:
             # After an outage, keep the configured alternatives ahead of
             # Bilibili for this job, even after its shared cooldown expires.
-            routes = self.routes[1:] + self.routes[:1] if self.failover else self.routes
+            failed_over = bool(self.failover)
+            routes = self.routes[1:] + self.routes[:1] if failed_over else self.routes
         for service, qps in routes:
-            result = self._attempt(service, qps, translator, text, errors)
+            # Wait on an active probe when trying the promoted fallback (avoiding
+            # unnecessary bounce-back to primary), but do not stall primary when
+            # healthy fallbacks are available immediately.
+            wait_probe = service != INDEX or failed_over
+            result = self._attempt(service, qps, translator, text, errors, allow_probe_wait=wait_probe)
             if result is not None:
                 return self._success(service, result, errors)
             if service == INDEX:
-                with self.lock:
-                    self.failover = errors[-1].partition("=")[2]
+                cause = errors[-1].partition("=")[2]
+                skipped = bool(getattr(self._local, "last_skipped", False))
+                if self._should_failover_primary(cause, text, skipped=skipped):
+                    with self.lock:
+                        self.failover = cause
 
-        # Only wait if a recovery probe is due soon. Budget is shared by all
-        # callbacks for this PDF, so an outage cannot add a delay per paragraph.
-        due = [(delay, service, qps) for service, qps in routes
-               if service in (INDEX, EDGE) and 0 < (delay := self.gate.remaining(service)) <= 8]
-        if due:
-            # Preserve the configured route order when two probes are due together.
-            delay, service, qps = min(due, key=lambda item: item[0])
-            with self.lock:
-                retry = self.recovery_attempts > 0 and self.recovery_wait >= delay
-                if retry:
-                    self.recovery_attempts -= 1
-                    self.recovery_wait -= delay
-            if retry:
-                _route_notice(f"retry {LABELS[service]} in {delay:.1f}s")
-                time.sleep(delay)
-                result = self._attempt(service, qps, translator, text, [])
+        # If all routes failed only because a probe was in flight on primary, wait once for it.
+        for service, qps in routes:
+            if service not in (INDEX, EDGE):
+                continue
+            cooldown_left, probe_left, _ = self.gate.status(service)
+            if cooldown_left <= 0 and probe_left > 0:
+                self._wait_probe(service, min(probe_left, self._call_limit(service, text) + 2))
+                result = self._attempt(service, qps, translator, text, [], allow_probe_wait=True)
                 if result is not None:
                     return self._success(service, result, errors, repaired=True)
+
+        # Single-flight recovery wait: one leader sleeps for the earliest due
+        # cooldown while concurrent workers pause on _probe_cond instead of
+        # draining remaining paragraphs into untranslated passthrough.
+        leader_target = None
+        leader_delay = 0.0
+        follower_target = None
+        follower_ok = False
+        with self.lock:
+            if self._recovering is not None:
+                gen = self._recovery_gen
+                while self._recovering is not None and self._recovery_gen == gen:
+                    self._probe_cond.wait()
+                follower_ok = self._recovery_ok
+                follower_target = self._recovery_result
+            else:
+                due = [(delay, service, qps) for service, qps in routes
+                       if service in (INDEX, EDGE) and 0 < (delay := self.gate.remaining(service)) <= 15]
+                if due:
+                    delay, service, qps = min(due, key=lambda item: item[0])
+                    if self.recovery_attempts > 0 and self.recovery_wait >= delay:
+                        self.recovery_attempts -= 1
+                        self.recovery_wait -= delay
+                        self._recovering = (service, qps)
+                        self._recovery_gen += 1
+                        self._recovery_ok = False
+                        self._recovery_result = None
+                        leader_target = (service, qps)
+                        leader_delay = delay
+
+        if follower_target is not None:
+            if follower_ok:
+                service, qps = follower_target
+                result = self._attempt(service, qps, translator, text, [], allow_probe_wait=True)
+                if result is not None:
+                    return self._success(service, result, errors, repaired=True)
+        elif leader_target is not None:
+            service, qps = leader_target
+            ok = False
+            recovered = None
+            try:
+                _route_notice(f"retry {LABELS[service]} in {leader_delay:.1f}s")
+                time.sleep(leader_delay)
+                left = self.gate.remaining(service)
+                if 0 < left <= 0.1:
+                    time.sleep(left)
+                candidates = [(service, qps)] + [
+                    (other, other_qps) for other, other_qps in routes
+                    if other in (INDEX, EDGE) and other != service and self.gate.remaining(other) <= 0
+                ]
+                for cand, cand_qps in candidates:
+                    result = self._attempt(cand, cand_qps, translator, text, [], allow_probe_wait=True)
+                    if result is not None:
+                        ok = True
+                        recovered = (cand, cand_qps)
+                        return self._success(cand, result, errors, repaired=True)
+            finally:
+                with self.lock:
+                    self._recovery_ok = ok
+                    self._recovery_result = recovered
+                    self._recovering = None
+                    self._probe_cond.notify_all()
 
         detail = " ".join(sorted(errors, key=lambda item: not item.startswith("Bilibili=")))
         with self.lock:
@@ -560,7 +850,7 @@ def install(route):
 
         def translate(self, text, rate_limit_params=None):
             try:
-                return pool.translate(self, text)
+                result = pool.translate(self, text)
             except Exception:
                 # A worker can exit without reporting totals. Keep a text-free
                 # signal so a delivered PDF still carries a warning.
@@ -570,6 +860,9 @@ def install(route):
                     except OSError:
                         logging.getLogger(__name__).warning("Hybrid Free: cannot record failed request")
                 raise
+            if not pool.last_used_primary():
+                raise _FallbackResult(result)
+            return result
     elif route == GOOGLE:
         from pdf2zh_next.translator.translator_impl.google import GoogleTranslator as cls
         translate = _google
@@ -585,6 +878,8 @@ def install(route):
         def with_partial(self, *args, **kwargs):
             try:
                 return original_translate(self, *args, **kwargs)
+            except _FallbackResult as exc:
+                return exc.result
             except _Unavailable as exc:
                 if exc.partial is None:
                     raise
@@ -606,5 +901,6 @@ def install(route):
                 cls.translate = original_translate
             for logger in loggers:
                 logger.removeFilter(label)
+            pool.close()
             pool.report()
     return restore

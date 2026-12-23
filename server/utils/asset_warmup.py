@@ -14,6 +14,7 @@ from utils.logging_setup import console_text, get_logger, redact_secrets
 from utils.task_manager import task_manager
 
 logger = get_logger("asset_warmup")
+MAX_RETRY_PAUSE = 60
 
 
 class AssetWarmupError(RuntimeError):
@@ -25,17 +26,30 @@ def retryable_warmup(detail):
     if re.search(r"PermissionError|access denied|permission denied|read-only file system|"
                  r"no space left|ENOSPC|WinError (?:5|112)\b|ModuleNotFoundError|ImportError|"
                  r"cannot import name|no module named|CERTIFICATE_VERIFY_FAILED|"
-                 r"certificate verify failed|CancelledError|KeyboardInterrupt|"
-                 r"(?:HTTP\S*|status|error)\s*[:=]?\s*['\"]?4(?!08|29)\d\d\b", detail, re.I):
+                 r"certificate verify failed|KeyboardInterrupt", detail, re.I):
         return False
-    return bool(re.search(
+    # Multi-mirror upstream races can log a 403/404 from one mirror while all
+    # mirrors fail with "Failed to get fastest upstream"; still reject standalone 4xx.
+    client_4xx = bool(re.search(
+        r"(?:HTTP\S*|status|error)\s*[:=]?\s*['\"]?4(?!08|29)\d\d\b|\b4(?!08|29)\d\d Client Error",
+        detail, re.I))
+    upstream_race = bool(re.search(r"failed to get fastest upstream", detail, re.I))
+    if client_4xx and not upstream_race:
+        return False
+    transient = bool(re.search(
         r"(?:Read|Connect|Write|Pool)Timeout|TimeoutError|timed out|ConnectionError|ConnectError|"
-        r"ReadError|RemoteProtocolError|connection (?:reset|aborted|refused)|"
+        r"ReadError|NetworkError|ProtocolError|ProxyError|LocalProtocolError|RemoteProtocolError|"
+        r"ChunkedEncodingError|IncompleteRead|SSLEOFError|EOF occurred in violation of protocol|"
+        r"connection (?:reset|aborted|refused)|"
         r"temporary failure in name resolution|getaddrinfo failed|name or service not known|"
         r"WinError (?:10054|10060|11001)|failed to get fastest upstream|"
         r"(?:HTTP\S*|status|error)\s*[:=]?\s*['\"]?(?:408|429|5\d\d)\b|"
-        r"\b(?:408|429|5\d\d) (?:Client|Server) Error|"
+        r"\b(?:408|429|5\d\d) (?:Client|Server) Error|HTTPStatusError|"
         r"file .+ is corrupted|failed to verify downloaded", detail, re.I))
+    if not transient:
+        return False
+    # Sibling asyncio tasks cancelled during a network failure should not veto retries.
+    return True
 
 
 def _runtime_key(python: Path, env: dict[str, str]) -> tuple:
@@ -64,6 +78,7 @@ class AssetWarmup:
         self._process = None
         self._closed = threading.Event()
         self._ready_key = None
+        self._waiters = set()
 
     def close(self):
         self._closed.set()
@@ -71,17 +86,37 @@ class AssetWarmup:
             process = self._process
         _terminate_process(process)
 
+    def _report_stage(self, message, task_id):
+        targets = set()
+        if task_id:
+            targets.add(task_id)
+        with self._state_lock:
+            targets.update(self._waiters)
+        if not targets:
+            task_manager.report_stage(message, task_id=None)
+            return
+        for target in targets:
+            task_manager.report_stage(message, task_id=target)
+
     def prepare(self, python: Path, env: dict[str, str], task_id=None):
-        if self._lock.locked() and task_id:
-            task_manager.report_stage("正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。", task_id=task_id)
-        while not self._lock.acquire(timeout=0.2):
-            self.check_cancelled(task_id)
+        if task_id:
+            with self._state_lock:
+                self._waiters.add(task_id)
+        try:
+            if self._lock.locked() and task_id:
+                task_manager.report_stage("正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。", task_id=task_id)
+            while not self._lock.acquire(timeout=0.2):
+                self.check_cancelled(task_id)
+        finally:
+            if task_id:
+                with self._state_lock:
+                    self._waiters.discard(task_id)
         try:
             self.check_cancelled(task_id)
             key = _runtime_key(python, env)
             if self._ready_key == key:
                 return
-            task_manager.report_stage("正在检查首次翻译所需资源。请保持 Server 窗口打开。", task_id=task_id)
+            self._report_stage("正在检查首次翻译所需资源。请保持 Server 窗口打开。", task_id)
             logger.info(console_text("正在检查首次翻译所需资源。请保持 Server 窗口打开。",
                                      "Checking first-use resources. Keep the Server window open."))
             deadline = time.monotonic() + self.timeout
@@ -96,14 +131,17 @@ class AssetWarmup:
                         raise
                     after = re.search(r"Retry-After\s*[:=]\s*(\d{1,12})\b", detail, re.I)
                     if after:
-                        pause = max(pause, int(after[1]))
+                        retry_after = int(after[1])
+                        if retry_after > MAX_RETRY_PAUSE:
+                            raise
+                        pause = max(pause, retry_after)
                     if time.monotonic() + pause >= deadline:
                         raise
                     message = console_text(
                         f"BabelDOC 资源下载或校验失败，{pause} 秒后自动重试（{attempt+1}/3）。",
                         f"BabelDOC download or verification failed. Retrying in {pause}s ({attempt+1}/3).")
                     logger.warning("%s", message)
-                    task_manager.report_stage(message, task_id=task_id)
+                    self._report_stage(message, task_id)
                     self._wait_retry(pause, task_id)
             self.check_cancelled(task_id)
             self._ready_key = key
@@ -127,7 +165,7 @@ class AssetWarmup:
         command = [str(python), "-I", "-u", "-X", "utf8", "-m", "babeldoc.main", "--warmup"]
         child_env = dict(env)
         child_env["PYTHONIOENCODING"] = "utf-8"
-        tail = deque(maxlen=20)
+        tail = deque(maxlen=120)
         with self._state_lock:
             self.check_cancelled(task_id)
             process = subprocess.Popen(

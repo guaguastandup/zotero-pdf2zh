@@ -1,12 +1,29 @@
 """Microsoft Edge route for both PDF engines. Never switch on HTTP errors."""
+from contextlib import contextmanager
+import threading
 
 FLAG = "--zotero-bing-edge"
 LEGACY_FLAG = "--zotero-legacy-bing-edge"
 ENDPOINT = "https://edge.microsoft.com/translate/translatetext"
+_REQUEST_CONTEXT = threading.local()
 
 
 class InvalidResponse(RuntimeError):
     pass
+
+
+@contextmanager
+def request_options(*, timeout=None, session=None):
+    """Apply per-call timeout/session overrides on the current thread."""
+    prev_timeout = getattr(_REQUEST_CONTEXT, "timeout", None)
+    prev_session = getattr(_REQUEST_CONTEXT, "session", None)
+    _REQUEST_CONTEXT.timeout = timeout
+    _REQUEST_CONTEXT.session = session
+    try:
+        yield
+    finally:
+        _REQUEST_CONTEXT.timeout = prev_timeout
+        _REQUEST_CONTEXT.session = prev_session
 
 
 def translate(self, text, rate_limit_params=None):
@@ -14,10 +31,12 @@ def translate(self, text, rate_limit_params=None):
         return text
     # BaseTranslator.translate handles the limiter and cache. Do not cut the
     # tail of the paragraph or retry a refusal through a different host.
-    response = self.session.post(
+    session = getattr(_REQUEST_CONTEXT, "session", None) or self.session
+    timeout = getattr(_REQUEST_CONTEXT, "timeout", None) or (6, 30)
+    response = session.post(
         ENDPOINT, params={"from": self.lang_in, "to": self.lang_out,
                           "isEnterpriseClient": "false"},
-        json=[text], timeout=(6, 30), allow_redirects=False,
+        json=[text], timeout=timeout, allow_redirects=False,
     )
     response.raise_for_status()
     try:
