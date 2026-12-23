@@ -1,8 +1,9 @@
 """Request-level table policy.
 
-An explicit mode is kept. Asking to translate table text without a mode uses
-cell-stable ``fixed`` on pdf2zh_next, so the engine's experimental reflow is
-not a selectable path. OCR and the Windows executable do not use the adapter.
+An explicit mode is kept. A missing mode stays on the engine's own table path,
+including when table text translation is requested. The plugin sends ``fixed``
+only with the prettier-tables option, and ``preserve`` when that translation
+is off. OCR and the Windows executable do not use the adapter.
 """
 
 TABLE_MODES = ("preserve", "fixed")
@@ -22,13 +23,11 @@ def parse_table_mode(value):
 def resolve_table_mode(value, *, translate_table_text, engine):
     """Return ``(mode, inferred)``.
 
-    ``inferred`` is true only when cell-stable mode was selected because table
-    text translation was requested without an explicit mode.
+    ``inferred`` stays false. Cell-stable layout is only an explicit ``fixed``
+    request. Turning table text on without a mode must not select it.
     """
-    mode = parse_table_mode(value)
-    if mode is None and translate_table_text and engine == "pdf2zh_next":
-        return "fixed", True
-    return mode, False
+    del translate_table_text, engine
+    return parse_table_mode(value), False
 
 
 def runnable_table_mode(mode, *, translate_table_text, adapter_available):

@@ -91,11 +91,11 @@ class TableCellTests(unittest.TestCase):
             )
         )
 
-    def test_table_translation_without_a_mode_is_cell_stable(self):
+    def test_table_translation_without_a_mode_stays_on_the_engine_path(self):
         mode, inferred = resolve_table_mode(
             None, translate_table_text=True, engine="pdf2zh_next"
         )
-        self.assertEqual((mode, inferred), ("fixed", True))
+        self.assertEqual((mode, inferred), (None, False))
         mode, inferred = resolve_table_mode(
             None, translate_table_text=False, engine="pdf2zh_next"
         )

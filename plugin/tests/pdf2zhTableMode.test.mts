@@ -5,7 +5,8 @@ import {
     supportsTableMode,
 } from "../src/modules/pdf2zhTableMode.ts";
 
-test("translating table text always requests cell-stable layout", () => {
+test("prettier tables request cell-stable layout only while table text is on", () => {
+    assert.equal(tableModeFromPref(true, true), "fixed");
     for (const value of [
         undefined,
         null,
@@ -16,17 +17,17 @@ test("translating table text always requests cell-stable layout", () => {
         "preserve",
         "adaptive",
         "true",
-        true,
     ]) {
-        assert.equal(tableModeFromPref(value, true), "fixed");
+        assert.equal(tableModeFromPref(value, true), "");
     }
 });
 
 test("leaving table translation off keeps the source glyphs", () => {
-    for (const master of [false, undefined, null, "true"]) {
-        assert.equal(tableModeFromPref(true, master), "preserve");
+    for (const prettier of [true, false, undefined, null, "true"]) {
+        for (const master of [false, undefined, null, "true"]) {
+            assert.equal(tableModeFromPref(prettier, master), "preserve");
+        }
     }
-    assert.equal(tableModeFromPref(false, true), "fixed");
 });
 
 test("capabilities distinguish legacy servers from malformed responses", () => {
