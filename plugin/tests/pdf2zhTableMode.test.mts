@@ -50,15 +50,18 @@ test("capabilities distinguish legacy servers from malformed responses", () => {
 });
 
 test("probeServerHealth preserves tableModes for preserve capability checks", async () => {
-    const health = await probeServerHealth("http://127.0.0.1:8890", async () => ({
-        status: 200,
-        data: {
-            status: "ok",
-            version: "4.3.5",
-            message: "PDF2zh Server is running",
-            tableModes: ["preserve", "fixed"],
-        },
-    }));
+    const health = await probeServerHealth(
+        "http://127.0.0.1:8890",
+        async () => ({
+            status: 200,
+            data: {
+                status: "ok",
+                version: "4.3.5",
+                message: "PDF2zh Server is running",
+                tableModes: ["preserve", "fixed"],
+            },
+        }),
+    );
     assert.deepEqual(health.tableModes, ["preserve", "fixed"]);
     assert.equal(supportsTableMode("preserve", health), true);
     assert.equal(supportsTableMode("fixed", health), true);
