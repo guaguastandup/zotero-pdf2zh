@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from importlib.metadata import distribution
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -157,6 +159,21 @@ class FlashWorkerLifecycleTests(unittest.TestCase):
 
 
 class RealTransformTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if os.environ.get("PDF2ZH_TEST_CONFIG_ONLY") != "1":
+            return
+        # The --no-deps CI wheel's __init__ imports the full PDF engine.
+        # Load its standalone Pydantic models directly for these offline tests.
+        name = "pdf2zh_next.config.translate_engine_model"
+        path = distribution("pdf2zh-next").locate_file(
+            "pdf2zh_next/config/translate_engine_model.py"
+        )
+        spec = spec_from_file_location(name, path)
+        module = module_from_spec(spec)
+        cls.enterClassContext(patch.dict(sys.modules, {name: module}))
+        spec.loader.exec_module(module)
+
     def test_upstream_2_9_0_transform_disabled_enabled_and_restored(self):
         try:
             from pdf2zh_next.config.translate_engine_model import DeepSeekSettings
