@@ -4,8 +4,10 @@ import {
     tableModeFromPref,
     supportsTableMode,
 } from "../src/modules/pdf2zhTableMode.ts";
+import { probeServerHealth } from "../src/modules/pdf2zhServerErrors.ts";
 
-test("unchecked or old mode preferences keep legacy behavior", () => {
+test("prettier tables request cell-stable layout only while table text is on", () => {
+    assert.equal(tableModeFromPref(true, true), "fixed");
     for (const value of [
         undefined,
         null,
@@ -19,15 +21,14 @@ test("unchecked or old mode preferences keep legacy behavior", () => {
     ]) {
         assert.equal(tableModeFromPref(value, true), "");
     }
-    assert.equal(tableModeFromPref(true, true), "fixed");
 });
 
-test("the master table switch gates a saved prettier-table choice", () => {
-    for (const master of [false, undefined, null, "true"]) {
-        assert.equal(tableModeFromPref(true, master), "");
+test("leaving table translation off keeps the source glyphs", () => {
+    for (const prettier of [true, false, undefined, null, "true"]) {
+        for (const master of [false, undefined, null, "true"]) {
+            assert.equal(tableModeFromPref(prettier, master), "preserve");
+        }
     }
-    assert.equal(tableModeFromPref(false, true), "");
-    assert.equal(tableModeFromPref(true, true), "fixed");
 });
 
 test("capabilities distinguish legacy servers from malformed responses", () => {
@@ -46,4 +47,19 @@ test("capabilities distinguish legacy servers from malformed responses", () => {
     ]) {
         assert.throws(() => supportsTableMode("fixed", payload));
     }
+});
+
+test("probeServerHealth preserves tableModes for preserve capability checks", async () => {
+    const health = await probeServerHealth("http://127.0.0.1:8890", async () => ({
+        status: 200,
+        data: {
+            status: "ok",
+            version: "4.3.5",
+            message: "PDF2zh Server is running",
+            tableModes: ["preserve", "fixed"],
+        },
+    }));
+    assert.deepEqual(health.tableModes, ["preserve", "fixed"]);
+    assert.equal(supportsTableMode("preserve", health), true);
+    assert.equal(supportsTableMode("fixed", health), true);
 });

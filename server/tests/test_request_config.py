@@ -51,6 +51,8 @@ class RequestConfigTest(unittest.TestCase):
                     data = toml.load(path)
                     self.assertEqual(data["translation"]["pool_max_workers"], 2)
                     self.assertTrue(data["pdf"]["translate_table_text"])
+                    self.assertIsNone(config.table_mode)
+                    self.assertFalse(config.table_mode_inferred)
                     self.assertEqual(config.pool_size, 0)
 
     def test_five_extra_fields_then_two_and_then_empty(self):

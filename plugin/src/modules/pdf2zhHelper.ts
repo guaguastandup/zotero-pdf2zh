@@ -72,6 +72,7 @@ export class PDF2zhHelperFactory {
     private static readonly MISSING_TASK_GRACE_MS = 20_000;
     private static readonly pendingOperations = new Set<string>();
     private static readonly tableFallbackNotices = new Set<string>();
+    private static readonly verifiedPreserveConfigs = new WeakSet<object>();
     // server 提示「复用了磁盘上保存的 API Key」时只弹一次，避免批量翻译刷屏。
     private static readonly serverWarningsShown = new Set<string>();
     private static readonly referenceFallbackNotices = new Set<string>();
@@ -244,6 +245,16 @@ export class PDF2zhHelperFactory {
                 // 旧 server 收到 wenyi 任务只会给出晦涩报错, 这里前置拦截。
                 if (task.config.engine === "wenyi" && !supportsWenyi(health)) {
                     throw new Error(getString("operation-error-wenyi-server"));
+                }
+                if (
+                    task.config.engine === "pdf2zh_next" &&
+                    task.config.tableMode === "preserve"
+                ) {
+                    if (supportsTableMode("preserve", health)) {
+                        this.verifiedPreserveConfigs.add(task.config);
+                    } else {
+                        task.config.tableMode = "";
+                    }
                 }
                 if (
                     (glossaryStored || glossaryPath) &&
@@ -697,8 +708,13 @@ export class PDF2zhHelperFactory {
                     apiKey: llmApiConfig.apiKey.trim(),
                 };
             }
+            const preserveVerified =
+                config.tableMode === "preserve" &&
+                this.verifiedPreserveConfigs.has(config);
             const wantsTableMode =
-                config.engine === "pdf2zh_next" && Boolean(config.tableMode);
+                config.engine === "pdf2zh_next" &&
+                Boolean(config.tableMode) &&
+                !preserveVerified;
             const wantsReferenceSkip =
                 config.engine === "pdf2zh_next" &&
                 config.skipReferences === "true";
@@ -870,7 +886,10 @@ export class PDF2zhHelperFactory {
                         this.tableFallbackNotices.delete(serverUrl);
                     } else {
                         delete requestBody.tableMode;
-                        if (!this.tableFallbackNotices.has(serverUrl)) {
+                        if (
+                            config.tableMode !== "preserve" &&
+                            !this.tableFallbackNotices.has(serverUrl)
+                        ) {
                             this.tableFallbackNotices.add(serverUrl);
                             new ztoolkit.ProgressWindow(
                                 getString("operation-progress-title"),
@@ -885,7 +904,7 @@ export class PDF2zhHelperFactory {
                                 .show();
                         }
                     }
-                } else {
+                } else if (!preserveVerified) {
                     delete requestBody.tableMode;
                 }
                 if (wantsReferenceSkip) {
@@ -912,7 +931,9 @@ export class PDF2zhHelperFactory {
                     delete requestBody.skipReferences;
                 }
             } else {
-                delete requestBody.tableMode;
+                if (!preserveVerified) {
+                    delete requestBody.tableMode;
+                }
                 delete requestBody.skipReferences;
             }
             // 如果有激活的 LLM API 配置，添加到请求中

@@ -37,6 +37,7 @@ class DeepSeekFlashTests(unittest.TestCase):
             "deepseek-flash",
         )
         self.assertEqual(user["extraData"]["deepseek_thinking_mode"], "disabled")
+        self.assertIs(user["extraData"]["deepseek_enable_json_mode"], True)
 
     def _prepare(self, available):
         with tempfile.TemporaryDirectory() as directory:
@@ -191,9 +192,18 @@ class RealTransformTests(unittest.TestCase):
             )
 
         self.assertIsNone(settings("disabled").transform()._openai_extra_body)
+        il_translator = None
+        try:
+            from babeldoc.format.pdf.document_il.midend.il_translator import (
+                ILTranslator as il_translator,
+            )
+        except ImportError:
+            pass
         with patch.object(deepseek_flash_patch, "version", return_value="2.9.0"):
             restore = deepseek_flash_patch.install_deepseek_flash_patch()
             try:
+                if il_translator is not None:
+                    self.assertTrue(il_translator.translate_paragraph._zotero_source_echo)
                 disabled = settings("disabled").transform()
                 self.assertEqual(disabled.openai_model, "deepseek-flash")
                 self.assertEqual(
@@ -222,6 +232,8 @@ class RealTransformTests(unittest.TestCase):
                 restore()
         self.assertIs(DeepSeekSettings.transform, original)
         self.assertIsNone(settings("disabled").transform()._openai_extra_body)
+        if il_translator is not None:
+            self.assertFalse(getattr(il_translator.translate_paragraph, "_zotero_source_echo", False))
 
     def test_patched_validate_accepts_low_effort_only_for_api_tiers(self):
         """2.10.2 原生启动校验硬拒 low; 补丁只对 API 支持的档位放行。"""

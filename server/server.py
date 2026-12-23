@@ -79,7 +79,7 @@ from utils.execute import (
     recent_engine_output,
 )
 from utils.log_tee import active_log_file, install_log_tee, sanitize_log_text, task_output, log_raw_text
-from utils.table_mode import TABLE_MODES, validate_table_runtime
+from utils.table_mode import TABLE_MODES, runnable_table_mode, validate_table_runtime
 from utils.pdf2zh_font_retry import execute_legacy_pdf_with_font_fallback
 from utils.wenyi import WenyiAdapter
 from utils.wenyi_runtime import ManagedWenyiRuntime
@@ -2012,6 +2012,18 @@ class PDFTranslator:
         return existing
 
     def translate_pdf_next(self, input_path, config, task_id=None):
+        # The standalone executable cannot load the cell-stable adapter.
+        # An inferred mode falls back before the job config is written.
+        if self._uses_winexe() and getattr(config, "table_mode_inferred", False):
+            config.table_mode = None
+            config.table_mode_inferred = False
+            config.translate_table_text = True
+        elif self._uses_winexe() and config.table_mode == "preserve":
+            config.table_mode, config.translate_table_text = runnable_table_mode(
+                config.table_mode,
+                translate_table_text=config.translate_table_text,
+                adapter_available=False,
+            )
         with config.runtime_config_file(config_path[pdf2zh_next]) as runtime_config:
             with temporary_glossary(getattr(config, 'glossary_csv', None)) as glossary_path:
                 return self._translate_pdf_next(input_path, config, task_id, glossary_path, runtime_config)

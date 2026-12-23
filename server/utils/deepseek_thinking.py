@@ -14,6 +14,7 @@ from utils.next_runtime import NEXT_MODULES
 
 THINKING_MODE_FIELD = "deepseek_thinking_mode"
 REASONING_EFFORT_FIELD = "deepseek_reasoning_effort"
+JSON_MODE_FIELD = "deepseek_enable_json_mode"
 THINKING_MODE_FLAG = "--deepseek-thinking-mode"
 REASONING_EFFORT_FLAG = "--deepseek-reasoning-effort"
 FLASH_PATCH_FLAG = "--zotero-deepseek-flash-patch"
@@ -34,6 +35,27 @@ def is_deepseek_v4_model(model: Any) -> bool:
 def is_deepseek_flash_model(model: Any) -> bool:
     """Only the officially documented new model, never a wildcard prefix."""
     return str(model or "").strip() == "deepseek-flash"
+
+
+# Plugin prefs default to 10. The server fallback, used when that field is
+# missing, is 4. Either value means the user has not chosen a rate.
+FLASH_STOCK_QPS = frozenset({4, 10})
+# Official account concurrency for deepseek-flash is 2500 in-flight requests.
+# 16 is the largest concurrency already measured here with zero HTTP 429s.
+FLASH_CONCURRENCY = 16
+
+
+def flash_concurrency(qps: int, pool_size: int, model: Any) -> tuple[int, int]:
+    """Use more parallel requests for untouched deepseek-flash defaults.
+
+    A non-zero pool size or any QPS other than the stock 4/10 is an explicit
+    choice and is left alone. deepseek-v4-flash and deepseek-v4-pro are not
+    this model: the former is a legacy alias, and Pro's documented ceiling is
+    500 rather than 2500.
+    """
+    if not is_deepseek_flash_model(model) or pool_size != 0 or qps not in FLASH_STOCK_QPS:
+        return qps, pool_size
+    return FLASH_CONCURRENCY, pool_size
 
 
 def is_deepseek_thinking_model(model: Any) -> bool:
@@ -105,6 +127,14 @@ def normalize_deepseek_extra_data(llm_api: dict, old_config: dict) -> str:
 
     mode = resolved_thinking_mode(extra_data.get(THINKING_MODE_FIELD))
     extra_data[THINKING_MODE_FIELD] = mode
+    # BabelDOC asks for JSON on batched paragraphs. Without this flag the
+    # provider call omits response_format, a parse failure keeps the English
+    # source, and the HTTP job still returns success. Official DeepSeek accepts
+    # json_object; an explicit false still opts out. OpenAI-compatible proxies
+    # are a different service and are not changed here.
+    raw_json_mode = extra_data.get(JSON_MODE_FIELD)
+    if raw_json_mode is None or str(raw_json_mode).strip() == "":
+        extra_data[JSON_MODE_FIELD] = True
 
     if mode == "enabled":
         effort = str(extra_data.get(REASONING_EFFORT_FIELD) or "high").strip().lower()

@@ -17,6 +17,7 @@ export interface ServerHealthResult {
     message?: string;
     supportsGlossaryUpload?: true;
     engines?: string[];
+    tableModes?: string[];
     chatProviders?: string[];
     nextRuntime?: {
         state: string;
@@ -179,6 +180,7 @@ export async function probeServerHealth(
         message?: unknown;
         supportsGlossaryUpload?: unknown;
         engines?: unknown;
+        tableModes?: unknown;
         chatProviders?: unknown;
         nextRuntime?: Record<string, unknown>;
     } | null;
@@ -225,6 +227,13 @@ export async function probeServerHealth(
             : {}),
         ...(Array.isArray(data.engines)
             ? { engines: data.engines.filter((e) => typeof e === "string") }
+            : {}),
+        ...(Array.isArray(data.tableModes)
+            ? {
+                  tableModes: data.tableModes.filter(
+                      (e) => typeof e === "string",
+                  ),
+              }
             : {}),
     };
 }

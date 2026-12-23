@@ -9,7 +9,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 from utils.chat_providers import BASE, GO, INDEX, provider_config, provider_argument, generation_options
-from utils.table_mode import parse_table_mode, validate_table_runtime
+from utils.table_mode import (
+    resolve_table_mode,
+    runnable_table_mode,
+    validate_table_runtime,
+)
 
 from utils.config_map import (
     pdf2zh_config_map,
@@ -18,6 +22,7 @@ from utils.config_map import (
 )
 from utils.openai_reasoning import apply_luna_temperature_policy, validate_openai_none
 from utils.deepseek_thinking import (
+    flash_concurrency,
     is_deepseek_thinking_model,
     normalize_deepseek_extra_data,
     remove_stale_thinking_fields,
@@ -340,7 +345,11 @@ class Config:
         extra = {} if local else (request_data.get('llm_api') or {}).get('extraData') or {}
         requested_math = request_data.get('mathCompatibility', extra.get('mathCompatibility', False) if isinstance(extra, dict) else False)
         self.math_compatibility = stringToBoolean(requested_math) and self.engine == pdf2zh_next
-        self.table_mode = parse_table_mode(request_data.get('tableMode'))
+        self.table_mode, self.table_mode_inferred = resolve_table_mode(
+            request_data.get('tableMode'),
+            translate_table_text=self.translate_table_text,
+            engine=self.engine,
+        )
         validate_table_runtime(self.table_mode, engine=self.engine)
         # Older clients can request both. Keep native table text translation
         # and never pass incompatible geometry hooks to a forced OCR run.
@@ -349,6 +358,13 @@ class Config:
             self.ocr_fallbacks.append("tables")
             self.table_mode = None
             self.translate_table_text = True
+        elif self.ocr and self.table_mode == "preserve":
+            self.ocr_fallbacks.append("tables")
+            self.table_mode, self.translate_table_text = runnable_table_mode(
+                self.table_mode,
+                translate_table_text=self.translate_table_text,
+                adapter_available=False,
+            )
         if self.ocr and self.math_compatibility:
             self.ocr_fallbacks.append("math")
             self.math_compatibility = False
@@ -460,6 +476,17 @@ class Config:
             }
         # 面向用户的提示（会随任务信息返回给插件展示）
         self.warnings = []
+        if self.engine == pdf2zh_next and self.service == "deepseek":
+            tuned_qps, tuned_pool = flash_concurrency(
+                self.qps, self.pool_size, self.llm_api.get("model")
+            )
+            if (tuned_qps, tuned_pool) != (self.qps, self.pool_size):
+                logger.info(
+                    "⚡ DeepSeek Flash 专用并发：QPS %s -> %s（未改动自定义 QPS 或 Pool Size）",
+                    self.qps,
+                    tuned_qps,
+                )
+                self.qps, self.pool_size = tuned_qps, tuned_pool
         # Advisory only: providers have different quotas. Use effective QPS
         # after provider-specific limits and exclude the local runtime.
         if self.engine == pdf2zh_next and not local and self.qps >= 100:
