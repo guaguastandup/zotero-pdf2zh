@@ -196,8 +196,9 @@ class RecoveryTests(unittest.TestCase):
         self.gate.finish(r.EDGE, t_edge, "timeout")
         self.pool.failover = "HTTP-429"
         # Expire Bing cooldown while keeping failures=1 so next acquire starts a probe.
+        from contextlib import closing
         import sqlite3
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE pool SET until=0 WHERE service=?", (r.EDGE,))
 
         probe_started = threading.Event()
@@ -234,9 +235,10 @@ class RecoveryTests(unittest.TestCase):
         t_edge, _ = self.gate.acquire(r.EDGE, 2)
         self.gate.finish(r.EDGE, t_edge, "timeout")
         # Shorten cooldowns to 0.25s for a fast real-time concurrency test.
+        from contextlib import closing
         import sqlite3
         soon = r.time.time() + 0.25
-        with sqlite3.connect(self.path) as db:
+        with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("UPDATE pool SET until=? WHERE service IN (?, ?)", (soon, r.INDEX, r.EDGE))
 
         with patch.object(r, "_index", side_effect=lambda c, text, *a: "B:" + text), \
