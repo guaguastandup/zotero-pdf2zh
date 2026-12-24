@@ -159,6 +159,7 @@ pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整�
 
 pref-changelog = 更新日志与 Server 升级
 pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-436 = 4.3.6　增强 Hybrid Free 故障切换与 BabelDOC 预热重试，修复原生表格重叠与保留原文模式，优化 DeepSeek Flash 兼容。
 pref-changes-435 = 4.3.5　修复 Windows 下 Python 解释器识别问题，优化混元内存保护和翻译前的配置检查。
 pref-changes-434 = 4.3.4　支持腾讯混元 Hy-MT3 本地翻译，可将混元和 GLM-4.7-Flash 加入免费池。
 pref-changes-433 = 4.3.3　新增 Hybrid Free 免费翻译池，修复 Windows 进度条重复刷屏。

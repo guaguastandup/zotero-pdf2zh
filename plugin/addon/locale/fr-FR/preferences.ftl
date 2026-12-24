@@ -159,6 +159,7 @@ pref-hymt-rate-note = QPS par défaut 10. Pour Pool Size, indiquez 0 pour le ré
 
 pref-changelog = Notes de version et mise à jour du serveur
 pref-update-both = La mise à jour de l’extension ne met pas à jour le serveur. Mettez les deux à jour après les traductions.
+pref-changes-436 = 4.3.6 · Renforcement du basculement Hybrid Free et des reprises de préchauffage BabelDOC, correction du chevauchement et de la préservation des tableaux, et amélioration de DeepSeek Flash.
 pref-changes-435 = 4.3.5 · Correction de la détection de Python sous Windows et amélioration de la gestion mémoire de Hy-MT3 et des contrôles de configuration.
 pref-changes-434 = 4.3.4 · Traduction locale avec Hy-MT3 et ajout facultatif de Hy-MT3 et GLM-4.7-Flash à Hybrid Free.
 pref-changes-433 = 4.3.3 · Ajout de Hybrid Free et correction des barres de progression répétées sous Windows.

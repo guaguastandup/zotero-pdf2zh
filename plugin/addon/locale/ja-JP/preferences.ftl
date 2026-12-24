@@ -159,6 +159,7 @@ pref-hymt-rate-note = QPS の初期値は 10 です。Pool Size は 0 で自動�
 
 pref-changelog = 更新履歴と Server の更新
 pref-update-both = プラグインを更新しても Server は更新されません。翻訳が終わったら両方を更新してください。
+pref-changes-436 = 4.3.6　Hybrid Free のフェイルオーバーと BabelDOC 事前準備リトライを強化し、テーブル重なり・原文保持モード修正と DeepSeek Flash 対応を改善しました。
 pref-changes-435 = 4.3.5　Windows での Python の検出を修正し、Hy-MT3 のメモリ管理と設定チェックを改善しました。
 pref-changes-434 = 4.3.4　Hy-MT3 のローカル翻訳に対応し、Hybrid Free に Hy-MT3 と GLM-4.7-Flash を追加できるようになりました。
 pref-changes-433 = 4.3.3　Hybrid Free を追加し、Windows で進捗バーが繰り返し表示される問題を修正しました。

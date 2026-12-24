@@ -4,19 +4,19 @@
 Use desktop Zotero 7–11 and a writable folder. The bundled launcher prepares uv, Python and dependencies. Follow [Quick start](./quick-start.md) to install and translate one page. The commands below are for manual setups and troubleshooting.
 :::
 
-Version 4.3.5 targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. Version **4.2.0** uses BabelDOC 0.7.1. Check the version you downloaded. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
+Version 4.3.6 targets `pdf2zh_next 2.10.2 + BabelDOC 0.8.2 + PyMuPDF 1.28.2` on Python 3.12. Version **4.2.0** uses BabelDOC 0.7.1. Check the version you downloaded. Run `python manage_packages.py status` in the Server directory to inspect the actual environment. See [0.8.2 compatibility](./babeldoc-0.8.2.md).
 
-This guide covers 4.3.5. For other versions, check the bundled configuration. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
+This guide covers 4.3.6. For other versions, check the bundled configuration. Starting with v4.1.0, the Server source, Zotero plugin, and Python translation environment are maintained separately. Normal users do not need to choose exact `pdf2zh_next`, BabelDOC, or PyMuPDF versions manually.
 
 ::: warning Windows Conda users
 Use **v4.1.1** or later. v4.1.0 looked for Conda Python at `<env>\\Scripts\\python.exe` and could treat a healthy environment as broken. The correct path is `<env>\\python.exe` at the environment root.
 :::
 
-By default, version 4.3.5 prepares the managed `pdf2zh_next` environment and checks its assets in the background after startup. The first translation with this engine waits for the assets. Warmup requires no PDF or translation API call. Keep the Server window open. The Server stays accessible if warmup fails.
+By default, version 4.3.6 prepares the managed `pdf2zh_next` environment and checks its assets in the background after startup. The first translation with this engine waits for the assets. Warmup requires no PDF or translation API call. Keep the Server window open. The Server stays accessible if warmup fails.
 
 ## 1. Download the Server
 
-Download `server.zip` from the same GitHub Release as the plugin. If the download fails, use the [4.3.5 fallback](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.5/server.zip) for version 4.3.5. The Gitee mirror may lag behind GitHub. Check both versions before starting.
+Download `server.zip` from the same GitHub Release as the plugin. If the download fails, use the [4.3.6 fallback](https://raw.githubusercontent.com/guaguastandup/zotero-pdf2zh/v4.3.6/server.zip) for version 4.3.6. The Gitee mirror may lag behind GitHub. Check both versions before starting.
 
 ```text
 https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip
