@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,21 @@ EFFORT_PATCH_FLAG = "--zotero-deepseek-effort-patch"
 DEEPSEEK_EFFORT_VALUES = ("low", "high", "max")
 
 _RUNTIME_CAPABILITY_CACHE: dict[tuple[str, ...], bool] = {}
+
+_DEEPSEEK_DETAIL_SECTION_RE = re.compile(
+    r'^[ \t]*\[[ \t]*(?:deepseek_detail|"deepseek_detail"|\'deepseek_detail\')[ \t]*\]'
+)
+_TABLE_HEADER_RE = re.compile(r'^[ \t]*\[')
+_THINKING_FIELD_LINE_RE = re.compile(
+    r'^[ \t]*(?:'
+    r'deepseek_thinking_mode|deepseek_reasoning_effort|'
+    r'"deepseek_thinking_mode"|"deepseek_reasoning_effort"|'
+    r"'deepseek_thinking_mode'|'deepseek_reasoning_effort'"
+    r')[ \t]*=[ \t]*(?:'
+    r'"(?:[^"\\\r\n]|\\.)*"|'
+    r"'[^'\r\n]*'"
+    r')[ \t]*(?:#.*)?(?:\r?\n)?$'
+)
 
 
 def is_deepseek_v4_model(model: Any) -> bool:
@@ -162,18 +178,48 @@ def strip_thinking_fields_from_config(config_path: str) -> None:
         detail = config_data.get("deepseek_detail")
         if not isinstance(detail, dict):
             return
-        changed = False
-        for key in (THINKING_MODE_FIELD, REASONING_EFFORT_FIELD):
-            if key in detail:
-                detail.pop(key, None)
-                changed = True
-        if changed:
-            with open(config_path, "w", encoding="utf-8") as handle:
+        fields = [
+            key
+            for key in (THINKING_MODE_FIELD, REASONING_EFFORT_FIELD)
+            if key in detail
+        ]
+        if not fields:
+            return
+
+        with open(config_path, "r", encoding="utf-8", newline="") as handle:
+            original_text = handle.read()
+        kept_lines = []
+        in_detail = False
+        for line in original_text.splitlines(keepends=True):
+            if _DEEPSEEK_DETAIL_SECTION_RE.match(line):
+                in_detail = True
+            elif _TABLE_HEADER_RE.match(line):
+                in_detail = False
+            if in_detail and _THINKING_FIELD_LINE_RE.match(line):
+                continue
+            kept_lines.append(line)
+        cleaned_text = "".join(kept_lines)
+        try:
+            cleaned_detail = toml.loads(cleaned_text).get("deepseek_detail")
+        except Exception:
+            cleaned_detail = None
+        fields_removed = isinstance(cleaned_detail, dict) and not any(
+            key in cleaned_detail for key in fields
+        )
+
+        with open(config_path, "w", encoding="utf-8", newline="") as handle:
+            if fields_removed:
+                # Keep comments, ordering and formatting in the user's config.
+                handle.write(cleaned_text)
+            else:
+                # Multiline or inline-table values cannot be removed line by line.
+                for key in fields:
+                    detail.pop(key, None)
                 toml.dump(config_data, handle)
-            print(
-                "🧹 [DeepSeek V4] 当前运行时不支持思考控制；"
-                "已从 config.toml 移除仅新版本支持的字段。"
-            )
+        print(
+            "🧹 [DeepSeek V4] 当前运行时不支持思考控制；"
+            "已从 config.toml 移除仅新版本支持的字段。"
+        )
     except Exception as exc:
         print(f"⚠️ [DeepSeek V4] 清理不兼容配置字段失败: {exc}")
 
