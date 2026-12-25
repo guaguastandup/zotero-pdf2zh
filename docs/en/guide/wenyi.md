@@ -63,12 +63,11 @@ With Dual enabled, **Bilingual order (left to right)** is available: **Translati
 
 ## Supported languages
 
-Choose the source and target languages from this list. They must be different:
+Every language in the plugin's list can be the source or the target. The two must be different. For a language that is not
+listed, enter its code directly, such as `ar` or `sr-Latn`. Enter `auto` as the source to let the model detect it.
 
 Simplified Chinese, Traditional Chinese (Hong Kong and Taiwan are both translated as Traditional Chinese), English, Japanese,
-Korean, French, German, Spanish, Italian, Portuguese, Brazilian Portuguese, Russian and Vietnamese.
-
-Other languages in the plugin's list cannot be used with Wenyi yet; the task fails if you choose one.
+Korean, French, German, Spanish, Italian, Portuguese, Russian and Vietnamese have their own translation rules. Other languages use general rules.
 
 ## Layout and content limits
 
@@ -125,9 +124,9 @@ The Server is too old. Update it to 4.1.9 or later following the [installation g
 
 Add a DeepSeek entry in LLM API Configuration, enter the API key and activate it.
 
-**The task fails because the language is not supported by Wenyi, or the source and target are the same**
+**The task fails because Wenyi needs a language code, the language is unsupported, or the source and target are the same**
 
-Choose again from the [supported languages](#supported-languages).
+Check the language codes you entered; see [Supported languages](#supported-languages). If a code is well formed but unknown to Wenyi, the details are in the task's `wenyi.log`.
 
 **The task fails and the log mentions “saved layout” or “session not found”**
 
@@ -149,7 +148,7 @@ Most users do not need this. If you do, start the Server with these options:
 
 | Option | Effect |
 | --- | --- |
-| `--wenyi-python <path>` | Use your own Python with `wenyi-cli` and `wenyi-core` 1.9.0 or later installed |
+| `--wenyi-python <path>` | Use your own Python with `wenyi-cli` and `wenyi-core` 1.11.0 or later installed |
 | `--wenyi-bridge-url <url>` | Use an external BabelDOC bridge; with only this option, the Server still manages Wenyi itself |
 | `--wenyi-timeout <seconds>` | Time limit for one task, 10800 seconds (3 hours) by default, excluding environment setup |
 

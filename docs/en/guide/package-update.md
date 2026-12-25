@@ -112,7 +112,7 @@ preflight and installation use `--upgrade`, including when repairing an environm
 No GitHub version lookup or plugin PR is needed for each new package release.
 
 Normal use reuses an installed environment when its declared packages are present
-and `wenyi-cli` and `wenyi-core` are at least 1.9.0, the plugin's minimum, without
+and `wenyi-cli` and `wenyi-core` are at least 1.11.0, the plugin's minimum, without
 checking for or installing updates. An older installation is upgraded through the
 repair flow. The package manager resolves dependencies; the Server does not add
 Wenyi runtime imports, entry-point probes or PDF2zh-specific checks such as

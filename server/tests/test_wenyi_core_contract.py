@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import socket
 import sys
@@ -31,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from utils.config import Config
 from utils.environment_lifecycle import managed_python_env
-from utils.wenyi import WenyiAdapter
+from utils.wenyi import WenyiAdapter, language_code
 from utils.wenyi_runner import LOGICAL_BRIDGE_URL
 
 
@@ -309,6 +310,38 @@ class WenyiCoreContractTests(unittest.TestCase):
         }
         self.assertEqual(len(sessions), 2)
         self.assertEqual(sum(kind == "extract" for kind, _ in self.bridge.requests), 2)
+
+    def test_core_accepts_every_language_the_plugin_offers(self):
+        from wenyi_core.i18n.languages import require_source_language, require_target_language
+
+        script = Path(__file__).parents[2] / "plugin/src/modules/preferenceScript.ts"
+        languages = script.read_text(encoding="utf-8").partition("const lang_map = {")[2]
+        codes = re.findall(r':\s*"([^"]+)"', languages.partition("};")[0])
+        self.assertGreater(len(codes), 100)
+        for code in codes:
+            with self.subTest(code=code):
+                tag = language_code(code)
+                # Core must keep the tag: it names the saved target directory.
+                self.assertEqual(require_source_language(tag), tag)
+                self.assertEqual(require_target_language(tag), tag)
+
+    def test_languages_without_a_core_profile_translate_and_unknown_codes_fail(self):
+        config = copy(self.config)
+        config.sourceLang, config.targetLang = "pl", "th"
+        _, outputs = self.submit(config=config)
+        self.assertTrue(outputs[0].endswith(".th.mono.pdf"))
+        manifest = next(self.adapter.state_root.rglob("manifest.json"))
+        self.assertEqual(manifest.parent.name, "th")
+        shutil.rmtree(self.adapter.task_root)
+        # The CLI would otherwise drop the unknown code and use its default target.
+        for source_lang, target_lang, kind in (("pl", "xx", "target"), ("xx", "th", "source")):
+            with self.subTest(source=source_lang, target=target_lang):
+                config.sourceLang, config.targetLang = source_lang, target_lang
+                with self.assertRaisesRegex(RuntimeError, f"Unsupported {kind} language: 'xx'"):
+                    self.submit(config=config)
+        self.assertEqual(list(self.adapter.task_root.rglob("config.yaml.backup-*")), [])
+        self.assertEqual(list(self.adapter.task_root.rglob("model-calls.jsonl")), [])
+        self.assertEqual(len(list(self.adapter.state_root.rglob("manifest.json"))), 1)
 
     def test_concurrent_submissions_share_core_locks_not_model_calls(self):
         self.environment["ZOTERO_TEST_BODY_DELAY"] = "0.4"
