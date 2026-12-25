@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from pypdf import PdfReader, PdfWriter
 from utils.config import Config
-from utils.wenyi import WenyiAdapter
+from utils.wenyi import WenyiAdapter, language_code
 from utils.wenyi_runner import LOGICAL_BRIDGE_URL
 
 import server
@@ -136,6 +136,34 @@ class WenyiTests(unittest.TestCase):
         self.assertEqual(self.settings(japanese)["paths"], first["paths"])
         self.assertEqual(self.settings(alias)["language"]["target"], "zh")
         self.assertEqual(self.settings(japanese)["language"]["target"], "ja")
+
+    def test_any_language_tag_reaches_core_and_names_state_and_output(self):
+        for source_lang, target_lang in (("pl", "th"), ("sr-Latn", "es-419"), ("yue", "nb")):
+            with self.subTest(source=source_lang, target=target_lang):
+                _, source, files = self.resubmit(
+                    config=self.make_config(sourceLang=source_lang, targetLang=target_lang)
+                )
+                settings = self.settings(source)
+                self.assertEqual(
+                    settings["language"], {"source": source_lang, "target": target_lang}
+                )
+                state = Path(settings["paths"]["state_dir"])
+                self.assertEqual(state.parent.name, source_lang)
+                self.assertTrue(state.is_relative_to(self.adapter.state_root))
+                self.assertTrue(files[0].endswith(f".{target_lang}.mono.pdf"))
+
+    def test_spellings_of_one_language_share_state_and_chinese_regions_keep_profiles(self):
+        roots = set()
+        for source_lang in ("pt-BR", "pt_br", "PT-br"):
+            _, source, _ = self.resubmit(
+                config=self.make_config(sourceLang=source_lang, targetLang="zh_cn")
+            )
+            settings = self.settings(source)
+            self.assertEqual(settings["language"], {"source": "pt-BR", "target": "zh"})
+            roots.add(settings["paths"]["state_dir"])
+        self.assertEqual(len(roots), 1)
+        for value in ("zh-HK", "zh-TW", "zh-Hant"):
+            self.assertEqual(language_code(value), "zh-Hant")
 
     def test_new_submission_cannot_read_previous_attempt_receipt(self):
         self.translate()
@@ -413,8 +441,14 @@ class WenyiTests(unittest.TestCase):
             {"only_include_translated_page": True},
             {"skip_last_pages": 2},
             {"targetLang": "auto"},
-            {"targetLang": "pl"},
+            {"targetLang": "Polish"},
+            {"targetLang": "../../pl"},
+            {"targetLang": "pl/../../x"},
+            {"targetLang": "pl\n"},
             {"targetLang": "en"},
+            {"targetLang": "EN"},
+            {"sourceLang": "../../../en"},
+            {"sourceLang": "..\\en"},
         ):
             with self.subTest(changes=changes):
                 config = self.make_config()

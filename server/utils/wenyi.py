@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -19,6 +20,9 @@ from pypdf.errors import PdfReadError
 from utils.environment_lifecycle import managed_python_env
 from utils.wenyi_runner import BRIDGE_ENV, LOGICAL_BRIDGE_URL
 from utils.wenyi_settings import llm_config
+
+# A 2-3 letter language, then an optional script and region: pl, sr-Latn, es-419.
+_LANGUAGE_TAG = re.compile(r"([A-Za-z]{2,3})(?:-([A-Za-z]{4}))?(?:-([A-Za-z]{2}|[0-9]{3}))?")
 
 
 def file_digest(path):
@@ -40,30 +44,28 @@ def read_json(path):
 
 
 def language_code(value):
-    value = {"zh-CN": "zh", "zh-TW": "zh-Hant", "zh-HK": "zh-Hant"}.get(value, value)
-    # Mirrors wenyi_core.i18n.languages.supported_languages() of the minimum
-    # managed Wenyi release, plus auto-detection for the source.
-    if value not in {
-        "auto",
-        "zh",
-        "zh-Hant",
-        "en",
-        "en-US",
-        "en-GB",
-        "ja",
-        "ko",
-        "fr",
-        "de",
-        "es",
-        "it",
-        "pt",
-        "pt-BR",
-        "pt-PT",
-        "ru",
-        "vi",
-    }:
-        raise ValueError("This language is not supported by Wenyi")
-    return value
+    """Return a canonical language tag; Wenyi decides which languages exist.
+
+    The source names a state directory and the target an output file, so only
+    plain tags may pass. One spelling per language keeps resuming in one place.
+    """
+    if value == "auto":
+        return value
+    match = _LANGUAGE_TAG.fullmatch(value.replace("_", "-")) if isinstance(value, str) else None
+    if match is None:
+        raise ValueError(
+            "Wenyi needs a language code such as en, pt-BR or zh-Hant, "
+            "or auto for the source language"
+        )
+    language, script, region = match.groups()
+    tag = "-".join(
+        part
+        for part in (language.lower(), script and script.title(), region and region.upper())
+        if part
+    )
+    # Wenyi has no writing rules for zh-HK. Keep these tags on the profiles that
+    # do, which also keeps translations saved under those codes resumable.
+    return {"zh-CN": "zh", "zh-TW": "zh-Hant", "zh-HK": "zh-Hant"}.get(tag, tag)
 
 
 class WenyiAdapter:
@@ -265,8 +267,8 @@ class WenyiAdapter:
                     print(f"❌ [wenyi {task_id[:8]}] 退出码 {process.returncode}, 详见 {workspace / 'wenyi.log'}")
                     raise RuntimeError(
                         f"Wenyi exited with code {process.returncode}; checkpoints are retained. "
-                        f"Check {workspace / 'wenyi.log'} for the bridge/session or installation "
-                        "error. Update wenyi-cli/core or select their interpreter with --wenyi-python."
+                        f"Check {workspace / 'wenyi.log'} for the language, bridge/session or "
+                        "installation error. Update wenyi-cli/core or select their interpreter with --wenyi-python."
                     )
                 run_id = self._progress(progress, run_id, on_progress)
             finally:
