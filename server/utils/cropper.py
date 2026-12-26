@@ -8,6 +8,21 @@ from utils.task_manager import TaskCancelledError, task_manager
 logger = get_logger("cropper")
 
 # --- 辅助函数 ---
+def _crosses_gutter(page, left, right):
+    """检查跨越两栏重叠区域的文本行和图片，不改变用户选择的版式。"""
+    def spans_both(bbox):
+        rect = pymupdf.Rect(bbox) * page.rotation_matrix
+        return (rect.x0 < right.x0 and rect.x1 > left.x1
+                and rect.y1 > left.y0 and rect.y0 < left.y1)
+
+    # A text block may group both columns. Check individual lines instead.
+    flags = pymupdf.TEXTFLAGS_DICT & ~pymupdf.TEXT_PRESERVE_IMAGES
+    for block in page.get_text("dict", flags=flags)["blocks"]:
+        if any(spans_both(line["bbox"]) for line in block.get("lines", ())):
+            return True
+    return any(spans_both(image["bbox"]) for image in page.get_image_info())
+
+
 def _apply_redactions_outside_clip(page, clip_rect):
     """
     物理删除 clip_rect 之外的内容 (Redaction)
@@ -135,6 +150,7 @@ class Cropper():
     def _process_crop_compare(self, src_doc, new_doc, config):
         trans_first = getattr(config, 'trans_first', True)
         source_first = getattr(config, 'dual_source_trans_first', None)
+        warned = False
         for i in range(0, len(src_doc), 2):
             pair = list(range(i, min(i + 2, len(src_doc))))
             # Preserve an unpaired trailing page on the left, matching compare.
@@ -143,6 +159,21 @@ class Cropper():
             if len(pair) == 2 and source_first is not None and source_first != trans_first:
                 pair.reverse()
             clips = {p: self._get_clips(src_doc[p], config) for p in pair}
+            if not warned:
+                for p in sorted(pair):
+                    task_manager.check_cancelled()
+                    if not _crosses_gutter(src_doc[p], *clips[p][:2]):
+                        continue
+                    warning = (f"裁剪对照：输入 PDF 第 {p + 1} 页有文字或图片跨越中缝，"
+                               "可能被切开。请检查结果，必要时改用普通双语对照。")
+                    logger.warning("%s", warning)
+                    task_id = task_manager.current_task_id()
+                    if task_id:
+                        previous = (task_manager.get_task(task_id) or {}).get("warnings") or []
+                        if warning not in previous:
+                            task_manager.update_task(task_id, {"warnings": [*previous, warning]})
+                    warned = True
+                    break
             widths = [clips[p][2] / 2 for p in pair]
             if len(pair) == 1:
                 widths.append(widths[0])
