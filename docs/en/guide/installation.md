@@ -100,6 +100,21 @@ python server.py --host 0.0.0.0
 `--host 0.0.0.0` exposes the Server to other devices reachable on the current network. Use it only when you understand the firewall/network implications.
 :::
 
+### Optional: Start the Server from any directory on Windows
+
+To launch the Server by typing `zotero-pdf2zh` in PowerShell or Command Prompt, create a shortcut script for the existing launcher.
+
+1. Choose a personal scripts folder already on your user `Path`. If you don't have one, create `%USERPROFILE%\bin` and append it to your user `Path` under **Edit environment variables for your account**.
+2. Create `zotero-pdf2zh.cmd` in that folder. Replace the example path below with the full path to your launcher, keeping the quotes. Save as UTF-8 without a BOM, using Windows line endings (CRLF).
+
+```bat
+@echo off
+chcp 65001 >nul
+"D:\My Apps\server\Start-Server-Windows.cmd"
+```
+
+Open a new terminal and run `zotero-pdf2zh`. Keep the terminal open during translation. If you move the Server, update the path in the script. To remove the shortcut, delete only the script you created.
+
 ## 5. What Happens on the First Translation?
 
 New users do not need to run `pip install pdf2zh_next` first.

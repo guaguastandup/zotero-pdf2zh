@@ -47,6 +47,21 @@
 - **自定义固定端口**：在 `server.py` 同级新建 `launcher-port.txt`，只写端口号（如 `8891`），下次双击自动生效。
 - **本机端口自动发现**：默认监听 `http://127.0.0.1:8890`。如果 8890 被其他软件占用，新版 Server 会自动尝试 `8890–8899`（并写入 `~/.zotero-pdf2zh/server-port.json`），插件点击「检查连接」时会自动发现。
 
+#### 可选：在任意目录启动 Server（Windows）
+
+想在 PowerShell 或 CMD 中直接输入 `zotero-pdf2zh` 启动服务，可以给现有启动器加一个快捷命令。
+
+1. 选一个已在用户 `Path` 中的个人脚本目录。没有的话，创建 `%USERPROFILE%\bin`，在 Windows 的「编辑账户的环境变量」中将该目录追加到用户 `Path`。
+2. 在该目录中新建 `zotero-pdf2zh.cmd`，将下方示例路径替换为实际启动器的完整路径，保留双引号。保存为 UTF-8（无 BOM），使用 Windows 换行符（CRLF）。
+
+```bat
+@echo off
+chcp 65001 >nul
+"D:\My Apps\server\Start-Server-Windows.cmd"
+```
+
+重新打开终端，运行 `zotero-pdf2zh`。翻译期间保持窗口打开。移动 Server 后请修改脚本中的路径。要撤销快捷命令，只需删除这个新建的脚本。
+
 ### 3. 在 Zotero 中检查连接并试译
 
 1. 打开 Zotero **设置 → PDF2zh**，点击「Python Server IP」旁的 **检查连接**。
