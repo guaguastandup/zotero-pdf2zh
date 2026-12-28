@@ -42,6 +42,11 @@ export class PDF2zhUIFactory {
                 command: "translatePDF",
             },
             {
+                id: "translate-omni-paper",
+                label: getString("prefs-menu-omni"),
+                command: "translateOmniPaper",
+            },
+            {
                 id: "crop-pdf",
                 label: getString("prefs-menu-cut"),
                 command: "cropPDF",
@@ -55,6 +60,11 @@ export class PDF2zhUIFactory {
                 id: "crop-compare-pdf",
                 label: getString("prefs-menu-crop-compare"),
                 command: "crop-comparePDF",
+            },
+            {
+                id: "quick-config",
+                label: getString("prefs-menu-quick-config"),
+                command: "openQuickConfig",
             },
         ];
         const pdf2zhMenu: MenuitemOptions = {

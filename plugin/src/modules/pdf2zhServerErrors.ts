@@ -15,6 +15,8 @@ export interface ServerHealthResult {
     serverUrl: string;
     version: string;
     message?: string;
+    omniPaper?: boolean;
+    omniPaperStatus?: string;
     supportsGlossaryUpload?: true;
     engines?: string[];
     tableModes?: string[];
@@ -176,6 +178,8 @@ export async function probeServerHealth(
     }
     const data = response.data as {
         status?: unknown;
+        omniPaper?: unknown;
+        omniPaperStatus?: unknown;
         version?: unknown;
         message?: unknown;
         supportsGlossaryUpload?: unknown;
@@ -205,6 +209,12 @@ export async function probeServerHealth(
     return {
         serverUrl,
         version: data.version,
+        ...(typeof data.omniPaper === "boolean"
+            ? { omniPaper: data.omniPaper }
+            : {}),
+        ...(typeof data.omniPaperStatus === "string"
+            ? { omniPaperStatus: data.omniPaperStatus }
+            : {}),
         ...(Array.isArray(data.chatProviders)
             ? {
                   chatProviders: data.chatProviders.filter(
@@ -385,6 +395,8 @@ export interface ActionableErrorDialogOptions {
     title?: string;
     message: string;
     serverUrl?: string;
+    webUrl?: string;
+    openWebLabel?: string;
     copyText?: string;
     text: (key: string) => string;
     promptService?: {
@@ -419,6 +431,22 @@ function validWebDoctorUrl(serverUrl?: string): string | null {
     if (!serverUrl || !serverUrl.trim()) return null;
     try {
         return `${normalizeServerAddress(serverUrl)}/#doctor`;
+    } catch {
+        return null;
+    }
+}
+
+function validCustomWebUrl(webUrl?: string): string | null {
+    const trimmed = String(webUrl || "").trim();
+    if (!trimmed) return null;
+    const match =
+        /^(https?:\/\/[^/?#\s]+)(\/[^\s#?]*)?(#[a-zA-Z0-9_-]+)?$/i.exec(
+            trimmed,
+        );
+    if (!match) return null;
+    try {
+        const origin = normalizeServerAddress(match[1]);
+        return `${origin}${match[2] || "/"}${match[3] || ""}`;
     } catch {
         return null;
     }
@@ -484,7 +512,9 @@ export function showActionableErrorDialog(
     options: ActionableErrorDialogOptions,
 ): ActionableErrorDialogAction {
     const title = options.title || "Zotero PDF2zh";
-    const doctorUrl = validWebDoctorUrl(options.serverUrl);
+    const doctorUrl = options.webUrl
+        ? validCustomWebUrl(options.webUrl)
+        : validWebDoctorUrl(options.serverUrl);
     const copyPayload = options.copyText ?? options.message;
 
     const promptService =
@@ -500,7 +530,7 @@ export function showActionableErrorDialog(
 
     const closeLabel = options.text("dialog-close");
     const copyLabel = options.text("dialog-copy");
-    const openWebLabel = options.text("dialog-open");
+    const openWebLabel = options.openWebLabel || options.text("dialog-open");
 
     try {
         const parent =
@@ -564,31 +594,62 @@ export function showActionableErrorDialog(
     }
 }
 
+export function resolveUserHomeCandidates(explicit?: unknown): string[] {
+    const out: string[] = [];
+    const push = (val: unknown) => {
+        const s = typeof val === "string" ? val.trim() : "";
+        if (s && !out.includes(s)) out.push(s);
+    };
+    push(explicit);
+    const services = (globalThis as any).Services;
+    const env = services?.env;
+    const isWin = services?.appinfo?.OS === "WINNT";
+    if (isWin) {
+        push(env?.get?.("USERPROFILE"));
+        try {
+            const ci = (globalThis as any).Components?.interfaces?.nsIFile;
+            if (ci) push(services?.dirsvc?.get?.("Home", ci)?.path);
+        } catch {
+            // Optional XPCOM directory lookup
+        }
+        push(env?.get?.("HOME"));
+    } else {
+        push(env?.get?.("HOME"));
+        push(env?.get?.("USERPROFILE"));
+    }
+    return out;
+}
+
 /**
  * Best-effort reader for ~/.zotero-pdf2zh/server-port.json in Zotero's runtime.
  * Returns null if the file does not exist or cannot be parsed.
  */
 export async function readLocalPortDiscoveryFile(): Promise<number | null> {
     try {
-        const env = (globalThis as any).Services?.env;
-        const home = env?.get?.("HOME") || env?.get?.("USERPROFILE") || "";
+        const homes = resolveUserHomeCandidates();
         if (
-            !home ||
+            !homes.length ||
             typeof PathUtils === "undefined" ||
             typeof IOUtils === "undefined"
         ) {
             return null;
         }
-        const path = PathUtils.join(home, ".zotero-pdf2zh", "server-port.json");
-        if (!(await IOUtils.exists(path))) {
-            return null;
-        }
-        const data = (await IOUtils.readJSON(path)) as {
-            port?: unknown;
-        } | null;
-        const port = Number(data?.port);
-        if (Number.isInteger(port) && port >= 1 && port <= 65535) {
-            return port;
+        for (const home of homes) {
+            const path = PathUtils.join(
+                home,
+                ".zotero-pdf2zh",
+                "server-port.json",
+            );
+            if (!(await IOUtils.exists(path))) {
+                continue;
+            }
+            const data = (await IOUtils.readJSON(path)) as {
+                port?: unknown;
+            } | null;
+            const port = Number(data?.port);
+            if (Number.isInteger(port) && port >= 1 && port <= 65535) {
+                return port;
+            }
         }
     } catch {
         // Silently ignore missing/unreadable discovery file.

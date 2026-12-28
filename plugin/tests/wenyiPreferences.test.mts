@@ -1,3 +1,4 @@
+import * as omni from "../src/modules/omniPaper.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -105,6 +106,7 @@ function setup(saved: Record<string, unknown> = {}) {
                 prefs[key] = value;
             },
         },
+        "./omniPaper": omni,
         "./wenyiConfig": {
             wenyiExportOptions,
             wenyiPipelineOptions,
@@ -483,6 +485,7 @@ test("language menus select the saved code once and keep an unknown code unchang
                     titlePrefixOf: () => "",
                     normalizeRenameStyle: () => "shortTitleOrPrefix",
                 },
+                "./omniPaper": omni,
                 "./wenyiConfig": {
                     wenyiExportOptions,
                     wenyiPipelineOptions,
@@ -541,6 +544,7 @@ test("language menus select the saved code once and keep an unknown code unchang
                     titlePrefixOf: () => "",
                     normalizeRenameStyle: () => "shortTitleOrPrefix",
                 },
+                "./omniPaper": omni,
                 "./wenyiConfig": {
                     wenyiExportOptions,
                     wenyiPipelineOptions,

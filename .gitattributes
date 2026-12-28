@@ -6,3 +6,9 @@
 /server/Start-Server-Windows.cmd text eol=crlf
 /server/Start-Server-macOS.command text eol=lf
 /server/Start-Server-Linux.desktop text eol=lf
+
+/server/omni_paper/* text eol=lf
+/server/Prepare-Omni-Paper-Windows.cmd text eol=crlf
+/server/Prepare-Omni-Paper-Linux.sh text eol=lf
+/server/Prepare-Omni-Paper-macOS.command text eol=lf
+/server/omni_paper/*.ttf.xz binary

@@ -1,3 +1,5 @@
+import * as omni from "../src/modules/omniPaper.ts";
+import * as quickConfigShortcut from "../src/modules/quickConfigShortcut.ts";
 import { errorDialogSummary } from "../src/modules/errorCatalog.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -60,6 +62,12 @@ function harness(
     const dependencies: Record<string, unknown> = {
         "../utils/prefs": {
             getPref: (key: string) => (key in prefs ? prefs[key] : false),
+            setPref: (key: string, value: unknown) => {
+                prefs[key] = value;
+            },
+            clearPref: (key: string) => {
+                delete prefs[key];
+            },
         },
         "../utils/locale": { getString: translate },
         "../../package.json": { version },
@@ -88,6 +96,7 @@ function harness(
         "./pdf2zhReferenceSkip": referenceSkip,
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhTitleFormat": titleFormat,
+        "./omniPaper": omni,
         "./wenyiConfig": wenyi,
         "./errorCatalog": {
             errorDialogSummary,
@@ -100,6 +109,7 @@ function harness(
         "./pdf2zhTypes": {
             PDFType: {
                 MONO: "mono",
+                BILINGUAL: "bilingual",
                 DUAL: "dual",
                 MONO_CUT: "mono-cut",
                 DUAL_CUT: "dual-cut",
@@ -192,6 +202,7 @@ function harness(
         return { fileName: "paper.pdf", base64: "test-pdf" };
     };
     return {
+        context,
         helper,
         readServerConfig,
         prefs,
@@ -1364,6 +1375,7 @@ test("multi-file batch suppresses modal alerts on single-file errors and keeps p
         "./pdf2zhReferenceSkip": referenceSkip,
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhTitleFormat": titleFormat,
+        "./omniPaper": omni,
         "./wenyiConfig": wenyi,
         "./errorCatalog": {
             errorDialogSummary,
@@ -1374,6 +1386,7 @@ test("multi-file batch suppresses modal alerts on single-file errors and keeps p
         "./pdf2zhTypes": {
             PDFType: {
                 MONO: "mono",
+                BILINGUAL: "bilingual",
                 DUAL: "dual",
                 MONO_CUT: "mono-cut",
                 DUAL_CUT: "dual-cut",
@@ -1639,6 +1652,8 @@ test("preference UI masks credentials, syncs active service, and opens Web Monit
             },
         },
         axios: { default: { get: async () => ({}), post: async () => ({}) } },
+        "./omniPaper": omni,
+        "./quickConfigShortcut": quickConfigShortcut,
         "./wenyiConfig": wenyi,
         "../utils/locale": { getString: (k: string) => k },
         "./pdf2zhGlossary": { readGlossaryFile: async () => "" },
@@ -2208,4 +2223,530 @@ test("OpenAI-compatible requests with a blank model never upload the PDF", async
         );
     }
     assert.equal(calls, 0);
+});
+
+test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a native PDF", async (t) => {
+    const {
+        context,
+        helper,
+        prefs,
+        readServerConfig,
+        apis,
+        selectedItems,
+        calls,
+        alerts,
+        logs,
+        localFile,
+    } = harness(
+        async () => assert.fail("no PDF server probe"),
+        undefined,
+        "enabled",
+    );
+    Object.assign(prefs, {
+        engine: "pdf2zh_next",
+        next_service: "openailiked",
+        targetLang: "zh-CN",
+    });
+    const parent = {
+        id: 11,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (key: string) =>
+            key === "DOI" ? "10.48550/arXiv.1706.03762v3" : "",
+        getAttachments: () => [],
+    };
+    selectedItems.splice(0, 3, parent, {
+        id: 12,
+        parentItemID: 11,
+        isRegularItem: () => false,
+        isAttachment: () => true,
+    });
+    const pair = { token: "a".repeat(43), proof: "b".repeat(43) };
+    Object.assign(context, { _globalThis: { omniHome: "/test" } });
+    Object.assign(context.Zotero, {
+        Items: { get: () => parent },
+        getMainWindow: () => globalThis,
+    });
+    Object.assign(context.PathUtils, {
+        join: (...args: string[]) => args.join("/"),
+    });
+    Object.assign(context.IOUtils, { readJSON: async () => pair });
+    apis.set("sample", {
+        activate: true,
+        service: "openailiked",
+        apiKey: "fixture-key",
+        apiUrl: "https://example.test/v1",
+        model: "test",
+    });
+    helper.getServerConfig = readServerConfig;
+    const imports: any[] = [];
+    helper.writeTempPdf = async (bytes: Uint8Array) => {
+        assert.equal(bytes[0], 37);
+        return "/test/temp.pdf";
+    };
+    helper.addAttachment = async (p: any) => {
+        imports.push(p);
+        return true;
+    };
+    let requests = 0,
+        job = "";
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, options: RequestInit) => {
+            requests++;
+            assert.ok(url.startsWith(omni.OMNI_URL + "/"));
+            assert.equal(options.redirect, "error");
+            const data = JSON.parse(String(options.body || "{}"));
+            if (url.endsWith("/session"))
+                return Response.json({ proof: pair.proof });
+            if (url.endsWith("/preview")) {
+                assert.deepEqual(data, { arxiv: "1706.03762v3" });
+                return Response.json({ ticket: "d".repeat(40), passages: 12 });
+            }
+            if (url.endsWith("/translate")) {
+                assert.equal(data.api.apiKey, "fixture-key");
+                assert.equal(data.bilingual, prefs.omniBilingual === true);
+                assert.equal(data.limit, 0);
+                assert.equal(data.target, "zh-CN");
+                assert.equal(data.background, true);
+                job = data.job;
+                assert.match(job, /^[a-f0-9]{40}$/);
+                return Response.json({ job, running: true }, { status: 202 });
+            }
+            if (url.endsWith("/result")) {
+                assert.equal(data.job, job);
+                assert.ok(Object.values(prefs).includes(job));
+                return Response.json({
+                    job,
+                    state: "complete",
+                    bilingual: prefs.omniBilingual === true,
+                    done: 12,
+                    total: 12,
+                    issues: {},
+                    files: {
+                        pdf:
+                            "/paper/files/" +
+                            "e".repeat(32) +
+                            "/translated.pdf",
+                    },
+                });
+            }
+            return new Response("%PDF-1.4\n%%EOF");
+        },
+    );
+    await helper.processWorker("translate", true);
+    assert.deepEqual(alerts, []);
+    assert.equal(requests, 5);
+    assert.ok(!Object.values(prefs).includes(job));
+    assert.equal(imports.length, 1);
+    assert.equal(imports[0].item, parent);
+    assert.equal(imports[0].service, "openailiked");
+    assert.deepEqual(localFile.removed, ["/test/temp.pdf"]);
+    assert.equal(calls.files, 0);
+    assert.equal(prefs.engine, "pdf2zh_next");
+    assert.ok(!JSON.stringify(logs).includes("fixture-key"));
+    assert.equal(imports[0].type, "mono");
+    prefs.omniBilingual = true;
+    await helper.processWorker("translate", true);
+    assert.equal(imports[1].type, "bilingual");
+    assert.match(imports[1].fileName, /\.bilingual\.pdf$/);
+});
+
+test("OmniPaper distinguishes legacy and disabled servers before sending credentials", async () => {
+    for (const [extra, message] of [
+        [{}, "omni-update-server"],
+        [
+            { omniPaper: false, omniPaperStatus: "local-only" },
+            "omni-local-only",
+        ],
+    ] as const) {
+        const { helper, calls } = harness(async () => ({
+            status: 200,
+            data: { ...serverHealth, version: "4.3.6", ...extra },
+        }));
+        assert.match(
+            (await helper.omniConnectionError()).message,
+            new RegExp(message),
+        );
+        assert.equal(calls.posts, 0);
+    }
+});
+
+test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual routing, Wenyi auto-resolution, and /paper workbench links", async (t) => {
+    // 1. showActionableErrorDialog opens /paper#<job> with dialog-open-omni label and rejects unsafe custom URLs
+    const openedUrls: string[] = [];
+    const seenLabels: string[] = [];
+    const promptMock = {
+        BUTTON_POS_0: 1,
+        BUTTON_POS_1: 256,
+        BUTTON_POS_2: 65536,
+        BUTTON_TITLE_IS_STRING: 127,
+        confirmEx: (
+            _parent: unknown,
+            _title: string,
+            _msg: string,
+            _flags: number,
+            _b0: string | null,
+            b1: string | null,
+        ) => {
+            seenLabels.push(String(b1));
+            return 1; // Click openWebLabel
+        },
+    };
+    const jobHash = "a".repeat(40);
+    assert.equal(
+        serverErrors.showActionableErrorDialog({
+            text: (k) => k,
+            message: "omni-compile",
+            serverUrl: "http://127.0.0.1:8890",
+            webUrl: `http://127.0.0.1:8890/paper#${jobHash}`,
+            openWebLabel: "dialog-open-omni",
+            promptService: promptMock,
+            openUrl: (u) => openedUrls.push(u),
+        }),
+        "open-web",
+    );
+    assert.deepEqual(seenLabels, ["dialog-open-omni"]);
+    assert.deepEqual(openedUrls, [`http://127.0.0.1:8890/paper#${jobHash}`]);
+
+    // Unsafe custom webUrl falls back to 2-button dialog (Close + Copy) without calling openUrl
+    const copied: string[] = [];
+    assert.equal(
+        serverErrors.showActionableErrorDialog({
+            text: (k) => k,
+            message: "unsafe",
+            webUrl: "javascript:alert(1)",
+            promptService: promptMock,
+            openUrl: (u) => openedUrls.push(u),
+            copyToClipboard: (s) => copied.push(s),
+        }),
+        "copy",
+    );
+    assert.equal(openedUrls.length, 1);
+    assert.deepEqual(copied, ["unsafe"]);
+
+    // 2. JobProgressPopup monitor button launches /paper on unified port 8890 for omni_paper tasks
+    const monitorOpened: string[] = [];
+    const createdButtons: any[] = [];
+    const box = {
+        ownerDocument: {
+            createElementNS(_: string, tag: string) {
+                const el: any = {
+                    style: {},
+                    setAttribute() {},
+                    appendChild() {},
+                    append() {},
+                    addEventListener(ev: string, cb: any) {
+                        if (ev === "click") el.onClick = cb;
+                    },
+                };
+                if (tag === "button") createdButtons.push(el);
+                return el;
+            },
+        },
+        ownerGlobal: { addEventListener() {}, sizeToContent() {} },
+        parentNode: { insertBefore() {} },
+    };
+    class PopupDouble {
+        lines: any[] = [];
+        createLine() {
+            this.lines.push({ _hbox: box });
+        }
+        changeLine() {}
+        show() {}
+    }
+    const popupExports: any = {};
+    runInNewContext(source + "\nexports.Popup = JobProgressPopup;", {
+        exports: popupExports,
+        require: () => ({
+            getPref: () => true,
+            getString: (k: string) => k,
+        }),
+        ztoolkit: { ProgressWindow: PopupDouble, log() {} },
+        Zotero: {
+            locale: "en-US",
+            launchURL: (u: string) => monitorOpened.push(u),
+        },
+    });
+    popupExports.Popup.open(
+        ["arXiv-2401.12345.zh-CN.mono.pdf"],
+        ["http://127.0.0.1:8890"],
+        ["omni_paper"],
+    );
+    const monitorBtn = createdButtons.find(
+        (b) => b.textContent === "progress-monitor",
+    );
+    assert.ok(monitorBtn);
+    monitorBtn.onClick();
+    assert.deepEqual(monitorOpened, ["http://127.0.0.1:8890/paper"]);
+
+    // 3. Non-arXiv fallback, crop/compare routing under omni_paper, and Wenyi DeepSeek auto-resolution
+    let submittedTasks: any[] = [];
+    const {
+        context,
+        helper,
+        prefs,
+        readServerConfig,
+        validatePDFAttachment,
+        apis,
+        selectedItems,
+        alerts,
+    } = harness(async () => ({
+        status: 200,
+        data: {
+            ...serverHealth,
+            version: "4.3.6",
+            supportsGlossaryUpload: true,
+        },
+    }));
+    helper.getServerConfig = readServerConfig;
+    helper.validatePDFAttachment = validatePDFAttachment;
+    helper.getFileType = attachmentUtils.classifyPDFFileName;
+    Object.assign(context.PathUtils, {
+        filename: (p: string) => p.split("/").pop() || "",
+    });
+    Object.assign(context.IOUtils, {
+        exists: async () => true,
+    });
+
+    // Intercept runBatch to inspect constructed tasks while running full preflight
+    const origRunBatch = helper.runBatch.bind(helper);
+    helper.runBatch = async (tasks: any[], serverUrl: string) => {
+        submittedTasks = tasks.map((tk) => ({
+            fileName: tk.fileName,
+            endpoint: tk.endpoint,
+            engine: tk.config.engine,
+            mono: tk.config.mono,
+            noMono: tk.config.noMono,
+            targetLang: tk.config.targetLang,
+            omniService: tk.config.omniService,
+            itemId: tk.item.id,
+        }));
+        await origRunBatch(tasks, serverUrl);
+    };
+
+    const translatedSibling = {
+        id: 201,
+        parentItemID: 200,
+        attachmentContentType: "application/pdf",
+        attachmentFilename: "paper.zh-CN.mono.pdf",
+        isRegularItem: () => false,
+        isAttachment: () => true,
+        getField: () => "paper.zh-CN.mono.pdf",
+        getFilePath: () => "/tmp/paper.zh-CN.mono.pdf",
+    };
+    const originalPdf = {
+        id: 202,
+        parentItemID: 200,
+        attachmentContentType: "application/pdf",
+        attachmentFilename: "ieee_conference_paper.pdf",
+        isRegularItem: () => false,
+        isAttachment: () => true,
+        getField: () => "ieee_conference_paper.pdf",
+        getFilePath: () => "/tmp/ieee_conference_paper.pdf",
+    };
+    const nonArxivParent = {
+        id: 200,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (k: string) => (k === "title" ? "IEEE Non-arXiv Study" : ""),
+        getAttachments: () => [201, 202],
+        getBestAttachment: async () => translatedSibling,
+    };
+
+    const promptsSeen: string[] = [];
+    const confirmsSeen: string[] = [];
+    let confirmAnswer = true;
+    Object.assign(context.Zotero, {
+        Items: {
+            get: (id: number) =>
+                id === 200
+                    ? nonArxivParent
+                    : id === 201
+                      ? translatedSibling
+                      : id === 202
+                        ? originalPdf
+                        : null,
+        },
+        getMainWindow: () => ({
+            prompt: (msg: string) => {
+                promptsSeen.push(msg);
+                return confirmAnswer ? "PDF" : null; // Explicit choice; Cancel does nothing
+            },
+            confirm: (msg: string) => {
+                confirmsSeen.push(msg);
+                return confirmAnswer;
+            },
+        }),
+    });
+
+    Object.assign(prefs, {
+        new_serverip: "http://localhost:8890",
+        engine: "omni_paper",
+        omniService: "hymt-local",
+        next_service: "siliconflowfree",
+        targetLang: "zh-CN",
+        mono: false,
+        dual: false,
+        noMono: true,
+    });
+    selectedItems.splice(0, selectedItems.length, nonArxivParent as any);
+
+    await helper.processWorker("translate", false);
+    assert.deepEqual(alerts, []);
+    assert.equal(promptsSeen.length, 1);
+    assert.match(promptsSeen[0], /omni-no-arxiv/);
+    assert.match(promptsSeen[0], /omni-no-arxiv-pdf-hint/);
+    assert.equal(confirmsSeen.length, 0);
+
+    assert.equal(submittedTasks.length, 1);
+    assert.deepEqual(submittedTasks[0], {
+        fileName: "ieee_conference_paper.pdf",
+        endpoint: "translate",
+        engine: "pdf2zh_next",
+        mono: "true", // Auto-enabled because both mono & dual were false!
+        noMono: "false", // Cleared so noMono cannot suppress the fallback mono PDF!
+        targetLang: "zh-CN",
+        omniService: undefined,
+        itemId: 202, // Found original PDF even though getBestAttachment returned .mono.pdf!
+    });
+    assert.equal(prefs.engine, "omni_paper"); // Saved engine preference untouched!
+
+    // Standalone top-level PDF attachment (no parentItemID) also falls back cleanly without self-deduplication drop
+    submittedTasks = [];
+    promptsSeen.length = 0;
+    confirmsSeen.length = 0;
+    const standalonePdf = {
+        id: 250,
+        parentItemID: undefined,
+        attachmentContentType: "application/pdf",
+        attachmentFilename: "standalone_local_report.pdf",
+        isRegularItem: () => false,
+        isAttachment: () => true,
+        getField: (k: string) =>
+            k === "title" ? "standalone_local_report.pdf" : "",
+        getFilePath: () => "/tmp/standalone_local_report.pdf",
+    };
+    selectedItems.splice(0, selectedItems.length, standalonePdf as any);
+    await helper.processWorker("translate", false);
+    assert.equal(promptsSeen.length, 1);
+    assert.equal(confirmsSeen.length, 0);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].fileName, "standalone_local_report.pdf");
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(submittedTasks[0].itemId, 250);
+
+    // Cropping an OmniPaper mono PDF while engine === "omni_paper" routes directly via pdf2zh_next without prompts
+    submittedTasks = [];
+    confirmsSeen.length = 0;
+    selectedItems.splice(0, selectedItems.length, translatedSibling as any);
+    await helper.processWorker("crop", false);
+    assert.deepEqual(alerts, []);
+    assert.equal(confirmsSeen.length, 0);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].endpoint, "crop");
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(prefs.engine, "omni_paper");
+
+    // Bilingual compare while engine === "omni_paper" (even with targetLang="ja" outside OmniPaper's 6 targets!)
+    // preserves raw targetLang="ja" instead of blanking it via omniTarget("ja") -> ""
+    submittedTasks = [];
+    confirmsSeen.length = 0;
+    prefs.targetLang = "ja";
+    selectedItems.splice(0, selectedItems.length, originalPdf as any);
+    confirmAnswer = false;
+    await helper.processWorker("compare", false);
+    assert.equal(confirmsSeen.length, 1);
+    assert.match(confirmsSeen[0], /omni-bilingual-fallback/);
+    assert.equal(submittedTasks.length, 0);
+
+    confirmAnswer = true;
+    await helper.processWorker("compare", false);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].endpoint, "compare");
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(submittedTasks[0].targetLang, "ja");
+    assert.equal(prefs.engine, "omni_paper");
+
+    // Translate while engine === "omni_paper" and targetLang="ja" offers 1-click pdf2zh_next fallback when local PDF exists,
+    // and alerts omni-target when no local PDF attachment exists
+    submittedTasks = [];
+    confirmsSeen.length = 0;
+    selectedItems.splice(0, selectedItems.length, nonArxivParent as any);
+    await helper.processWorker("translate", false);
+    assert.deepEqual(alerts, []);
+    assert.equal(confirmsSeen.length, 1);
+    assert.match(confirmsSeen[0], /omni-target/);
+    assert.match(confirmsSeen[0], /omni-fallback-pdf2zh/);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(submittedTasks[0].targetLang, "ja");
+    assert.equal(submittedTasks[0].mono, "true");
+    assert.equal(submittedTasks[0].noMono, "false");
+    assert.equal(submittedTasks[0].itemId, 202);
+
+    const metadataOnlyArxiv = {
+        id: 299,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (k: string) =>
+            k === "DOI" ? "10.48550/arXiv.2401.12345" : "",
+        getAttachments: () => [],
+        getBestAttachment: async () => null,
+    };
+    selectedItems.splice(0, selectedItems.length, metadataOnlyArxiv as any);
+    await helper.processWorker("translate", false);
+    assert.deepEqual(alerts, ["omni-target"]);
+    alerts.length = 0;
+
+    // Wenyi user with multiple active profiles (deepseek + zhipu) right-clicking "Translate arXiv paper with OmniPaper" auto-picks deepseek
+    submittedTasks = [];
+    apis.set("ds", {
+        key: "ds",
+        activate: true,
+        service: "deepseek",
+        apiKey: "sk-ds",
+        apiUrl: "https://api.deepseek.com/v1",
+        model: "deepseek-v4-flash",
+    });
+    apis.set("zp", {
+        key: "zp",
+        activate: true,
+        service: "zhipu",
+        apiKey: "sk-zp",
+        apiUrl: "https://open.bigmodel.cn/api/paas/v4",
+        model: "glm-4.7-flash",
+    });
+    Object.assign(prefs, {
+        engine: "wenyi",
+        omniService: "",
+        next_service: "siliconflowfree",
+        service: "bing",
+        targetLang: "zh-CN",
+    });
+    const arxivPaper = {
+        id: 300,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (k: string) =>
+            k === "DOI" ? "10.48550/arXiv.2401.12345" : "",
+        getAttachments: () => [],
+    };
+    const pair = { token: "a".repeat(43), proof: "b".repeat(43), port: 8890 };
+    Object.assign(context, { _globalThis: { omniHome: "/test" } });
+    Object.assign(context.PathUtils, {
+        join: (...args: string[]) => args.join("/"),
+    });
+    Object.assign(context.IOUtils, { readJSON: async () => pair });
+    t.mock.method(globalThis, "fetch", async () =>
+        Response.json({ proof: pair.proof }),
+    );
+    selectedItems.splice(0, selectedItems.length, arxivPaper as any);
+    await helper.processWorker("translate", true);
+    assert.deepEqual(alerts, []);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].engine, "omni_paper");
+    assert.equal(submittedTasks[0].omniService, "deepseek");
+    assert.equal(prefs.engine, "wenyi");
 });

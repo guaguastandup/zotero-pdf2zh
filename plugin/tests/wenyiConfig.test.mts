@@ -1,3 +1,4 @@
+import * as omni from "../src/modules/omniPaper.ts";
 import * as serverErrors from "../src/modules/pdf2zhServerErrors.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -306,6 +307,7 @@ test("Wenyi sends only the active DeepSeek key and never logs it", async () => {
         "./pdf2zhTableMode": { tableModeFromPref },
         "./pdf2zhAttachmentUtils": { classifyPDFFileName },
         "../utils/locale": { getString: (key: string) => key },
+        "./omniPaper": omni,
         "./wenyiConfig": { translationConfig, wenyiModelOptions },
         "./llmApiManager": { llmApiManager: { clear() {}, updateLLMApi() {} } },
         "../modules/pdf2zhAttachmentUtils": { classifyPDFFileName },

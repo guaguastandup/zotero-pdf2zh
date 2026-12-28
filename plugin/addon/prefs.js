@@ -86,6 +86,11 @@ pref("__prefsPrefix__.dual-cut-open", false);
 pref("__prefsPrefix__.crop-compare-open", false);
 pref("__prefsPrefix__.compare-open", false);
 
+pref("__prefsPrefix__.omniService", "");
+pref("__prefsPrefix__.omniFont", "sans");
+pref("__prefsPrefix__.omniBilingual", false);
+pref("__prefsPrefix__.quickConfigShortcut", "Alt+P");
+
 // llmapi
 pref("__prefsPrefix__.dialog-service", "openaliked");
 pref("__prefsPrefix__.dialog-serviceSelect", "openaliked");

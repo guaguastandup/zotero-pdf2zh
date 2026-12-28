@@ -159,9 +159,26 @@ pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整�
 
 pref-changelog = 更新日志与 Server 升级
 pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-440 = 4.4.0 · 新增 OmniPaper，支持 arXiv 论文原生排版与段落双语对照。请同步更新 Server。
 pref-changes-436 = 4.3.6　增强 Hybrid Free 故障切换与 BabelDOC 预热重试，修复原生表格重叠与保留原文模式，优化 DeepSeek Flash 兼容。
 pref-changes-435 = 4.3.5　修复 Windows 下 Python 解释器识别问题，优化混元内存保护和翻译前的配置检查。
 pref-changes-434 = 4.3.4　支持腾讯混元 Hy-MT3 本地翻译，可将混元和 GLM-4.7-Flash 加入免费池。
 pref-changes-433 = 4.3.3　新增 Hybrid Free 免费翻译池，修复 Windows 进度条重复刷屏。
 pref-upgrade-guide = 如何更新
 pref-all-releases = 完整更新日志
+
+pref-omni-service = OmniPaper 翻译服务
+
+pref-omni-workbench = 请求设置、任务与缓存
+pref-quick-shortcut-label = 快速配置弹窗快捷键
+pref-quick-shortcut-reset = 恢复默认
+pref-quick-shortcut-clear = 禁用
+pref-open-quick-config = 打开快速配置
+pref-quick-shortcut-note = 默认两键组合 Alt+P（macOS 为 Option+P）。点击输入框后按下任意两键组合（如 Alt+P、Ctrl+E）即可修改，按 Backspace 或点「禁用」可关闭。
+pref-omni-bilingual =
+    .label = 段落双语对照
+pref-omni-font = 中文字体
+pref-omni-sans =
+    .label = 黑体（默认）
+pref-omni-serif =
+    .label = 宋体

@@ -159,9 +159,26 @@ pref-hymt-rate-note = 기본 QPS는 10입니다. Pool Size를 0으로 설정하�
 
 pref-changelog = 변경 내역 및 Server 업데이트
 pref-update-both = 플러그인을 업데이트해도 Server는 자동으로 업데이트되지 않습니다. 번역이 끝나면 둘 다 업데이트하세요.
+pref-changes-440 = 4.4.0 · OmniPaper에서 arXiv 조판과 문단별 대역을 지원합니다. Server도 업데이트하세요.
 pref-changes-436 = 4.3.6 · Hybrid Free 장애 전환과 BabelDOC 워밍업 재시도를 강화하고, 표 겹침 및 원문 유지 모드 수정과 DeepSeek Flash 지원을 개선했습니다.
 pref-changes-435 = 4.3.5 · Windows에서 Python 인식 문제를 수정하고 Hy-MT3 메모리 관리 및 설정 검사를 개선했습니다.
 pref-changes-434 = 4.3.4 · Hy-MT3 로컬 번역을 지원하며 Hybrid Free에 Hy-MT3와 GLM-4.7-Flash를 추가할 수 있습니다.
 pref-changes-433 = 4.3.3 · Hybrid Free를 추가하고 Windows에서 진행 표시줄이 반복되는 문제를 수정했습니다.
 pref-upgrade-guide = 업데이트 방법
 pref-all-releases = 전체 변경 내역
+
+pref-omni-service = OmniPaper 번역 서비스
+
+pref-omni-workbench = 요청 설정, 작업 및 캐시
+pref-quick-shortcut-label = 빠른 설정 단축키
+pref-quick-shortcut-reset = 기본값 복원
+pref-quick-shortcut-clear = 비활성화
+pref-open-quick-config = 빠른 설정 열기
+pref-quick-shortcut-note = 기본값은 2키 조합 Alt+P(macOS는 Option+P)입니다. 입력란을 클릭한 뒤 원하는 키 조합을 눌러 변경하거나 Backspace / 비활성화로 끌 수 있습니다.
+pref-omni-bilingual =
+    .label = 문단별 대역
+pref-omni-font = 중국어 글꼴
+pref-omni-sans =
+    .label = 고딕체 (기본값) · Omni Paper Sans SC
+pref-omni-serif =
+    .label = 명조체 · Omni Paper Serif SC

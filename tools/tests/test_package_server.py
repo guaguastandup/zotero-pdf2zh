@@ -15,7 +15,7 @@ class PackageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             subprocess.run(['git', 'init', '-q', str(root)], check=True)
-            private = ['server/.env', 'server/.env.production', 'server/config/config.json',
+            private = ['server/.omni-data/translations.sqlite3', 'server/omni_paper/private.py', 'server/.env', 'server/.env.production', 'server/config/config.json',
                        'server/config/config.toml', 'server/translated/private.pdf',
                        'server/utils/__pycache__/cache.pyc', 'server/wenyi-tasks/key.json',
                        'server/hymt-local/weights.gguf', 'server/hymt-local/run-1/session.key',
@@ -26,6 +26,12 @@ class PackageTests(unittest.TestCase):
                 p = root / name
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text('fixture-content')
+            import json, hashlib
+            vendor = root / "server/omni_paper/VENDOR.json"
+            vendor.write_text(json.dumps({"files": {
+                Path(name).name: hashlib.sha256((root / "server" / name).read_bytes()).hexdigest()
+                for name in package.OMNI_FILES if name.startswith("omni_paper/") and not name.endswith(".json")
+            }}))
             (root / 'server/Start-Server-Windows.cmd').write_bytes(b'@echo off\nexit /b 0\n')
             subprocess.run(['git', '-C', str(root), 'add', '.'], check=True)
             untracked = root / 'server/utils/local.py'
@@ -33,7 +39,7 @@ class PackageTests(unittest.TestCase):
             output = root / 'dist/server.zip'
             package.build(root, output)
             with zipfile.ZipFile(output) as archive:
-                public.append('server/Start-Server.cmd')
+                public.extend(['server/Start-Server.cmd', 'server/utils/omni_resources.py'])
                 self.assertEqual(archive.read('server/Start-Server.cmd'),
                                  b'@echo off\r\n"%~dp0Start-Server-Windows.cmd" %*\r\n')
                 self.assertTrue(archive.getinfo('server/Start-Server.cmd').external_attr & 2)
@@ -41,7 +47,13 @@ class PackageTests(unittest.TestCase):
                 self.assertEqual(archive.read('server/Start-Server-Windows.cmd'), b'@echo off\r\nexit /b 0\r\n')
                 import json, hashlib
                 hashes = json.loads(archive.read('server/upgrade-files.json'))
-                self.assertEqual(hashes, {n[7:]: hashlib.sha256(archive.read(n)).hexdigest() for n in public})
+                self.assertEqual(hashes, {n[7:]: hashlib.sha256(archive.read(n)).hexdigest() for n in public if n[7:] not in package.OMNI_FILES})
+                contents = json.loads(archive.read("server/utils/omni_resources.py").decode().removeprefix("FILES = "))
+                self.assertEqual(set(contents), package.OMNI_FILES)
+                for name, text in contents.items():
+                    import base64
+                    body = base64.b64decode(text[7:], validate=True) if name.endswith(".ttf.xz") else text.encode()
+                    self.assertEqual(body, archive.read("server/" + name))
                 for name in ('Start-Server.command', 'Start-Server.desktop', 'Update-Server.command'):
                     info = archive.getinfo('server/' + name)
                     self.assertEqual(info.create_system, 3)
@@ -49,6 +61,9 @@ class PackageTests(unittest.TestCase):
             for name in private:
                 self.assertEqual((root / name).read_text(), 'fixture-content')
             self.assertTrue(untracked.exists())
+            (root / "server/omni_paper/runtime.py").write_text("drift")
+            with self.assertRaisesRegex(ValueError, "snapshot"):
+                package.build(root, output)
 
     def test_missing_required_file_fails_without_overwriting_existing_archive(self):
         with tempfile.TemporaryDirectory() as directory:

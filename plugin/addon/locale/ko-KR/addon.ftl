@@ -331,6 +331,7 @@ dialog-log-partial = [서버가 로그의 일부만 반환했습니다.]
 dialog-log-unavailable = [로그를 가져올 수 없습니다. 아래는 원래 오류입니다.]
 dialog-copy = 작업 로그 복사
 dialog-open = 로그 및 진단 열기
+dialog-open-omni = OmniPaper 작업 공간 열기
 
 stage-translating = 번역 중 { $current }/{ $total }
 progress-details = 상세 보기
@@ -410,3 +411,138 @@ components-old-service = 이 서버는 { $service }을(를) 지원하지 않습�
 
 pool-key-required = Zhipu 키를 활성화하거나 GLM을 끄세요.
 pool-server-required = 로컬 Server를 업데이트하거나 추가 옵션을 끄세요.
+
+prefs-menu-omni = OmniPaper로 arXiv 논문 번역
+
+omni-auto = 자동
+
+omni-only = 번역할 논문 또는 첨부 PDF를 선택하세요.
+
+omni-api = PDF2zh 설정에서 모델과 키가 포함된 OpenAI 호환 프로필을 활성화하거나 OmniPaper에서 로컬 Hy-MT3를 선택하세요.
+
+omni-target = 중국어 간체 및 번체, 영어, 프랑스어, 독일어, 스페인어로 번역할 수 있습니다.
+
+omni-id = arXiv ID 또는 URL 하나를 입력하세요. 취소하면 건너뜁니다.
+
+omni-root = LaTeX 주 파일의 번호를 입력하세요.
+
+omni-offline = Server 폴더의 Start-Server를 실행하고 창을 열어 두세요.
+
+omni-busy = 처리 중입니다. 나중에 다시 시도하세요.
+
+omni-source = arXiv ID, 네트워크와 LaTeX 소스 제공 여부를 확인하세요.
+
+omni-model = 모델, 주소, 키와 잔액을 확인하세요.
+
+omni-protected = 보호 표시 검증 실패
+
+omni-interrupted = 연결이 끊겼습니다. 중복 결제를 피하려면 로그와 출력 폴더를 확인하세요.
+
+omni-checking = 원문 조판 확인 중
+omni-runtime = 로컬 XeLaTeX를 찾을 수 없습니다. TeX Live, MiKTeX 또는 MacTeX/BasicTeX(Linux에서는 bubblewrap 포함)를 설치하세요. Docker는 선택 사항입니다.
+omni-bwrap = Linux bubblewrap 사용자 네임스페이스가 제한되어 있습니다. Prepare-Omni-Paper-Linux.sh 또는 Docker를 확인하세요.
+omni-cjk = xeCJK 패키지가 없습니다. Server 폴더의 Prepare-Omni-Paper 스크립트를 실행하세요.
+omni-eps = EPS 그림이 포함되어 있습니다. Ghostscript를 설치한 후 다시 시도하세요(모델 요청 없음).
+omni-font = 필요한 글꼴이 로컬 TeX에 없습니다(모델 요청 없음).
+omni-bib = 참고문헌 도구(BibTeX / Biber)가 없거나 실패했습니다. TeX 환경을 확인하세요.
+omni-preflight = 원문 조판에 실패했습니다. 모델 요청은 전송되지 않았습니다. 작업 화면에서 확인하세요.
+omni-compile = PDF 조판에 실패했습니다. 작업 화면에서 번역 없이 다시 조판할 수 있습니다.
+
+omni-download = PDF 다운로드 실패. 출력 폴더를 확인하세요.
+
+omni-loading = arXiv 소스 가져오기 및 분석 중
+
+omni-typeset = 번역된 LaTeX 컴파일 중
+omni-pause = 일시 중지
+omni-resume = 계속
+omni-stop = 즉시 중지
+omni-paused = 일시 중지됨
+omni-pausing = 진행 중인 요청을 기다리는 중
+omni-reused = 재사용
+omni-recover = 이전 작업을 계속할까요?
+omni-missing = 작업을 찾을 수 없습니다. 작업 화면을 확인하세요.
+omni-settings = 요청 제한과 출력 설정을 확인하세요.
+omni-storage = 저장 공간과 쓰기 권한을 확인하세요.
+omni-profile = 기존 모델과 추론 설정을 복원하거나 새 작업을 시작하세요.
+omni-timeout = 요청 시간 초과
+omni-network = 연결 끊김
+omni-stream = 응답이 불완전합니다
+omni-length = 출력 한도를 늘리세요.
+omni-budget = 단락이 TPM 한도를 초과합니다.
+omni-rate = 요청 빈도를 낮추세요.
+omni-auth = API 키가 잘못되었거나 권한이 없습니다(HTTP 401/403). 설정을 확인하세요.
+omni-quota = API 잔액 또는 할당량이 부족합니다. 완료된 번역은 저장되었으며 충전 또는 서비스 변경 후 재개할 수 있습니다.
+omni-empty = 모델이 빈 응답을 반환했습니다.
+omni-tls-eof = 텍스트 전송 전에 TLS 연결이 끊겼습니다. 네트워크, 프록시 및 서비스를 확인하세요.
+omni-certificate = 인증서와 시스템 시간을 확인하세요.
+omni-dns = 호스트 이름을 확인할 수 없습니다. DNS를 확인하세요.
+omni-connect-timeout = 연결 시간이 초과되었습니다.
+omni-refused = 연결이 거부되었습니다.
+omni-proxy = 프록시 연결에 실패했습니다.
+omni-tls = TLS 핸드셰이크에 실패했습니다.
+omni-connect = HTTP 응답이 없습니다. 네트워크와 프록시를 확인하세요.
+omni-format = 번역 형식 오류
+omni-unknown = 유효한 번역 없음
+omni-saved = 진행 상황이 저장되었습니다. 로컬 작업 공간에서 계속할 수 있습니다.
+omni-local = Hy-MT3 (로컬, 최초 약 2 GB 다운로드)
+omni-hy-memory = 메모리 확보 후 Hy-MT3를 재개하세요.
+omni-hy-error = Hy-MT3 다운로드 및 실행 환경을 확인하세요. 진행 상황이 저장되었습니다.
+omni-pdf-only = PDF만 포함된 프로젝트입니다. pdf2zh_next로 PDF를 번역하세요.
+omni-plain-tex = 이 논문은 LaTeX가 아닌 Plain TeX로 작성되었습니다. pdf2zh_next로 PDF를 번역하세요.
+omni-fallback-pdf2zh = 지금 바로 pdf2zh_next를 사용하여 이 항목의 로컬 PDF 첨부 파일을 번역할까요?
+omni-no-arxiv = 이 항목에서 arXiv ID가 감지되지 않았습니다 (OmniPaper는 arXiv LaTeX 소스를 조판합니다).
+omni-bilingual-fallback = 좌우 대조에 pdf2zh_next를 사용하시겠습니까? 상하 대조는 OmniPaper에서 문단별 대역을 켜고 번역하세요.
+omni-transport = httpx가 없습니다. 새 Start-Server로 다시 시작하고 작업을 계속하세요.
+
+prefs-menu-quick-config = 빠른 번역 설정…
+quick-config-title = PDF2zh 빠른 번역 설정
+quick-selection-none = 선택된 항목 없음 (전역 번역 설정을 저장할 수 있습니다)
+quick-selection-single = 대상: { $title }
+quick-selection-multiple = { $count }개 항목 선택됨
+quick-label-engine = 번역 엔진
+quick-label-service = 번역 서비스
+quick-label-source-lang = 원본 언어
+quick-label-target-lang = 대상 언어
+quick-label-output = 출력 파일 및 자주 쓰는 옵션
+quick-label-mono = 단일 언어 PDF (Mono) 생성
+quick-label-dual = 이중 언어 PDF (Dual) 생성
+quick-label-open = 생성 후 자동으로 열기
+quick-label-dual-mode = 이중 언어 표시 모드
+quick-dual-lr = 좌우 나란히 보기
+quick-dual-tb = 상하 교차 페이지
+quick-label-skip-refs = 참고문헌 건너뛰기
+quick-label-table-text = 표 텍스트 번역
+quick-label-ignore-cache = 캐시 무시
+quick-omni-desc = arXiv 소스로 조판합니다.
+quick-label-wenyi-genre = 문체
+quick-wenyi-academic = 학술
+quick-wenyi-literary = 문학
+quick-wenyi-book = 전체 사전 분석
+quick-wenyi-three = 3초안 통합 다듬기
+quick-wenyi-polish = 번역문 다듬기
+quick-label-shortcut = 단축키
+quick-shortcut-recording = 키 조합을 누르세요 (Backspace로 비활성화)…
+quick-shortcut-disabled = 비활성화됨
+quick-shortcut-reset = 기본값
+quick-shortcut-clear = 비활성화
+quick-status-nokey = API 키 필요 없음, 바로 사용 가능
+quick-status-ready = 준비됨 ({ $model })
+quick-status-missing = 이 서비스의 API 키가 설정되지 않았거나 활성화되지 않았습니다
+quick-manage-api = API 키 설정…
+quick-open-full-settings = 전체 설정 열기…
+quick-btn-cancel = 취소
+quick-btn-save = 설정만 저장
+quick-btn-save-translate = 저장 후 바로 번역
+omni-no-arxiv-pdf-hint = PDF 그대로 확인하면 pdf2zh_next로 번역합니다. arXiv ID 또는 URL을 입력하거나 취소하여 건너뛰세요.
+omni-install = TinyTeX 설치(150–270 MB) 후 번역
+omni-install-compile = TinyTeX 설치(150–270 MB) 후 조판만 재시도
+omni-extract = TinyTeX 압축 해제 중…
+omni-install-failed = 네트워크와 디스크 공간을 확인 후 재시도하세요
+omni-preflight-saved = 원문 조판 실패. 모델 호출 없이 저장했습니다.
+omni-recompile = 모델 호출 없이 조판 재시도
+omni-use-pdf = pdf2zh_next로 PDF 번역
+quick-omni-bilingual = 문단별 대역
+omni-local-only = OmniPaper는 127.0.0.1에서 실행한 로컬 Server가 필요합니다.
+omni-update-server = OmniPaper를 사용하려면 Server를 업데이트하세요. 현재 버전
+omni-unavailable = OmniPaper가 비활성화되었거나 시작에 실패했습니다. 디버그 모드를 끄고 Server 시작 로그를 확인하세요.
+omni-pair-failed = 연결에 실패했습니다. 동일한 사용자 계정으로 Server를 다시 시작하세요.

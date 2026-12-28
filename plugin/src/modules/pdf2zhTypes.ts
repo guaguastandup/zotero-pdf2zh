@@ -1,5 +1,6 @@
 export enum PDFType {
     MONO = "mono",
+    BILINGUAL = "bilingual",
     DUAL = "dual",
     MONO_CUT = "mono-cut",
     DUAL_CUT = "dual-cut",
@@ -29,6 +30,16 @@ export interface WenyiOptions {
 }
 
 export interface ServerConfig {
+    omniArxiv?: string;
+    omniBilingual?: boolean;
+    omniFont?: "sans" | "serif";
+    omniRetry?: {
+        pref: string;
+        job: string;
+        revision: number;
+        compileOnly: boolean;
+    };
+    omniService?: string;
     glossaryCsv?: string;
     serverUrl: string;
     threadNum: string;
@@ -92,6 +103,11 @@ export type JobProgressPhase =
     | "file-failed";
 
 export interface JobProgressUpdate {
+    omniAction?: {
+        label: string;
+        run: (notice: (value: string) => void) => Promise<void>;
+    };
+    omniControls?: import("./omniPaper").OmniControls;
     phase: JobProgressPhase;
     fileName: string;
     endpoint: string;

@@ -155,7 +155,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.3.6"
+__version__ = "4.4.0"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -507,7 +507,9 @@ class PDFTranslator:
             'tableModes': list(TABLE_MODES),
             'referenceSkip': True,  # Protocol support; engine version checked per job.
             'deepseekFlashThinkingPatch': True,  # Runtime validated per job.
-            'engines': ['pdf2zh', 'pdf2zh_next', 'wenyi'],  # Runtime validated per job.
+            'engines': ['pdf2zh', 'pdf2zh_next', 'wenyi', *(['omni_paper'] if self.app.extensions.get('omni_engine') else [])],  # Runtime validated per job.
+            'omniPaper': bool(self.app.extensions.get('omni_engine')),
+            'omniPaperStatus': self.app.config.get('OMNI_STATUS', 'unavailable'),
             'supportsGlossaryUpload': True,
             'customServices': True,
             'bingEdge': self._supports_bing_edge(),
@@ -535,13 +537,34 @@ class PDFTranslator:
     # SSE (Server-Sent Events) 端点 /events - 实时推送翻译进度给前端
     # index.html 通过 EventSource('/events') 接收数据
     ##################################################################
+    def _active_tasks_with_omni(self):
+        items = list(task_manager.get_active_tasks_list())
+        monitor = self.app.extensions.get('omni_monitor')
+        if monitor is not None:
+            try:
+                items.extend(monitor.tasks(history=False))
+            except Exception:
+                pass
+        return items
+
+    def _history_with_omni(self):
+        items = list(task_manager.get_history())
+        monitor = self.app.extensions.get('omni_monitor')
+        if monitor is not None:
+            try:
+                items.extend(monitor.tasks(history=True))
+                items.sort(key=lambda x: str(x.get('endTime') or x.get('startTime') or ''), reverse=True)
+            except Exception:
+                pass
+        return items
+
     def events(self):
         def generate():
             while True:
                 try:
                     tasks_data = {
                         'type': 'tasks',
-                        'data': task_manager.get_active_tasks_list(),
+                        'data': self._active_tasks_with_omni(),
                         'hyMtRuntime': self.hymt.status(),
                     }
                     yield f"data: {json.dumps(tasks_data)}\n\n"
@@ -561,7 +584,7 @@ class PDFTranslator:
     # 历史记录 API /api/history - 供 index.html 前端获取翻译历史
     ##################################################################
     def get_history(self):
-        return jsonify({'status': 'success', 'history': task_manager.get_history()})
+        return jsonify({'status': 'success', 'history': self._history_with_omni()})
 
 
     def task_cancel(self):
@@ -570,6 +593,12 @@ class PDFTranslator:
         if not isinstance(task_id, str) or not task_id.strip():
             return jsonify({'status': 'error', 'message': '缺少有效的任务编号。'}), 400
         task_id = task_id.strip()
+        monitor = self.app.extensions.get('omni_monitor')
+        if monitor is not None:
+            omni_cancelled = monitor.cancel(task_id)
+            if omni_cancelled is not None:
+                return jsonify({'status': 'success' if omni_cancelled else 'error',
+                                'message': '已取消' if omni_cancelled else '任务正在保存结果或已结束，无法取消。'}), 200 if omni_cancelled else 409
         task = task_manager.get_task(task_id)
         if not task:
             return jsonify({'status': 'error', 'message': '找不到该任务，请查看翻译历史。'}), 404
@@ -578,12 +607,17 @@ class PDFTranslator:
                         'message': '已取消' if cancelled else '任务正在保存结果或已结束，无法取消。'}), 200 if cancelled else 409
 
     def get_tasks(self):
-        return jsonify({'status': 'success', 'tasks': task_manager.get_active_tasks_list()})
+        return jsonify({'status': 'success', 'tasks': self._active_tasks_with_omni()})
 
     def get_task_log(self, task_id):
         task_id = str(task_id or '').strip()
         if not task_id:
             return jsonify({'status': 'error', 'message': '缺少有效的任务编号。'}), 400
+        monitor = self.app.extensions.get('omni_monitor')
+        if monitor is not None:
+            omni_log = monitor.log(task_id)
+            if omni_log is not None:
+                return jsonify(omni_log)
         lines = get_task_log_lines(task_id, max_lines=160)
         task = task_manager.get_task(task_id)
         history_match = next((item for item in task_manager.get_history()
@@ -2389,6 +2423,21 @@ class PDFTranslator:
                 except OSError:
                     time.sleep(0.05)
 
+        close_omni = None
+        self.app.config["OMNI_STATUS"] = "local-only" if host != "127.0.0.1" else "disabled"
+        if host == "127.0.0.1" and not debug:
+            try:
+                from update_server import prepare_legacy_omni
+                prepare_legacy_omni(Path(__file__).resolve().parent)
+                from omni_local import attach
+                self.app.config["OMNI_UPGRADE_TRIAL"] = _trial_start
+                self.app.config["OMNI_HYMT"] = self.hymt
+                close_omni = attach(self.app, port)
+                self.app.config["OMNI_STATUS"] = "ready"
+                logger.info("OmniPaper · http://127.0.0.1:%s/paper", port)
+            except Exception:
+                self.app.config["OMNI_STATUS"] = "failed"
+                logger.exception("OmniPaper unavailable. Other translation engines remain available.")
         write_port_discovery(port, host=host, version=__version__)
         threading.Thread(target=announce_ready, daemon=True).start()
         try:
@@ -2404,6 +2453,8 @@ class PDFTranslator:
                 "🛑 Zotero PDF2zh Server 正在关闭，清理运行时资源...",
                 "🛑 Shutting down Zotero PDF2zh Server and releasing resources…",
             ))
+            if close_omni:
+                close_omni()
             clear_port_discovery()
             self.hymt.close()
             self.asset_warmup.close()

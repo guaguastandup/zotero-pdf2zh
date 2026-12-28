@@ -331,6 +331,7 @@ dialog-log-partial = [Le serveur a renvoyé un journal partiel.]
 dialog-log-unavailable = [Journal indisponible. Voici l’erreur d’origine.]
 dialog-copy = Copier le journal
 dialog-open = Journaux et diagnostic
+dialog-open-omni = Ouvrir l’espace OmniPaper
 
 stage-translating = Traduction { $current }/{ $total }
 progress-details = Détails
@@ -410,3 +411,138 @@ components-old-service = Ce serveur ne prend pas en charge { $service }.
 
 pool-key-required = Activez une clé Zhipu ou désactivez GLM.
 pool-server-required = Mettez à jour le Server local ou désactivez les options.
+
+prefs-menu-omni = Traduire avec OmniPaper (arXiv)
+
+omni-auto = Automatique
+
+omni-only = Sélectionnez un article ou un PDF à traduire.
+
+omni-api = Activez un profil compatible OpenAI avec modèle et clé dans les réglages PDF2zh, ou choisissez Hy-MT3 local sous OmniPaper.
+
+omni-target = Langues cibles disponibles : chinois simplifié ou traditionnel, anglais, français, allemand et espagnol.
+
+omni-id = Saisissez un identifiant ou lien arXiv. Annulez pour passer.
+
+omni-root = Plusieurs fichiers LaTeX principaux. Saisissez le numéro du fichier.
+
+omni-offline = Lancez Start-Server dans le dossier Server et gardez la fenêtre ouverte.
+
+omni-busy = OmniPaper est occupé. Réessayez plus tard.
+
+omni-source = Source indisponible ou illisible. Vérifiez le numéro arXiv, le réseau et la disponibilité du LaTeX.
+
+omni-model = Échec de la requête. Vérifiez le modèle, l’adresse, la clé et le solde.
+
+omni-protected = Balises de traduction non valides
+
+omni-interrupted = Connexion interrompue. Vérifiez les journaux et les résultats avant de réessayer pour éviter une double facturation.
+
+omni-checking = Vérification du document source
+omni-runtime = XeLaTeX local introuvable. Installez TeX Live, MiKTeX ou MacTeX/BasicTeX (avec bubblewrap sous Linux). Docker est facultatif.
+omni-bwrap = Les espaces de noms utilisateur bubblewrap sont restreints sous Linux. Exécutez Prepare-Omni-Paper-Linux.sh ou utilisez Docker.
+omni-cjk = Paquet xeCJK manquant. Exécutez le script Prepare-Omni-Paper dans le dossier Server.
+omni-eps = Figures EPS détectées. Installez Ghostscript puis réessayez (aucun appel au modèle).
+omni-font = Polices requises manquantes dans l’environnement TeX local (aucun appel au modèle).
+omni-bib = Outil bibliographique (BibTeX / Biber) manquant ou en échec. Vérifiez votre installation TeX.
+omni-preflight = Échec de compilation du document source. Aucun appel au modèle. Consultez le tableau de bord.
+omni-compile = Échec de compilation du PDF. Relancez la compilation sans retraduire dans le tableau de bord.
+
+omni-download = Téléchargement du PDF impossible. Vérifiez le dossier de sortie.
+
+omni-loading = Récupération des sources arXiv
+
+omni-typeset = Compilation du LaTeX traduit
+omni-pause = Pause
+omni-resume = Reprendre
+omni-stop = Arrêter maintenant
+omni-paused = En pause
+omni-pausing = Attente des requêtes en cours
+omni-reused = Réutilisés
+omni-recover = Reprendre la tâche précédente ?
+omni-missing = Tâche introuvable. Vérifiez le tableau de bord.
+omni-settings = Vérifiez les limites et les paramètres de sortie.
+omni-storage = Vérifiez l’espace disque et les droits d’écriture.
+omni-profile = Rétablissez le modèle et le raisonnement d’origine ou lancez une nouvelle tâche.
+omni-timeout = Délai dépassé
+omni-network = Connexion interrompue
+omni-stream = Réponse incomplète
+omni-length = Sortie tronquée. Augmentez la limite.
+omni-budget = Le passage dépasse le quota TPM.
+omni-rate = Réduisez la fréquence des requêtes.
+omni-auth = Clé API invalide ou non autorisée (HTTP 401/403). Vérifiez vos identifiants.
+omni-quota = Solde ou quota API insuffisant. Progression enregistrée ; rechargez ou changez de service.
+omni-empty = Le modèle a renvoyé une réponse vide.
+omni-tls-eof = Connexion TLS interrompue avant tout envoi de texte. Vérifiez le réseau, le proxy et le service.
+omni-certificate = Vérifiez la chaîne de certificats et l’heure système.
+omni-dns = Nom du serveur introuvable. Vérifiez le DNS.
+omni-connect-timeout = Délai de connexion dépassé.
+omni-refused = Connexion refusée par le serveur.
+omni-proxy = Connexion par proxy impossible.
+omni-tls = Échec de la négociation TLS.
+omni-connect = Aucune réponse HTTP. Vérifiez le réseau et le proxy.
+omni-format = Format de traduction non valide
+omni-unknown = Traduction indisponible
+omni-saved = Progression enregistrée. Reprenez depuis l’espace local.
+omni-local = Hy-MT3 (local, environ 2 Go au départ)
+omni-hy-memory = Libérez de la mémoire avant de reprendre Hy-MT3.
+omni-hy-error = Vérifiez le téléchargement et le moteur Hy-MT3. Progression enregistrée.
+omni-pdf-only = Le projet ne contient qu’un PDF intégré. Traduisez le PDF avec pdf2zh_next.
+omni-plain-tex = Cet article ancien utilise Plain TeX au lieu de LaTeX. Traduisez le PDF avec pdf2zh_next.
+omni-fallback-pdf2zh = Voulez-vous traduire immédiatement la pièce jointe PDF locale avec pdf2zh_next ?
+omni-no-arxiv = Aucun identifiant arXiv détecté pour cet élément (OmniPaper compile les sources LaTeX arXiv).
+omni-bilingual-fallback = Utiliser pdf2zh_next pour le côte à côte ? Pour alterner les paragraphes, activez Paragraphes bilingues dans OmniPaper puis traduisez.
+omni-transport = httpx est manquant. Relancez avec le nouveau Start-Server puis reprenez la tâche.
+
+prefs-menu-quick-config = Configuration rapide…
+quick-config-title = Configuration rapide PDF2zh
+quick-selection-none = Aucun élément sélectionné (vous pouvez enregistrer la configuration globale)
+quick-selection-single = Cible : { $title }
+quick-selection-multiple = { $count } éléments sélectionnés
+quick-label-engine = Moteur de traduction
+quick-label-service = Service de traduction
+quick-label-source-lang = Langue source
+quick-label-target-lang = Langue cible
+quick-label-output = Fichiers générés et options courantes
+quick-label-mono = Générer le PDF Mono
+quick-label-dual = Générer le PDF bilingue (Dual)
+quick-label-open = Ouvrir après génération
+quick-label-dual-mode = Disposition bilingue
+quick-dual-lr = Côte à côte
+quick-dual-tb = Pages alternées
+quick-label-skip-refs = Ignorer la bibliographie
+quick-label-table-text = Traduire les tableaux
+quick-label-ignore-cache = Ignorer le cache
+quick-omni-desc = Composition à partir des sources arXiv.
+quick-label-wenyi-genre = Style
+quick-wenyi-academic = Académique
+quick-wenyi-literary = Littéraire
+quick-wenyi-book = Pré-analyse
+quick-wenyi-three = Synthèse 3 jets
+quick-wenyi-polish = Révision
+quick-label-shortcut = Raccourci
+quick-shortcut-recording = Appuyez sur les touches (Retour arrière pour désactiver)…
+quick-shortcut-disabled = Désactivé
+quick-shortcut-reset = Par défaut
+quick-shortcut-clear = Désactiver
+quick-status-nokey = Aucune clé API requise, prêt à l’emploi
+quick-status-ready = Prêt ({ $model })
+quick-status-missing = Clé API non configurée ou non activée pour ce service
+quick-manage-api = Configurer la clé API…
+quick-open-full-settings = Tous les réglages…
+quick-btn-cancel = Annuler
+quick-btn-save = Enregistrer
+quick-btn-save-translate = Enregistrer et traduire
+omni-no-arxiv-pdf-hint = Gardez PDF pour traduire avec pdf2zh_next, entrez un ID ou lien arXiv, ou annulez pour ignorer.
+omni-install = Installer TinyTeX (150–270 Mo) et traduire
+omni-install-compile = Installer TinyTeX (150–270 Mo) et recompiler uniquement
+omni-extract = Extraction de TinyTeX…
+omni-install-failed = Vérifiez le réseau et l’espace disque puis réessayez
+omni-preflight-saved = Échec de la compilation initiale. Tâche enregistrée sans appel au modèle.
+omni-recompile = Recompiler sans appel au modèle
+omni-use-pdf = Traduire le PDF avec pdf2zh_next
+quick-omni-bilingual = Paragraphes bilingues
+omni-local-only = Lancez le Server local sur 127.0.0.1 pour OmniPaper.
+omni-update-server = Mettez à jour le Server pour OmniPaper. Version installée
+omni-unavailable = OmniPaper est désactivé ou en échec. Désactivez le débogage et vérifiez le journal de démarrage du Server.
+omni-pair-failed = Échec de la liaison. Redémarrez le Server sous le même compte.

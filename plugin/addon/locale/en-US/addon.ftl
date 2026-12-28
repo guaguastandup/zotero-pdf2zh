@@ -332,6 +332,7 @@ dialog-log-partial = [This Server returned only part of the log.]
 dialog-log-unavailable = [Task log unavailable. Original error follows.]
 dialog-copy = Copy task log
 dialog-open = Open Web Logs & Doctor
+dialog-open-omni = Open OmniPaper Workbench
 
 stage-translating = Translating { $current }/{ $total }
 progress-details = Details
@@ -411,3 +412,138 @@ components-old-service = This Server does not support { $service }.
 
 pool-key-required = Activate a Zhipu key in LLM API or disable GLM in Hybrid Free.
 pool-server-required = Update your local Server or disable optional pool services.
+
+prefs-menu-omni = Translate arXiv paper with OmniPaper
+
+omni-auto = Automatic
+
+omni-only = OmniPaper supports translation only. Select a paper or PDF attachment.
+
+omni-api = Activate an OpenAI-compatible profile with a model and key in PDF2zh settings (or choose local Hy-MT3) under OmniPaper.
+
+omni-target = Supported targets are Simplified or Traditional Chinese, English, French, German and Spanish.
+
+omni-id = Enter one arXiv ID or URL to identify this paper. Cancel to skip.
+
+omni-root = Multiple LaTeX roots found. Enter the number of the main file.
+
+omni-offline = Run Start-Server in your local Server folder, keep the window open and retry.
+
+omni-busy = OmniPaper is busy. Try again later.
+
+omni-source = Unable to fetch or parse the source. Check the arXiv ID, connection and LaTeX availability.
+
+omni-model = Model request failed. Check the URL, model, key and balance.
+
+omni-protected = Translation markers failed validation
+
+omni-interrupted = Connection interrupted. Check the Server log and output folder before retrying to avoid duplicate charges.
+
+omni-checking = Checking original LaTeX
+omni-runtime = Local XeLaTeX not found. Install TeX Live, MiKTeX, or MacTeX/BasicTeX (plus bubblewrap on Linux). Docker is optional.
+omni-bwrap = Linux bubblewrap user namespaces are restricted. Run Prepare-Omni-Paper-Linux.sh or use local Docker.
+omni-cjk = Missing xeCJK package. Run the Prepare-Omni-Paper script in the Server folder.
+omni-eps = Paper contains EPS figures. Install Ghostscript and retry (no model requests sent).
+omni-font = Required fonts are missing in local TeX (no model requests sent).
+omni-bib = Bibliography tool (BibTeX / Biber) missing or failed. Check your TeX installation.
+omni-preflight = Original LaTeX preflight failed. No model requests were sent. Open the workbench for details.
+omni-compile = PDF compilation failed. Open the workbench to inspect the project or retry typesetting without retranslating.
+
+omni-download = Could not download the PDF. Check the Server output folder.
+
+omni-loading = Fetching and parsing the arXiv source
+
+omni-typeset = Compiling the translated LaTeX
+omni-pause = Pause
+omni-resume = Resume
+omni-stop = Stop now
+omni-paused = Paused
+omni-pausing = Waiting for active requests
+omni-reused = Reused
+omni-recover = Resume the previous task?
+omni-missing = Task not found. Check the workbench and try again.
+omni-settings = Check limits and output settings.
+omni-storage = Check storage space and write permissions.
+omni-profile = Restore the model and thinking settings or start a new task in the workbench.
+omni-timeout = Request timed out
+omni-network = Connection interrupted
+omni-stream = Incomplete stream
+omni-length = Output truncated. Increase the output limit.
+omni-budget = Passage exceeds TPM budget
+omni-rate = Rate limited (HTTP 429). Progress saved; reduce request rate and resume.
+omni-auth = Invalid or unauthorized API key (HTTP 401/403). Check your credentials.
+omni-quota = Insufficient API balance or quota. Completed passages saved; top up or switch service to resume.
+omni-empty = Model returned an empty response.
+omni-tls-eof = TLS handshake interrupted before sending text. Check network, proxy and model availability, then resume.
+omni-certificate = Certificate verification failed. Check the clock and certificate chain.
+omni-dns = Cannot resolve the model hostname. Check the URL and DNS.
+omni-connect-timeout = Model connection timed out. Check network and proxy.
+omni-refused = Model endpoint refused the connection.
+omni-proxy = Cannot connect via the proxy.
+omni-tls = TLS handshake failed. Check network and certificates.
+omni-connect = No HTTP response from the model. Check network and proxy, then resume.
+omni-format = Invalid translation format
+omni-unknown = No usable translation received
+omni-saved = Progress saved. Review and resume in the local workspace.
+omni-local = Hy-MT3 (local, ~2 GB on first use)
+omni-hy-memory = Free memory before resuming the local Hy-MT3 job.
+omni-hy-error = Check the Hy-MT3 download and runtime. Progress saved.
+omni-pdf-only = The project only embeds a PDF. Translate the PDF with pdf2zh_next instead.
+omni-plain-tex = This legacy paper uses Plain TeX rather than LaTeX. Translate the PDF with pdf2zh_next instead.
+omni-fallback-pdf2zh = Translate this item's local PDF attachment with pdf2zh_next right now instead?
+omni-no-arxiv = No arXiv ID was detected for this item (OmniPaper compiles arXiv LaTeX sources).
+omni-bilingual-fallback = Use pdf2zh_next for side-by-side comparison? For stacked paragraphs, enable Bilingual paragraphs in OmniPaper and choose Translate.
+omni-transport = Missing httpx. Restart using the updated Start-Server and resume this job.
+
+prefs-menu-quick-config = Quick translation setup…
+quick-config-title = PDF2zh Quick Translation Setup
+quick-selection-none = No paper selected (you can still save global translation settings)
+quick-selection-single = Target: { $title }
+quick-selection-multiple = { $count } items selected
+quick-label-engine = Translation engine
+quick-label-service = Translation service
+quick-label-source-lang = Source language
+quick-label-target-lang = Target language
+quick-label-output = Output files and common options
+quick-label-mono = Generate Mono PDF
+quick-label-dual = Generate Dual PDF
+quick-label-open = Open after translation
+quick-label-dual-mode = Dual layout mode
+quick-dual-lr = Side-by-side
+quick-dual-tb = Alternating pages
+quick-label-skip-refs = Skip references
+quick-label-table-text = Translate tables
+quick-label-ignore-cache = Ignore cache
+quick-omni-desc = Typeset from arXiv source.
+quick-label-wenyi-genre = Style
+quick-wenyi-academic = Academic
+quick-wenyi-literary = Literary
+quick-wenyi-book = Book pre-scan
+quick-wenyi-three = 3-draft synthesis
+quick-wenyi-polish = Polish
+quick-label-shortcut = Shortcut
+quick-shortcut-recording = Press keys (Backspace to disable)…
+quick-shortcut-disabled = Disabled
+quick-shortcut-reset = Default
+quick-shortcut-clear = Disable
+quick-status-nokey = No API key required, ready to use
+quick-status-ready = Ready ({ $model })
+quick-status-missing = API key is not configured or activated for this service
+quick-manage-api = Configure API key…
+quick-open-full-settings = Full settings…
+quick-btn-cancel = Cancel
+quick-btn-save = Save only
+quick-btn-save-translate = Save & translate now
+omni-no-arxiv-pdf-hint = Keep PDF and press OK to translate the attachment with pdf2zh_next, enter an arXiv ID or URL, or cancel to skip.
+omni-install = Install TinyTeX (150–270 MB) and translate
+omni-install-compile = Install TinyTeX (150–270 MB) and recompile only
+omni-extract = Extracting TinyTeX…
+omni-install-failed = Check network and free disk space, then retry
+omni-preflight-saved = Original typesetting failed. Task saved without calling the model.
+omni-recompile = Recompile only (no model calls)
+omni-use-pdf = Translate PDF with pdf2zh_next
+quick-omni-bilingual = Bilingual paragraphs
+omni-local-only = OmniPaper requires a local Server listening on 127.0.0.1.
+omni-update-server = Update Server to use OmniPaper. Installed version
+omni-unavailable = OmniPaper is disabled or failed to start. Disable debug mode and check the Server startup log.
+omni-pair-failed = Pairing failed. Restart Server under the same user account.

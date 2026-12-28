@@ -1,6 +1,7 @@
 // lifecycle hooks
 import { PDF2zhBasicFactory, PDF2zhUIFactory } from "./modules/pdf2zh";
 import { PDF2zhHelperFactory } from "./modules/pdf2zhHelper";
+import { QuickConfigManager } from "./modules/quickConfig";
 import { getString, initLocale } from "./utils/locale";
 import { registerPrefsScripts } from "./modules/preferenceScript";
 
@@ -14,6 +15,7 @@ async function onStartup() {
     initLocale(); // 初始化多语言
     await PDF2zhBasicFactory.registerPrefs(); // 注册偏好设置
     if (!addon.data.alive) return;
+    QuickConfigManager?.registerReaderShortcuts?.();
     await Promise.all(
         Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
     );
@@ -21,8 +23,9 @@ async function onStartup() {
 
 async function onMainWindowLoad(win: Window): Promise<void> {
     if (!addon.data.alive || win.closed) return;
-    // 注册右键菜单, 显示加载弹窗
+    // 注册右键菜单与全局快速配置快捷键
     PDF2zhUIFactory.registerRightClickMenuItem(win);
+    QuickConfigManager?.registerWindowShortcut?.(win);
 }
 
 async function onPrefsEvent(type: string, data: { [key: string]: any }) {
@@ -50,7 +53,8 @@ async function onPrefsEvent(type: string, data: { [key: string]: any }) {
 }
 
 async function onMainWindowUnload(win: Window): Promise<void> {
-    // The toolkit is shared by all windows; only remove this window's menu.
+    // The toolkit is shared by all windows; only remove this window's menu & shortcut.
+    QuickConfigManager?.unregisterWindowShortcut?.(win);
     win.document.querySelector("#zotero-itemmenu-pdf2zh")?.remove();
     addon.data.dialog?.window?.close();
 }
@@ -60,6 +64,7 @@ function onShutdown(): void {
     addon.data.alive = false;
     // Zotero owns pane unregistration. Never remove a newer instance's pane.
     for (const cleanup of [
+        () => QuickConfigManager?.unregisterAll?.(),
         () => ztoolkit.unregisterAll(),
         () => addon.data.dialog?.window?.close(),
     ]) {
@@ -91,6 +96,9 @@ async function onNotify(
 
 function onShortcuts(type: string) {
     switch (type) {
+        case "openQuickConfig":
+            QuickConfigManager?.openQuickConfigDialog?.();
+            break;
         default:
             break;
     }
@@ -98,8 +106,14 @@ function onShortcuts(type: string) {
 
 function onDialogEvents(type: string) {
     switch (type) {
+        case "openQuickConfig":
+            QuickConfigManager?.openQuickConfigDialog?.();
+            break;
         case "translatePDF":
             PDF2zhHelperFactory.processWorker("translate");
+            break;
+        case "translateOmniPaper":
+            PDF2zhHelperFactory.processWorker("translate", true);
             break;
         case "cropPDF":
             PDF2zhHelperFactory.processWorker("crop");

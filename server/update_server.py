@@ -1,6 +1,7 @@
 """Apply the new distribution to a stopped installation without using its updater."""
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -25,7 +26,16 @@ PENDING = ".pdf2zh-upgrade.json"
 CONFIGS = ("config/config.json", "config/config.toml", "config/venv.json")
 LAUNCHERS = {"Start-Server.command", "Start-Server-macOS.command", "Start-Server.desktop",
              "Start-Server-Linux.desktop", "Update-Server.command"}
-ROOT_FILES = LAUNCHERS | {"server.py", "requirements.txt", "Start-Server.cmd", "Start-Server-Windows.cmd",
+OMNI_FILES = {"omni_local.py", "omni_local.html", "Prepare-Omni-Paper-Windows.cmd",
+              "Prepare-Omni-Paper-Linux.sh", "Prepare-Omni-Paper-macOS.command"} | {
+    "omni_paper/" + name for name in (
+        "__init__.py", "layout.py", "markdown_translator.py", "network.py",
+        "paper_markdown.py", "paper_native.py", "paper_source.py", "pipeline.py",
+        "repair.py", "runtime.py", "storage.py", "tex_setup.py", "Dockerfile", "VENDOR.json",
+        "Sans.ttf.xz", "Serif.ttf.xz", "Sans-OFL.txt", "Serif-OFL.txt")
+}
+EXECUTABLES = LAUNCHERS | {"Prepare-Omni-Paper-Linux.sh", "Prepare-Omni-Paper-macOS.command"}
+ROOT_FILES = OMNI_FILES | LAUNCHERS | {"server.py", "requirements.txt", "Start-Server.cmd", "Start-Server-Windows.cmd",
                           "Update-Server.cmd", "update_server.py", "manage_packages.py", "update_packages.py",
                           "bo.mp3", "favicon.svg", "index.html", "notice.json", MANIFEST}
 
@@ -49,6 +59,81 @@ def _safe(root, name, active=False):
     return path
 
 
+OMNI_TABLE = "utils/omni_resources.py"
+
+
+def _resources(root, manifest):
+    # Parse data only. Never import modules from an incoming distribution.
+    path = _safe(root, OMNI_TABLE)
+    if not path.is_file() or path.stat().st_size > 24 * 1024**2 or _digest(path) != manifest[OMNI_TABLE]:
+        raise ValueError("OmniPaper resource integrity check failed")
+    data = json.loads(path.read_text(encoding="utf-8").removeprefix("FILES = "))
+    if not isinstance(data, dict) or data.keys() != OMNI_FILES or not all(isinstance(v, str) for v in data.values()):
+        raise ValueError("Invalid OmniPaper resources")
+    return {name: (base64.b64decode(value[7:], validate=True)
+                   if name.endswith(".ttf.xz") and value.startswith("base64:") else value.encode("utf-8"))
+            for name, value in data.items()}
+
+
+def prepare_legacy_omni(root):
+    """Finish an older updater's first installation. Never replace existing files."""
+    root = Path(root)
+    table = _safe(root, OMNI_TABLE)
+    if not table.is_file():
+        return
+    manifest = json.loads(_safe(root, MANIFEST).read_text(encoding="utf-8"))
+    if OMNI_TABLE not in manifest:
+        return
+    resources = _resources(root, manifest)
+    missing = {}
+    for name, data in resources.items():
+        dest = _safe(root, name)
+        if dest.exists():
+            if dest.read_bytes() != data:
+                raise ValueError(f"OmniPaper file differs from installation: {name}")
+        else:
+            missing[name] = data
+    if not missing:
+        return
+    with tempfile.TemporaryDirectory(
+        dir=root, prefix=".omni-stage-", ignore_cleanup_errors=True
+    ) as tmp:
+        for name, data in missing.items():
+            path = Path(tmp) / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(data)
+            if os.name != "nt" and name in EXECUTABLES:
+                path.chmod(0o755)
+        for name in missing:
+            dest = _safe(root, name)
+            dest.parent.mkdir(exist_ok=True)
+            # A concurrent startup or a user-created file must win the race.
+            try:
+                os.link(Path(tmp) / name, dest)
+            except FileExistsError:
+                if dest.read_bytes() != missing[name]:
+                    raise
+            except OSError:
+                # Portable exFAT/FAT32 or shared-folder mounts lack hardlinks;
+                # fall back to exclusive atomic creation without overwriting.
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+                mode = 0o755 if name in EXECUTABLES else 0o644
+                try:
+                    fd = os.open(dest, flags, mode)
+                except FileExistsError:
+                    if dest.read_bytes() != missing[name]:
+                        raise
+                else:
+                    try:
+                        with os.fdopen(fd, "wb") as handle:
+                            handle.write(missing[name])
+                        if os.name != "nt" and name in EXECUTABLES:
+                            dest.chmod(0o755)
+                    except BaseException:
+                        dest.unlink(missing_ok=True)
+                        raise
+
+
 def _load_files(source):
     manifest = _safe(source, MANIFEST)
     if not manifest.is_file():
@@ -60,6 +145,13 @@ def _load_files(source):
     # Older packages predate Hy-MT3 and can still be used for offline migration.
     if isinstance(files, dict) and "server.py" in files:
         version = _parse_version(_server_version_from_file(_safe(source, "server.py")))
+        if OMNI_TABLE in files:
+            # The original updater validates the table hash. Newer updaters also
+            # check all loose files and install them within the rollback journal.
+            for name, data in _resources(source, files).items():
+                files[name] = hashlib.sha256(data).hexdigest()
+        if OMNI_FILES.intersection(files) or (version and version.release >= (4, 4, 0)):
+            required.update(OMNI_FILES)
         hy_modules = {"utils/hymt_runtime.py", "utils/hymt_queue.py", "utils/hymt_translator.py"}
         if (version and version.release >= (4, 3, 4)) or hy_modules.intersection(files):
             required.update(hy_modules)
@@ -104,7 +196,7 @@ def restore_launcher_permissions(root):
             if not ctypes.windll.kernel32.SetFileAttributesW(str(legacy), legacy.stat().st_file_attributes | 2):
                 raise ctypes.WinError()
         return
-    for name in LAUNCHERS:
+    for name in EXECUTABLES:
         path = Path(root) / name
         if path.is_file() and not path.is_symlink() and not path.stat().st_mode & 0o100:
             path.chmod(path.stat().st_mode | 0o100)
@@ -244,7 +336,7 @@ def _install(source, root, files, version, start_port=None):
             path = staged / name
             path.parent.mkdir(exist_ok=True, parents=True)
             shutil.copy2(source / name, path)
-            if os.name != "nt" and name in LAUNCHERS:
+            if os.name != "nt" and name in EXECUTABLES:
                 path.chmod(0o755)
         _stage_legacy_redirect(root, staged, files)
         _prepare_config(root, staged, files)
@@ -257,7 +349,7 @@ def _install(source, root, files, version, start_port=None):
                     raise ValueError(f"Staging failed: {name}")
                 before = _digest(path) if path.exists() else None
                 mode = path.stat().st_mode & 0o777 if before else None
-                if before == after and (os.name == "nt" or name not in LAUNCHERS or mode & 0o100):
+                if before == after and (os.name == "nt" or name not in EXECUTABLES or mode & 0o100):
                     continue
                 if before:
                     saved = backup / name

@@ -181,9 +181,11 @@ test("closing an older window leaves the newer window menu usable", async () => 
     for (const item of s.menu(b).options.children) item.commandListener();
     assert.deepEqual(s.commands, [
         "translatePDF",
+        "translateOmniPaper",
         "cropPDF",
         "comparePDF",
         "crop-comparePDF",
+        "openQuickConfig",
     ]);
 });
 test("shutdown removes menus from every window, then reload registers them", async () => {
@@ -214,9 +216,11 @@ test("hot reinstall replaces the previous sandbox's menu and command handlers", 
     assert.deepEqual(old.commands, []);
     assert.deepEqual(current.commands, [
         "translatePDF",
+        "translateOmniPaper",
         "cropPDF",
         "comparePDF",
         "crop-comparePDF",
+        "openQuickConfig",
     ]);
 });
 test("repeated load does not replace or duplicate a menu", async () => {

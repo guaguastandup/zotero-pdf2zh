@@ -57,3 +57,10 @@ server/*.use-alt
 
 # On-demand local inference (weights, binaries and partial downloads)
 /server/hymt-local/
+
+# Local Omni Paper wheel installation
+/server/.omni-local/
+
+/server/.omni-data/
+/server/.cache/
+/OmniPaper-preview.xpi

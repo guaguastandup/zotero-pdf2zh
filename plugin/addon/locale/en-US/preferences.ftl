@@ -159,9 +159,26 @@ pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tunin
 
 pref-changelog = Release notes and Server updates
 pref-update-both = Updating the plugin does not update the Server. Update both after your translations finish.
+pref-changes-440 = 4.4.0 · OmniPaper adds native arXiv typesetting and bilingual paragraphs. Update Server too.
 pref-changes-436 = 4.3.6 · Hardened Hybrid Free failover and BabelDOC warmup retries, fixed native table overlap and preserve mode, and improved DeepSeek Flash support.
 pref-changes-435 = 4.3.5 · Fixed Python detection on Windows and improved Hy-MT3 memory handling and configuration checks.
 pref-changes-434 = 4.3.4 · Added local Hy-MT3 translation and optional Hy-MT3 and GLM-4.7-Flash support in Hybrid Free.
 pref-changes-433 = 4.3.3 · Added Hybrid Free and fixed repeated progress bars on Windows.
 pref-upgrade-guide = How to update
 pref-all-releases = All releases
+
+pref-omni-service = OmniPaper translation service
+
+pref-omni-workbench = Request settings, tasks and cache
+pref-quick-shortcut-label = Quick setup shortcut
+pref-quick-shortcut-reset = Reset default
+pref-quick-shortcut-clear = Disable
+pref-open-quick-config = Open quick setup
+pref-quick-shortcut-note = Defaults to the 2-key shortcut Alt+P (Option+P on macOS). Click the field and press a 2-key shortcut (such as Alt+P or Ctrl+E) to customize, or press Backspace / Disable to turn off.
+pref-omni-bilingual =
+    .label = Bilingual paragraphs
+pref-omni-font = Chinese font
+pref-omni-sans =
+    .label = Sans (default) · Omni Paper Sans SC
+pref-omni-serif =
+    .label = Serif · Omni Paper Serif SC

@@ -331,6 +331,7 @@ dialog-log-partial = [サーバーからログの一部のみが返されまし�
 dialog-log-unavailable = [ログを取得できませんでした。元のエラーを以下に示します。]
 dialog-copy = タスクログをコピー
 dialog-open = ログと診断を開く
+dialog-open-omni = OmniPaper 作業画面を開く
 
 stage-translating = 翻訳中 { $current }/{ $total }
 progress-details = 詳細
@@ -410,3 +411,138 @@ components-old-service = この Server は { $service } に対応していませ
 
 pool-key-required = 智譜キーを有効にするか GLM をオフにしてください。
 pool-server-required = ローカル Server を更新するか、追加サービスをオフにしてください。
+
+prefs-menu-omni = OmniPaper で arXiv 論文を翻訳
+
+omni-auto = 自動
+
+omni-only = 論文または PDF 添付ファイルを選んで翻訳してください。
+
+omni-api = PDF2zh 設定でモデルとキーを入力した OpenAI 互換設定を有効にするか、OmniPaper でローカルの Hy-MT3 を選択してください。
+
+omni-target = 翻訳先は簡体字・繁体字中国語、英語、フランス語、ドイツ語、スペイン語に対応しています。
+
+omni-id = arXiv ID または URL を 1 つ入力してください。キャンセルでスキップします。
+
+omni-root = LaTeX のメインファイルを番号で選んでください。
+
+omni-offline = Server フォルダーの Start-Server を起動し、ウィンドウを開いたまま再試行してください。
+
+omni-busy = 処理中です。後で再試行してください。
+
+omni-source = arXiv ID、ネットワーク、LaTeX ソースの有無を確認してください。
+
+omni-model = モデル、URL、キー、残高を確認してください。
+
+omni-protected = 保護マーカーの検証に失敗しました
+
+omni-interrupted = 接続が切れました。二重課金を避けるためログと出力先を確認してください。
+
+omni-checking = 原稿の組版を確認中
+omni-runtime = ローカルの XeLaTeX が見つかりません。TeX Live、MiKTeX、または MacTeX/BasicTeX（Linux では bubblewrap も）をインストールしてください。Docker は任意です。
+omni-bwrap = Linux の bubblewrap ユーザー名前空間が制限されています。Prepare-Omni-Paper-Linux.sh または Docker を確認してください。
+omni-cjk = xeCJK パッケージがありません。Server フォルダーの Prepare-Omni-Paper を実行してください。
+omni-eps = EPS 図が含まれています。Ghostscript をインストールして再試行してください（モデル未送信）。
+omni-font = 必要なフォントが見つかりません（モデル未送信）。
+omni-bib = 文献ツール（BibTeX / Biber）が見つからないか失敗しました。TeX 環境を確認してください。
+omni-preflight = 原稿の組版に失敗しました。モデルへの送信はありません。詳細は管理画面で確認してください。
+omni-compile = PDF の組版に失敗しました。管理画面から再翻訳せずに組版をやり直せます。
+
+omni-download = PDF をダウンロードできません。出力先を確認してください。
+
+omni-loading = arXiv ソースを取得・解析中
+
+omni-typeset = 翻訳した LaTeX をコンパイル中
+omni-pause = 一時停止
+omni-resume = 再開
+omni-stop = 今すぐ停止
+omni-paused = 一時停止中
+omni-pausing = 送信済みの応答を待っています
+omni-reused = 再利用
+omni-recover = 前回のタスクを再開しますか？
+omni-missing = タスクが見つかりません。管理画面を確認してください。
+omni-settings = リクエスト制限と出力設定を確認してください。
+omni-storage = 空き容量と書き込み権限を確認してください。
+omni-profile = モデルと推論設定を元に戻すか、新しいタスクを開始してください。
+omni-timeout = タイムアウト
+omni-network = 接続が切れました
+omni-stream = 応答が不完全です
+omni-length = 出力が途中で切れました。上限を増やしてください。
+omni-budget = 段落が TPM 上限を超えています。
+omni-rate = リクエストの頻度を下げてください。
+omni-auth = API キーが無効または未承認です（HTTP 401/403）。設定を確認してください。
+omni-quota = API 残高またはクォータが不足しています。進捗は保存されました。チャージまたは別サービスで再開してください。
+omni-empty = モデルから空の応答が返されました。
+omni-tls-eof = TLS 接続が切れました。本文は未送信です。ネットワーク、プロキシ、サービスを確認してください。
+omni-certificate = 証明書とシステム時刻を確認してください。
+omni-dns = 名前解決に失敗しました。DNS を確認してください。
+omni-connect-timeout = モデルへの接続がタイムアウトしました。
+omni-refused = 接続が拒否されました。
+omni-proxy = プロキシ接続に失敗しました。
+omni-tls = TLS ハンドシェイクに失敗しました。
+omni-connect = HTTP 応答がありません。ネットワークとプロキシを確認してください。
+omni-format = 訳文の形式が不正です
+omni-unknown = 有効な訳文がありません
+omni-saved = 進捗を保存しました。ローカルの作業画面で再開できます。
+omni-local = Hy-MT3（ローカル、初回約 2 GB）
+omni-hy-memory = メモリを解放してから再開してください。
+omni-hy-error = Hy-MT3 のダウンロードと実行環境を確認してください。進捗は保存済みです。
+omni-pdf-only = PDF のみを埋め込んだ原稿です。pdf2zh_next で PDF を翻訳してください。
+omni-plain-tex = この論文は LaTeX ではなく Plain TeX で書かれています。pdf2zh_next で PDF を翻訳してください。
+omni-fallback-pdf2zh = 今すぐ pdf2zh_next に切り替えて、このアイテムのローカル PDF 添付ファイルを翻訳しますか？
+omni-no-arxiv = このアイテムから arXiv ID が検出されませんでした（OmniPaper は arXiv の LaTeX ソースを組版します）。
+omni-bilingual-fallback = 左右対訳には pdf2zh_next を使用しますか？ 上下の対訳は OmniPaper の段落対訳を有効にして翻訳してください。
+omni-transport = httpx がありません。新版の Start-Server で再起動してタスクを再開してください。
+
+prefs-menu-quick-config = クイック翻訳設定…
+quick-config-title = PDF2zh クイック翻訳設定
+quick-selection-none = 論文が選択されていません（設定の保存のみ可能です）
+quick-selection-single = 対象：{ $title }
+quick-selection-multiple = { $count } 件のアイテムを選択中
+quick-label-engine = 翻訳エンジン
+quick-label-service = 翻訳サービス
+quick-label-source-lang = 原文の言語
+quick-label-target-lang = 翻訳先の言語
+quick-label-output = 出力ファイルとよく使う設定
+quick-label-mono = 単言語 PDF (Mono) を生成
+quick-label-dual = 対訳 PDF (Dual) を生成
+quick-label-open = 生成後に自動で開く
+quick-label-dual-mode = 対訳の表示モード
+quick-dual-lr = 左右見開き
+quick-dual-tb = 上下交互ページ
+quick-label-skip-refs = 参考文献をスキップ
+quick-label-table-text = 表のテキストを翻訳
+quick-label-ignore-cache = キャッシュを無視
+quick-omni-desc = arXiv のソースから組版します。
+quick-label-wenyi-genre = 文体
+quick-wenyi-academic = 学術
+quick-wenyi-literary = 文学
+quick-wenyi-book = 全文事前解析
+quick-wenyi-three = 三稿統合推敲
+quick-wenyi-polish = 訳文推敲
+quick-label-shortcut = ショートカット
+quick-shortcut-recording = キーを押してください（Backspace で無効化）…
+quick-shortcut-disabled = 無効
+quick-shortcut-reset = 既定値
+quick-shortcut-clear = 無効化
+quick-status-nokey = API キー不要・すぐに利用可能
+quick-status-ready = 準備完了（{ $model }）
+quick-status-missing = このサービスの API キーが未設定または未有効化です
+quick-manage-api = API キーを設定…
+quick-open-full-settings = 詳細設定を開く…
+quick-btn-cancel = キャンセル
+quick-btn-save = 設定のみ保存
+quick-btn-save-translate = 保存して今すぐ翻訳
+omni-no-arxiv-pdf-hint = PDF のまま確定すると pdf2zh_next で翻訳します。arXiv ID・URL の入力も可能です。キャンセルでスキップします。
+omni-install = TinyTeX（150–270 MB）を導入して翻訳
+omni-install-compile = TinyTeX（150–270 MB）を導入し再組版のみ
+omni-extract = TinyTeX を展開中…
+omni-install-failed = 通信と空き容量を確認して再試行してください
+omni-preflight-saved = 原稿の組版に失敗。モデル未使用で保存しました。
+omni-recompile = モデルを使わず再組版
+omni-use-pdf = pdf2zh_next で PDF を翻訳
+quick-omni-bilingual = 段落ごとに対訳を表示
+omni-local-only = OmniPaper には 127.0.0.1 で起動したローカル Server が必要です。
+omni-update-server = OmniPaper を使用するには Server を更新してください。現在のバージョン
+omni-unavailable = OmniPaper を起動できません。デバッグを無効にし、Server の起動ログを確認してください。
+omni-pair-failed = 接続に失敗しました。同じユーザーで Server を再起動してください。

@@ -17,6 +17,12 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 
 ---
 
+## 用户指定 OmniPaper 时
+
+确认插件和本机 Server 均为 4.4.0 或更高版本，使用 `127.0.0.1` 且关闭调试模式。请先核对 arXiv 编号及 LaTeX 源码是否可用。普通 PDF 使用 pdf2zh_next，无需安装 TeX。
+
+优先复用本机 TeX。缺少环境时通过任务面板安装 TinyTeX，Linux 另需 bubblewrap。不要预先安装 Docker。在线翻译前确认用户选择的服务及费用。若译文已保存，修复排版环境后仅重试排版，避免重复计费。
+
 ## 1. Agent 必须遵守的硬性规则
 
 1. **绝不触碰密钥**：不要让用户把 API Key 发在聊天里；不要在命令历史、日志、报告或截图中回显密钥。凡涉及登录、充值、填写 API Key 的步骤，全部交由用户在浏览器或 Zotero 界面自行输入。

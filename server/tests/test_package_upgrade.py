@@ -49,6 +49,26 @@ class PackageUpgradeTests(unittest.TestCase):
         self.health = self.check.start()
         self.addCleanup(self.check.stop)
 
+    def test_omni_upgrade_is_atomic_and_keeps_cache(self):
+        cache = self.live / ".omni-data/translations.sqlite3"
+        cache.parent.mkdir()
+        cache.write_bytes(b"private")
+        manifest = self.source / upgrade.MANIFEST
+        for name in sorted(upgrade.OMNI_FILES):
+            path = self.source / name
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(b"engine")
+            self.files[name] = hashlib.sha256(path.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps({k:v for k,v in self.files.items() if k != "omni_paper/runtime.py"}))
+        with self.assertRaises(ValueError):
+            upgrade._load_files(self.source)
+        manifest.write_text(json.dumps(self.files))
+        self.run_update()
+        self.assertEqual(cache.read_bytes(), b"private")
+        self.assertEqual((self.live / "omni_paper/runtime.py").read_bytes(), b"engine")
+        if os.name != "nt":
+            self.assertTrue(os.access(self.live / "Prepare-Omni-Paper-Linux.sh", os.X_OK))
+
     def run_update(self):
         upgrade.apply_package(self.source, self.live)
 

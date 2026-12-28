@@ -332,6 +332,7 @@ dialog-log-partial = [当前 Server 仅返回了部分日志。]
 dialog-log-unavailable = [未能读取本次日志，以下为原始报错。]
 dialog-copy = 复制本次日志
 dialog-open = 打开网页日志与自检
+dialog-open-omni = 打开 OmniPaper 工作台
 
 stage-translating = 翻译中 { $current }/{ $total }
 progress-details = 任务详情
@@ -411,3 +412,138 @@ components-old-service = 当前 Server 不支持 { $service }。
 
 pool-key-required = 请在 LLM API 中启用智谱并填写 Key，或取消免费池的 GLM 选项。
 pool-server-required = 请更新本机 Server，或关闭免费池的可选服务。
+
+prefs-menu-omni = 用 OmniPaper 翻译 arXiv 论文
+
+omni-auto = 自动
+
+omni-only = OmniPaper 仅支持翻译论文。请选中论文条目或 PDF 附件。
+
+omni-api = 请在 PDF2zh 设置中激活填写了模型和密钥的 OpenAI 兼容服务（或在 OmniPaper 下选择本地混元 Hy-MT3）。
+
+omni-target = OmniPaper 目前支持译为简体中文、繁体中文、英文、法文、德文或西班牙文。
+
+omni-id = 无法确定唯一论文。请输入一个 arXiv 编号或链接，取消可跳过。
+
+omni-root = 检测到多个 LaTeX 主文件，请输入要翻译的序号。
+
+omni-offline = 请双击本机 Server 目录下的 Start-Server 并保持窗口打开，然后重试。
+
+omni-busy = OmniPaper 正在处理另一篇论文，请稍后重试。
+
+omni-source = 无法下载或解析 arXiv 源码。请核对编号、网络和论文是否提供 LaTeX 源码。
+
+omni-model = 模型请求失败，请检查服务地址、模型、密钥和余额。
+
+omni-protected = 译文中的保护标记未通过校验
+
+omni-interrupted = 与 OmniPaper 的连接中断。请先查看 Server 日志和输出目录，避免重复计费。
+
+omni-checking = 正在试排原稿
+omni-runtime = 未检测到本机 XeLaTeX 环境。请安装 TeX Live、MiKTeX 或 MacTeX/BasicTeX（Linux 需安装 bubblewrap），Docker 仅作可选后备。
+omni-bwrap = Linux bubblewrap 用户命名空间受系统限制，请运行 Prepare-Omni-Paper-Linux.sh 查看说明或启用本地 Docker 后备。
+omni-cjk = 缺少 xeCJK 中文排版宏包。请运行 Server 目录下的 Prepare-Omni-Paper 脚本补齐。
+omni-eps = 原稿包含 EPS 插图，请安装 Ghostscript 后重试（未调用模型）。
+omni-font = 原稿使用了本机缺失的字体，请检查字体环境（未调用模型）。
+omni-bib = 参考文献编译工具（BibTeX / Biber）缺失或构建失败，请检查 TeX 环境。
+omni-preflight = 原稿试排失败，本次未调用模型。请打开工作台查看原因。
+omni-compile = PDF 排版失败。请在工作台查看工程或重试排版，无需重新翻译。
+
+omni-download = 译文 PDF 下载失败，请查看 Server 输出目录。
+
+omni-loading = 正在获取并解析 arXiv 源码
+
+omni-typeset = 正在编译 LaTeX 译文
+omni-pause = 暂停
+omni-resume = 继续
+omni-stop = 立即停止
+omni-paused = 已暂停
+omni-pausing = 等待已发出请求结束
+omni-reused = 复用
+omni-recover = 继续上次任务吗？
+omni-missing = 未找到原任务，请检查工作台后重试。
+omni-settings = 请检查请求参数及输出长度设置。
+omni-storage = 写入失败，请检查磁盘空间和目录权限。
+omni-profile = 请恢复原模型与思考配置，或在工作台另建任务。
+omni-timeout = 请求超时
+omni-network = 连接中断
+omni-stream = 响应不完整
+omni-length = 输出被截断，请提高上限
+omni-budget = 单段超过 TPM 预算
+omni-rate = 模型请求触发服务商限流（HTTP 429），进度已保存，请稍后或降低速率继续。
+omni-auth = API Key 无效或未获授权（HTTP 401/403），请检查密钥配置。
+omni-quota = 翻译服务账户余额或可用配额不足，已完成译文已保存，请充值或更换服务后继续。
+omni-empty = 模型返回了空内容，未生成有效译文。
+omni-tls-eof = TLS 握手时连接被中断，尚未发送正文。请检查网络、代理和模型服务是否可用，然后继续原任务。
+omni-certificate = 无法验证模型服务的证书。请检查系统时间和证书链。
+omni-dns = 无法解析模型服务域名，请检查接口地址和 DNS。
+omni-connect-timeout = 连接模型服务超时，请检查网络和代理。
+omni-refused = 模型端口拒绝连接，请核对服务状态。
+omni-proxy = 无法通过代理连接模型服务。
+omni-tls = 模型服务 TLS 握手失败，请检查网络和证书。
+omni-connect = 未连接到模型服务，未收到 HTTP 响应。请检查网络与代理，再继续原任务。
+omni-format = 译文格式未通过校验
+omni-unknown = 未收到可用的完整译文
+omni-saved = 进度已保存，可在本机工作台查看并继续。
+omni-local = 腾讯混元 Hy-MT3（本地，首次下载约 2 GB）
+omni-hy-memory = 本地混元可用内存不足。请关闭占用内存的应用后继续原任务。
+omni-hy-error = 本地混元不可用，请检查模型下载和运行环境。已保存进度。
+omni-pdf-only = 该工程只有嵌入的 PDF，没有可翻译的 LaTeX 正文。请改用 pdf2zh_next 翻译 PDF。
+omni-plain-tex = 该早期论文使用 Plain TeX（非 LaTeX），请改用 pdf2zh_next 直接翻译 PDF。
+omni-fallback-pdf2zh = 是否立即改用 pdf2zh_next 直接翻译本条目的本地 PDF 附件？
+omni-no-arxiv = 未检测到该条目的 arXiv 编号（OmniPaper 用于编译 arXiv LaTeX 源码）。
+omni-bilingual-fallback = 左右对照使用 pdf2zh_next。要继续吗？如需上下逐段对照，请在 OmniPaper 中勾选「段落双语对照」后选择翻译。
+omni-transport = 缺少 httpx。请关闭旧窗口，通过新版 Start-Server 重启后继续原任务。
+
+prefs-menu-quick-config = 快速翻译配置…
+quick-config-title = PDF2zh 快速翻译配置
+quick-selection-none = 当前未选中论文条目（可先修改并保存全局翻译配置）
+quick-selection-single = 当前目标：{ $title }
+quick-selection-multiple = 当前已选中 { $count } 篇条目
+quick-label-engine = 翻译引擎
+quick-label-service = 翻译服务
+quick-label-source-lang = 源语言
+quick-label-target-lang = 目标语言
+quick-label-output = 输出文件与常用选项
+quick-label-mono = 生成单语译文 (Mono)
+quick-label-dual = 生成双语对照 (Dual)
+quick-label-open = 生成后自动打开
+quick-label-dual-mode = 双语显示模式
+quick-dual-lr = 左右对照
+quick-dual-tb = 上下交替页
+quick-label-skip-refs = 跳过参考文献
+quick-label-table-text = 翻译表格文本
+quick-label-ignore-cache = 跳过缓存
+quick-omni-desc = 使用 arXiv 论文源码排版。
+quick-label-wenyi-genre = 翻译文体
+quick-wenyi-academic = 学术
+quick-wenyi-literary = 文学
+quick-wenyi-book = 全书预扫
+quick-wenyi-three = 三译合润
+quick-wenyi-polish = 译文润色
+quick-label-shortcut = 快捷键
+quick-shortcut-recording = 请按下组合键（Backspace 清空）…
+quick-shortcut-disabled = 已禁用
+quick-shortcut-reset = 默认
+quick-shortcut-clear = 禁用
+quick-status-nokey = 无需 API Key，可直接使用
+quick-status-ready = 已就绪（{ $model }）
+quick-status-missing = 当前服务尚未配置或激活 API Key
+quick-manage-api = 配置 API Key…
+quick-open-full-settings = 打开完整设置…
+quick-btn-cancel = 取消
+quick-btn-save = 仅保存配置
+quick-btn-save-translate = 保存并立即翻译
+omni-no-arxiv-pdf-hint = 保留 PDF 并确定，即使用 pdf2zh_next 翻译本地附件。也可以输入 arXiv 编号或链接，取消则跳过。
+omni-install = 安装 TinyTeX（约 150–270 MB）并继续翻译
+omni-install-compile = 安装 TinyTeX（约 150–270 MB）并仅重排
+omni-extract = 正在解压 TinyTeX…
+omni-install-failed = 安装未完成，请检查网络和磁盘空间后重试
+omni-preflight-saved = 原稿试排未通过，尚未请求模型。任务已保存。
+omni-recompile = 仅重试排版（不调用模型）
+omni-use-pdf = 用 pdf2zh_next 翻译本地 PDF
+quick-omni-bilingual = 段落双语对照
+omni-local-only = OmniPaper 仅支持本机 Server，请使用 127.0.0.1 启动。
+omni-update-server = 当前 Server 不支持 OmniPaper，请更新 Server。当前版本
+omni-unavailable = OmniPaper 未启用或启动失败。请关闭调试模式并查看 Server 启动日志。
+omni-pair-failed = 无法与本机 OmniPaper 配对，请在同一用户下重启 Server。

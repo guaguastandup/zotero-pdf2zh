@@ -38,8 +38,24 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
          * and all child variables assigned to it is globally accessible.
          * See `src/index.ts` for details.
          */
+        const isWin = Services.appinfo?.OS === "WINNT";
+        let dirsvcHome = "";
+        try {
+            dirsvcHome =
+                Services.dirsvc?.get("Home", Components.interfaces.nsIFile)
+                    ?.path || "";
+        } catch {
+            // Optional XPCOM home directory lookup
+        }
         const ctx = {
             rootURI,
+            omniHome: isWin
+                ? Services.env?.get("USERPROFILE") ||
+                  dirsvcHome ||
+                  Services.env?.get("HOME")
+                : Services.env?.get("HOME") ||
+                  dirsvcHome ||
+                  Services.env?.get("USERPROFILE"),
         };
         // Gecko 128+ removed JSM imports. Zotero can still expose a legacy
         // `import` shim, which misleads the toolkit's feature detection.

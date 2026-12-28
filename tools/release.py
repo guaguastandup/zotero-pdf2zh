@@ -28,7 +28,8 @@ def main():
         parser.error('--commit-message and --paths must be used together')
     if args.publish and args.commit_message:
         parser.error('Commit and publication are separate steps; review the commit before --publish')
-    if not shutil.which('gitleaks'):
+    scanner = shutil.which('gitleaks')
+    if not scanner:
         parser.error('Install gitleaks first; secret scanning is required (https://github.com/gitleaks/gitleaks)')
     # Existing staged changes must never be silently swept into a release commit.
     if run('git', 'diff', '--cached', '--name-only', capture=True):
@@ -40,7 +41,7 @@ def main():
                 parser.error('Each --paths entry must be an existing repository-relative file')
             if any(part.startswith('.env') or part in {'translated', 'wenyi-tasks', 'node_modules'} for part in path.parts) or path.suffix in {'.zip', '.xpi', '.pem', '.key'}:
                 parser.error('Refusing private data or built artifact: ' + name)
-            if str(path) in {'server/config/config.json', 'server/config/config.toml', 'server/config/venv.json'}:
+            if path.as_posix() in {'server/config/config.json', 'server/config/config.toml', 'server/config/venv.json'}:
                 parser.error('Refusing local configuration: ' + name)
     if args.publish:
         if run('git', 'branch', '--show-current', capture=True) != 'main':
@@ -65,10 +66,10 @@ def main():
             destination = export / name
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
-        run('gitleaks', 'dir', str(export), '--redact=100', '--no-banner', '--max-archive-depth=2', '--report-format=json', '--report-path=' + str(ROOT / 'dist/secret-scan.json'))
+        run(scanner, 'dir', str(export), '--redact=100', '--no-banner', '--max-archive-depth=2', '--report-format=json', '--report-path=' + str(ROOT / 'dist/secret-scan.json'))
     if args.commit_message:
         run('git', 'add', '--', *args.paths)
-        run('gitleaks', 'git', '--staged', '--redact=100', '--no-banner')
+        run(scanner, 'git', '--staged', '--redact=100', '--no-banner')
         build(ROOT, ROOT / 'dist/server.zip')
         run('git', 'commit', '-m', args.commit_message)
         print('Committed selected files. No push, tag or publication performed.')

@@ -9,6 +9,13 @@ import {
 } from "./llmApiManager";
 import axios from "axios";
 import {
+    OMNI_URL,
+    omniApi,
+    omniBase,
+    omniService,
+    type OmniPair,
+} from "./omniPaper";
+import {
     wenyiExportOptions,
     wenyiPipelineOptions,
     wenyiPromptGenre,
@@ -27,8 +34,14 @@ import {
     formatServerRequestError,
     normalizeServerAddress,
     readLocalPortDiscoveryFile,
+    resolveUserHomeCandidates,
     showActionableErrorDialog,
 } from "./pdf2zhServerErrors";
+import {
+    bindShortcutRecorderInput,
+    formatShortcutForDisplay,
+    normalizeShortcutSetting,
+} from "./quickConfigShortcut";
 
 export function maskApiKeyForDisplay(apiKey?: string): string {
     const trimmed = String(apiKey ?? "").trim();
@@ -44,6 +57,27 @@ export function maskApiKeyForDisplay(apiKey?: string): string {
 }
 
 const initializedPanes = new WeakSet<Element>();
+let renderPrefsShortcut: (() => void) | undefined;
+let notifyOpenQuickConfig: (() => void) | null = null;
+
+export function setQuickConfigLiveRefresh(fn: (() => void) | null): void {
+    notifyOpenQuickConfig = fn;
+}
+
+function isPrefsWindowOpen(win?: Window): win is Window {
+    if (!win) return false;
+    try {
+        if (
+            typeof Components !== "undefined" &&
+            Components?.utils?.isDeadWrapper?.(win)
+        ) {
+            return false;
+        }
+        return !win.closed && Boolean(win.document);
+    } catch {
+        return false;
+    }
+}
 
 export async function registerPrefsScripts(_window: Window) {
     const pane = _window.document.getElementById(
@@ -96,6 +130,34 @@ function bindPrefEvents() {
     if (!window) return;
     const doc = window.document;
     if (!doc) return;
+    renderPrefsShortcut = undefined;
+    const shortcutInput = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-quickConfigShortcut`,
+    ) as HTMLInputElement | null;
+    if (shortcutInput && typeof bindShortcutRecorderInput === "function") {
+        renderPrefsShortcut = bindShortcutRecorderInput({
+            input: shortcutInput,
+            resetBtn: doc.getElementById(
+                `zotero-prefpane-${config.addonRef}-quickConfigShortcut-reset`,
+            ),
+            clearBtn: doc.getElementById(
+                `zotero-prefpane-${config.addonRef}-quickConfigShortcut-clear`,
+            ),
+            getText: (key, args) =>
+                args ? getString(key, { args }) : getString(key),
+            getValue: () =>
+                normalizeShortcutSetting(getPref("quickConfigShortcut")),
+            setValue: (next) => {
+                setPref("quickConfigShortcut", normalizeShortcutSetting(next));
+                notifyOpenQuickConfig?.();
+            },
+        });
+    }
+    doc
+        .getElementById(`zotero-prefpane-${config.addonRef}-openQuickConfig`)
+        ?.addEventListener("click", () => {
+            addon.hooks?.onDialogEvents?.("openQuickConfig");
+        });
     for (const node of doc.querySelectorAll(".pdf2zh-notice-link")) {
         const link = node as Element;
         if (
@@ -893,6 +955,7 @@ export function loadLLMApisFromPrefs() {
 function updateLLMApiTableUI() {
     refreshServiceOptions();
     updateServiceConfigHint();
+    notifyOpenQuickConfig?.();
     setTimeout(() => {
         if (!addon.data.prefs?.window?.closed)
             addon.data.prefs?.tableHelper?.treeInstance?.invalidate();
@@ -1037,14 +1100,86 @@ async function previewComponents(win: Window) {
     }
 }
 
+function renderOmniServices(doc: Document | undefined) {
+    const select = doc?.getElementById(
+        "omni-service",
+    ) as HTMLSelectElement | null;
+    if (!doc || !select) return;
+    const link = doc.getElementById("omni-workbench");
+    if (link)
+        link.onclick = async () => {
+            let url = OMNI_URL;
+            for (const home of resolveUserHomeCandidates(
+                (_globalThis as any).omniHome,
+            )) {
+                try {
+                    const filename = PathUtils.join(
+                        home,
+                        ".zotero-pdf2zh",
+                        "omni-active.json",
+                    );
+                    url = omniBase(
+                        (await IOUtils.readJSON(filename)) as OmniPair,
+                    );
+                    break;
+                } catch {
+                    /* Try next candidate or legacy standalone server */
+                }
+            }
+            Zotero.launchURL(url + "/paper");
+        };
+    const apis = Array.from(addon.data.llmApis?.map.values() || []);
+    const current = String(getPref("omniService") || "");
+    const preferred =
+        getPref("engine") === "wenyi"
+            ? [
+                  "deepseek",
+                  String(getPref("next_service") || ""),
+                  String(getPref("service") || ""),
+              ]
+            : [
+                  String(getPref("next_service") || ""),
+                  String(getPref("service") || ""),
+              ];
+    const auto = omniService(apis, "", preferred);
+    select.replaceChildren();
+    const add = (key: string, label: string) => {
+        const option = doc.createElementNS(
+            "http://www.w3.org/1999/xhtml",
+            "option",
+        );
+        option.setAttribute("value", key);
+        option.textContent = label;
+        select.appendChild(option);
+    };
+    const label = (api: LLMApiData) => api.service + " · " + api.model;
+    add("", getString("omni-auto") + (auto ? " · " + label(auto) : " —"));
+    add("hymt-local", getString("omni-local"));
+    for (const api of apis)
+        if (api.service !== "hymt-local" && omniApi(api))
+            add(api.service, label(api));
+    if (
+        current &&
+        current !== "hymt-local" &&
+        !apis.some((api) => api.service === current && omniApi(api))
+    )
+        add(current, "⚠ " + current);
+    select.value = current;
+    select.onchange = () => {
+        setPref("omniService", select.value);
+        updateServiceConfigHint();
+    };
+}
+
 function updateServiceConfigHint() {
     const doc = addon.data.prefs?.window?.document;
     renderComponents();
+    const engine = String(getPref("engine") || "pdf2zh_next");
+    if (engine === "omni_paper") renderOmniServices(doc);
     const hint = doc?.getElementById(
         `zotero-prefpane-${config.addonRef}-serviceConfigHint`,
     ) as HTMLElement | null;
     if (!hint) return;
-    const engine = String(getPref("engine") || "pdf2zh_next");
     const service =
         engine === "wenyi"
             ? "deepseek"
@@ -1052,6 +1187,19 @@ function updateServiceConfigHint() {
                   getPref(engine === "pdf2zh" ? "service" : "next_service") ||
                       "",
               );
+    const resolvedOmni =
+        engine === "omni_paper"
+            ? omniService(
+                  Array.from(addon.data.llmApis?.map.values() || []),
+                  String(getPref("omniService") || ""),
+                  [
+                      String(getPref("next_service") || ""),
+                      String(getPref("service") || ""),
+                  ],
+              )
+            : undefined;
+    const omniLocal =
+        engine === "omni_paper" && resolvedOmni?.service === "hymt-local";
     // Hide ineffective controls without changing preferences used by other services.
     const local = engine === "pdf2zh_next" && service === "hymt-local";
     for (const id of [
@@ -1062,7 +1210,11 @@ function updateServiceConfigHint() {
         const row = doc?.getElementById(
             `zotero-prefpane-${config.addonRef}-${id}`,
         );
-        if (row) row.style.display = local ? "none" : "";
+        if (row)
+            row.style.display =
+                local || (engine !== "pdf2zh_next" && id !== "next-rate-row")
+                    ? "none"
+                    : "";
     }
     const rate = doc?.getElementById(
         `zotero-prefpane-${config.addonRef}-hymt-rate`,
@@ -1070,6 +1222,7 @@ function updateServiceConfigHint() {
     if (rate)
         rate.style.display =
             local ||
+            omniLocal ||
             (engine === "pdf2zh_next" &&
                 service === "hybrid-free" &&
                 getPref("poolEnableLocal") === true)
@@ -1089,7 +1242,10 @@ function updateServiceConfigHint() {
         ) as HTMLElement | null;
         if (note)
             note.style.display =
-                engine === "pdf2zh_next" && service === id ? "block" : "none";
+                (engine === "pdf2zh_next" && service === id) ||
+                (omniLocal && id === "hymt-local")
+                    ? "block"
+                    : "none";
     }
     const noKey = [
         "hymt-local",
@@ -1105,7 +1261,13 @@ function updateServiceConfigHint() {
         "claudecode",
     ].includes(service.toLowerCase());
     hint.style.display =
-        !service || noKey || configured?.apiKey?.trim() ? "none" : "block";
+        engine === "omni_paper"
+            ? resolvedOmni
+                ? "none"
+                : "block"
+            : !service || noKey || configured?.apiKey?.trim()
+              ? "none"
+              : "block";
 }
 
 function refreshServiceOptions() {
@@ -1368,6 +1530,174 @@ function handleRenameStyleChange(value: string) {
     }
 }
 
+function syncWenyiControls(doc: Document) {
+    const genre = doc.querySelector<XUL.MenuList>(
+        `#zotero-prefpane-${config.addonRef}-wenyi-prompt_genre`,
+    );
+    if (genre) {
+        genre.value = wenyiPromptGenre(getPref);
+    }
+    const pipeline = wenyiPipelineOptions(getPref);
+    for (const [key, value] of Object.entries(pipeline)) {
+        const element = doc.querySelector<XUL.Checkbox>(
+            `#zotero-prefpane-${config.addonRef}-wenyi-${key}`,
+        );
+        if (element) {
+            element.checked =
+                key === "translation_mode"
+                    ? value === "three_draft_synthesis"
+                    : value === true;
+        }
+    }
+    const polish = doc.querySelector<XUL.Checkbox>(
+        `#zotero-prefpane-${config.addonRef}-wenyi-polish`,
+    );
+    if (polish) {
+        polish.disabled = pipeline.translation_mode === "three_draft_synthesis";
+    }
+    const output = wenyiExportOptions(getPref);
+    for (const key of ["mono", "bilingual"] as const) {
+        const checkbox = doc.querySelector<XUL.Checkbox>(
+            `#zotero-prefpane-${config.addonRef}-wenyi-${key}`,
+        );
+        if (checkbox) checkbox.checked = output[key];
+    }
+    const order = doc.querySelector<XUL.MenuList>(
+        `#zotero-prefpane-${config.addonRef}-wenyi-bilingual_order`,
+    );
+    if (order) {
+        order.value = output.bilingual_order;
+        order.disabled = !output.bilingual;
+    }
+}
+
+function syncMenuListSelection(menu: any, value: string) {
+    if (!menu) return;
+    if (
+        typeof menu.itemCount === "number" &&
+        typeof menu.getItemAtIndex === "function"
+    ) {
+        let matched = false;
+        for (let i = 0; i < menu.itemCount; i++) {
+            if (menu.getItemAtIndex(i)?.value === value) {
+                matched = true;
+                break;
+            }
+        }
+        menu.value = matched ? value : "";
+        return;
+    }
+    if (Array.isArray(menu.options)) {
+        menu.value = menu.options.some((opt: any) => opt?.value === value)
+            ? value
+            : "";
+    }
+}
+
+export function refreshOpenPrefsPane(): boolean {
+    const win = addon.data?.prefs?.window;
+    if (!isPrefsWindowOpen(win)) return false;
+    const doc = win.document;
+    const prefix = `zotero-prefpane-${config.addonRef}-`;
+    const isBoolTrue = (v: unknown) =>
+        v === true ||
+        v === "true" ||
+        v === "1" ||
+        v === 1 ||
+        v === "True" ||
+        v === "TRUE";
+
+    if (renderPrefsShortcut) {
+        renderPrefsShortcut();
+    } else {
+        const shortcutInput = doc.getElementById(
+            `${prefix}quickConfigShortcut`,
+        ) as HTMLInputElement | null;
+        if (shortcutInput && typeof formatShortcutForDisplay === "function") {
+            const formatted = formatShortcutForDisplay(
+                getPref("quickConfigShortcut"),
+            );
+            shortcutInput.value =
+                formatted || getString("quick-shortcut-disabled");
+        }
+    }
+
+    refreshServiceOptions();
+
+    const engine = String(getPref("engine") || "pdf2zh_next");
+    for (const [suffix, val] of [
+        ["engine", engine],
+        ["engineSelect", engine],
+        ["service", String(getPref("service") ?? "")],
+        ["next_service", String(getPref("next_service") ?? "")],
+        ["sourceLang", String(getPref("sourceLang") ?? "")],
+        ["targetLang", String(getPref("targetLang") ?? "")],
+        [
+            "dualMode",
+            String(getPref("dualMode") || "LR") === "TB" ? "TB" : "LR",
+        ],
+    ] as const) {
+        const el = (doc.getElementById(`${prefix}${suffix}`) ??
+            doc.querySelector(`#${prefix}${suffix}`)) as
+            | HTMLInputElement
+            | XUL.MenuList
+            | null;
+        if (el) el.value = val;
+    }
+
+    syncMenuListSelection(
+        doc.getElementById(`${prefix}sourceLangSelect`) ??
+            doc.querySelector(`#${prefix}sourceLangSelect`),
+        String(getPref("sourceLang") ?? ""),
+    );
+    syncMenuListSelection(
+        doc.getElementById(`${prefix}targetLangSelect`) ??
+            doc.querySelector(`#${prefix}targetLangSelect`),
+        String(getPref("targetLang") ?? ""),
+    );
+
+    const monoOpen = isBoolTrue(getPref("mono-open"));
+    const dualOpen = isBoolTrue(getPref("dual-open"));
+    const ignoreCache = getPref("ignoreCache") === true;
+    const tableText = isBoolTrue(getPref("translateTableText"));
+    const ocr = getPref("ocr") === true;
+
+    for (const [suffix, checked] of [
+        ["mono", isBoolTrue(getPref("mono"))],
+        ["mono-open", monoOpen],
+        ["omni-mono-open", monoOpen],
+        ["wenyi-mono-open", monoOpen],
+        ["dual", isBoolTrue(getPref("dual"))],
+        ["dual-open", dualOpen],
+        ["wenyi-dual-open", dualOpen],
+        ["skipReferences", getPref("skipReferences") === true],
+        ["translateTableText", tableText],
+        ["ignoreCache", ignoreCache],
+        ["omni-ignoreCache", ignoreCache],
+    ] as const) {
+        const chk = doc.getElementById(
+            `${prefix}${suffix}`,
+        ) as XUL.Checkbox | null;
+        if (chk) chk.checked = checked;
+    }
+
+    const prettierTables = doc.getElementById(
+        `${prefix}prettierTables`,
+    ) as XUL.Checkbox | null;
+    if (prettierTables) prettierTables.disabled = ocr || !tableText;
+    const mathCompat = doc.getElementById(
+        `${prefix}mathCompatibility`,
+    ) as XUL.Checkbox | null;
+    if (mathCompat) mathCompat.disabled = ocr;
+    const ocrConflict = doc.getElementById(`${prefix}ocrConflict`);
+    if (ocrConflict) ocrConflict.hidden = !ocr;
+
+    syncWenyiControls(doc);
+    renderOmniServices(doc);
+    handleEngineChange(engine);
+    return true;
+}
+
 // 引擎切换处理函数
 function handleEngineChange(engine: string) {
     updateServiceConfigHint();
@@ -1378,51 +1708,16 @@ function handleEngineChange(engine: string) {
         return;
     }
     if (engine === "wenyi") {
-        const genre = window.document.querySelector<XUL.MenuList>(
-            `#zotero-prefpane-${config.addonRef}-wenyi-prompt_genre`,
-        );
-        if (genre) {
-            genre.value = wenyiPromptGenre(getPref);
-        }
-        const pipeline = wenyiPipelineOptions(getPref);
-        for (const [key, value] of Object.entries(pipeline)) {
-            const element = window.document.querySelector<XUL.Checkbox>(
-                `#zotero-prefpane-${config.addonRef}-wenyi-${key}`,
-            );
-            if (element) {
-                element.checked =
-                    key === "translation_mode"
-                        ? value === "three_draft_synthesis"
-                        : value === true;
-            }
-        }
-        const polish = window.document.querySelector<XUL.Checkbox>(
-            `#zotero-prefpane-${config.addonRef}-wenyi-polish`,
-        );
-        if (polish) {
-            polish.disabled =
-                pipeline.translation_mode === "three_draft_synthesis";
-        }
-        const output = wenyiExportOptions(getPref);
-        for (const key of ["mono", "bilingual"] as const) {
-            const checkbox = window.document.querySelector<XUL.Checkbox>(
-                `#zotero-prefpane-${config.addonRef}-wenyi-${key}`,
-            );
-            if (checkbox) checkbox.checked = output[key];
-        }
-        const order = window.document.querySelector<XUL.MenuList>(
-            `#zotero-prefpane-${config.addonRef}-wenyi-bilingual_order`,
-        );
-        if (order) {
-            order.value = output.bilingual_order;
-            order.disabled = !output.bilingual;
-        }
+        syncWenyiControls(window.document);
     }
     for (const [className, visible] of Object.entries({
         "pdf1x-config": engine === "pdf2zh",
         "pdf2x-config": engine === "pdf2zh_next",
         "wenyi-config": engine === "wenyi",
-        "legacy-pdf-config": engine !== "wenyi",
+        "omni-config": engine === "omni_paper",
+        "glossary-csv-config":
+            engine === "pdf2zh_next" || engine === "omni_paper",
+        "legacy-pdf-config": engine !== "wenyi" && engine !== "omni_paper",
     })) {
         for (const element of window.document.querySelectorAll(
             `.${className}`,

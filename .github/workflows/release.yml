@@ -86,6 +86,7 @@ jobs:
       - name: Build server.zip from tagged source
         run: |
           python tools/package_server.py --output server.zip
+          python tools/check_omni_release.py plugin/build server.zip
           python -m unittest discover -s tools/tests -p 'test_*.py'
 
       - name: Release plugin to GitHub

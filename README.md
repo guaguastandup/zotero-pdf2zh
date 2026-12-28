@@ -15,14 +15,16 @@
 [![License](https://img.shields.io/github/license/guaguastandup/zotero-pdf2zh)](https://github.com/guaguastandup/zotero-pdf2zh/blob/main/LICENSE)
 [![zread](https://img.shields.io/badge/Ask_Zread-_.svg?style=flat&color=00b0aa&labelColor=000000&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB3aWR0aD0iMTYiIGhlaWdodD0iMTYiIHZpZXdCb3g9IjAgMCAxNiAxNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPHBhdGggZD0iTTQuOTYxNTYgMS42MDAxSDIuMjQxNTZDMS44ODgxIDEuNjAwMSAxLjYwMTU2IDEuODg2NjQgMS42MDE1NiAyLjI0MDFWNC45NjAxQzEuNjAxNTYgNS4zMTM1NiAxLjg4ODEgNS42MDAxIDIuMjQxNTYgNS42MDAxSDQuOTYxNTZDNS4zMTUwMiA1LjYwMDEgNS42MDE1NiA1LjMxMzU2IDUuNjAxNTYgNC45NjAxVjIuMjQwMUM1LjYwMTU2IDEuODg2NjQgNS4zMTUwMiAxLjYwMDEgNC45NjE1NiAxLjYwMDFaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00Ljk2MTU2IDEwLjM5OTlIMi4yNDE1NkMxLjg4ODEgMTAuMzk5OSAxLjYwMTU2IDEuMDY4NjQgMS42MDE1NiAxMS4wMzk5VjEzLjc1OTlDMS42MDE1NiAxNC4xMTM0IDEuODg4MSAxNC4zOTk5IDIuMjQxNTYgMTQuMzk5OUg0Ljk2MTU2QzUuMzE1MDIgMTQuMzk5OSA1LjYwMTU2IDE0LjExMzQgNS42MDE1NiAxMy43NTk5VjExLjAzOTlDNS42MDE1NiAxMC42ODY0IDUuMzE1MDIgMTAuMzk5OSA0Ljk2MTU2IDEwLjM5OTlaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik0xMy43NTg0IDEuNjAwMUgxMS4wMzg0QzEwLjY4NSAxLjYwMDEgMTAuMzk4NCAxLjg4NjY0IDEwLjM5ODQgMi4yNDAxVjQuOTYwMUMxMC4zOTg0IDUuMzEzNTYgMTAuNjg1IDUuNjAwMSAxMS4wMzg0IDUuNjAwMUgxMy43NTg0QzE0LjExMTkgNS42MDAxIDE0LjM5ODQgNS4zMTM1NiAxNC4zOTg0IDQuOTYwMVYyLjI0MDFDMTQuMzk4NCAxLjg4NjY0IDE0LjExMTkgMS42MDAxIDEzLjc1ODQgMS42MDAxWiIgZmlsbD0iI2ZmZiIvPgo8cGF0aCBkPSJNNCAxMkwxMiA0TDQgMTJaIiBmaWxsPSIjZmZmIi8%2BCjxwYXRoIGQ9Ik00IDEyTDEyIDQiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSIxLjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K&logoColor=ffffff)](https://zread.ai/guaguastandup/zotero-pdf2zh)
 
-**在 Zotero 中一键翻译论文 PDF，完美保留公式与排版。**
-基于 [PDF2zh](https://github.com/Byaidu/PDFMathTranslate)、[PDF2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) 与 [Wenyi](https://github.com/BigDawnGhost/wenyi)，支持双语对照、单栏裁剪、批量翻译、自定义术语表以及多种付费/免费翻译服务。
+**在 Zotero 中翻译论文，支持双语对照、批量翻译和自定义术语表。**
+
+普通 PDF 推荐使用 **pdf2zh_next**。有 LaTeX 源码的 arXiv 论文可使用 **[OmniPaper](#omnipaper)**，按作者模板重新排版。
 
 📦 **下载最新版：** [Zotero 插件 (.xpi)](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) · [本地 Server (.zip)](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) · [Gitee 镜像](https://gitee.com/guaguastandup/zotero-pdf2zh) · [📚 完整文档站](https://zotero-pdf2zh.github.io/) · [🛠️ 开发者指南](CONTRIBUTING.md)
 
 📝 **Other Languages:** [English](./i18n/README.en.md) | [日本語](./i18n/README.ja.md) | [한국어](./i18n/README.ko.md) | [Italiano](./i18n/README.it.md) | [Français](./i18n/README.fr.md)
 
-<br>
+**4.4.0 新增 OmniPaper 和快速翻译配置。请[同时更新插件与 Server](#update)。**
+
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
 
 </div>
@@ -31,9 +33,9 @@
 
 <a id="agent-install"></a>
 
-## 🤖 让 AI 助手帮你一键安装、更新或排查（推荐）
+## 🤖 让 AI 助手帮你安装、更新或排查
 
-如果你有能操作本机的 AI Agent，复制下方提示词发送给它即可。**优先推荐使用免费开源、所有人都能直接下载的 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)**（[下载页](https://github.com/deepseek-ai/deepseek-harness/releases)）；如已安装 Claude Code、Codex、Cursor、Antigravity 等工具也可直接使用。对应的 Agent 操作手册是**单页自包含文档**，已完整收录下载地址、启动命令、服务配置和排错步骤，Agent 读取本页即可直接执行，无需查阅其他文档。
+可将下面的提示词发给能操作本机的 AI 助手，如 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/releases)、Claude Code、Codex 或 Cursor。也可以直接查看[手动安装](#quick-start)或[常见问题](#faq)。
 
 ```text
 请先完整阅读这份面向 Agent 的自包含操作手册（已包含全部下载链接、启动命令、服务配置和排错步骤，无需查阅其他页面）：
@@ -56,8 +58,9 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 ## 📖 目录
 
 - [快速开始（3 步直接翻译）](#quick-start)
-- [插件使用与 4 种翻译效果](#modes)
-- [强烈推荐：配置自己的付费 API](#services)
+- [PDF 翻译与对照方式](#modes)
+- [OmniPaper 与段落双语对照](#omnipaper)
+- [翻译服务与 API 配置](#services)
 - [高级配置与翻译引擎说明](#features)
 - [版本更新](#update)
 - [其他安装方式（uv / Conda / Docker 等）](#launcher)
@@ -73,7 +76,7 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 
 基本流程为：**① 配置环境 → ② 选择引擎与 QPS → ③ 右键翻译**。默认配置已适用于常规使用，无需额外调整高级选项；日常长期翻译强烈建议配置自己的付费 API。
 
-> 适用于 **Zotero 7–11** 桌面版。如果已有远程 Server，只需安装插件并在第 3 步填入服务器地址。
+> 适用于 **Zotero 7–11** 桌面版。已有远程 Server 可直接在第 3 步填写地址。OmniPaper 需要本机 Server。
 
 <a id="download"></a>
 
@@ -109,26 +112,28 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
   <small>Zotero 设置 → PDF2zh 核心设置说明</small>
 </div>
 
-1. **检查连接**：打开 Zotero 的 **设置 → PDF2zh**，点击「Python Server IP」旁的 **检查连接**（默认 `http://127.0.0.1:8890`）。连接失败请看下方 [网络排障](#network)。
+1. **检查连接**：打开 Zotero 的 **设置 → PDF2zh**，点击「Python Server IP」旁的 **检查连接**（插件默认 `http://localhost:8890`）。连接失败请看下方 [网络排障](#network)。
 2. **选择引擎与服务**：
    - 翻译引擎保持默认的 **`pdf2zh_next`**。
    - **首次免费试译**：在顶部「翻译服务」选择 **`Hybrid Free`**（无需 API Key）。
-   - **日常使用（强烈推荐）**：建议直接参考下方 [配置自己的付费 API](#services)，速度、稳定性与翻译质量显著更优。
+   - **日常翻译**：可按[服务配置说明](#services)填写自己的 API Key。
 3. **设置 QPS**：
    - 使用免费服务或遇到限流时，建议将 QPS 调低（如 `2`～`3`）；使用付费 API 按服务商速率设置即可。`Pool Size` 保持默认值 `0`（自动控制），其余选项保持默认即可。
 4. **开始翻译**：在 Zotero 中右键点击论文条目或原文 PDF 附件 → **PDF2zh → 翻译PDF**。翻译完成后，译文附件会自动挂在该条目下方（支持多选批量翻译）。
 
 > [!NOTE]
-> **首次翻译通常需要 1–3 分钟**：Server 会自动安装翻译引擎环境并下载字体和版面模型，请保持 Server 窗口打开，切勿重复提交；后续翻译速度会明显加快。
+> 首次使用 pdf2zh_next 时需要下载字体和版面模型，耗时取决于网络。请保持 Server 窗口打开，避免重复提交。
 > 浏览器打开 `http://127.0.0.1:8890`（或在设置页点「打开网页监控页」）可查看实时进度、任务日志与历史译文。
 
 ---
 
 <a id="modes"></a>
 
-## 🎯 插件使用与 4 种翻译效果
+## 🎯 PDF 翻译与对照方式
 
-在 Zotero 中选中一篇或多篇论文，单击右键选择 **PDF2zh**，即可看到四种翻译模式（支持多选条目批量处理）：
+在 Zotero 中选中论文条目或 PDF 附件，右键打开 **PDF2zh** 菜单。以下以 `pdf2zh_next` 为例。
+
+在文献库或 PDF 阅读器中按 **Alt+P**（macOS 为 **Option+P**），可快速切换引擎、服务和目标语言。快捷键可在插件设置中修改或禁用。
 
 <div align="center">
   <img src="./images/menu.png" width="380" alt="Zotero 右键菜单" />
@@ -140,6 +145,22 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 | **裁剪PDF (crop PDF)** | 将原文或 `dual`/`mono` 附件在宽度 1/2 处竖向裁开并上下拼接，**非常适合手机/平板阅读**。<br />注：会自动裁掉两侧留白；若出现正文被截断，可调低 `server/utils/config.py` 中的 `config.pdf_w_offset` | <img src="./images/image4-1.png" alt="单栏裁剪" width="260" /> |
 | **双语对照 (compare PDF)** | 左边原文、右边译文并排显示（勾选“译文页在前”可交换左右顺序）。对 `pdf2zh_next` 而言，等同于 `Dual` 显示模式选 `Left&Right` | <img src="./images/image4-3.png" alt="双语对照" width="260" /> |
 | **双语对照（裁剪后拼接）(crop-compare PDF)** | 专为**双栏论文**设计：先将双栏竖向裁剪为单栏，再左右拼接成原译文对照 | <img src="./images/image4-2.png" alt="裁剪后双语对照" width="260" /> |
+
+<a id="omnipaper"></a>
+
+## 📄 OmniPaper 与段落双语对照
+
+OmniPaper 从 arXiv 获取论文的 LaTeX 源码，翻译后重新编译成 PDF。只有 PDF 或扫描件时，请继续使用 `pdf2zh_next`。
+
+1. 在 **设置 → PDF2zh** 中选择 **OmniPaper**，指定翻译服务。需要上下对照时，勾选「段落双语对照」。
+2. 右键论文条目或附件，选择「用 OmniPaper 翻译 arXiv 论文」。未识别到论文时，可输入 arXiv 编号或链接。
+3. 首次使用会优先检测本机 TeX。若未安装，按任务面板提示安装 TinyTeX 即可，无需另装 Docker。Linux 还需安装 `bubblewrap`。
+
+默认生成单语译文。开启段落双语后，每段原文下方紧跟译文，标题、图片和图注只保留一份。译文会自动添加到原条目下。
+
+如果翻译已完成但 PDF 排版失败，修复环境后点「仅重试排版」，无需再次调用翻译模型。
+
+[查看 OmniPaper 使用说明、字体选择及常见问题](./docs/zh/guide/omnipaper.md)
 
 <a id="progress"></a>
 <a id="screenshots"></a>
@@ -159,7 +180,7 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 <a id="services"></a>
 <a id="翻译服务怎么选"></a>
 
-## 🔑 强烈推荐：配置自己的付费 API
+## 🔑 翻译服务与 API 配置
 
 > [!IMPORTANT]
 > **请勿长期依赖免费服务，强烈推荐配置自己的付费 / 官方 API。**
@@ -223,15 +244,14 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 
 <a id="engines"></a>
 
-### 1. 翻译引擎对比与文译（Wenyi）
+### 1. 翻译引擎对比
 
-| 对比项 | `PDF2ZH`（旧版 1.x） | `PDF2ZH Next`（推荐 2.x） | `Wenyi`（文译） |
-| --- | --- | --- | --- |
-| **定位与状态** | 旧版兼容，不再活跃维护 | **主力推荐，持续更新** | 适用于文学作品与长篇著作的多阶段精译 |
-| **配置文件** | `config.json` | `config.toml` | 独立配置（当前仅支持 DeepSeek） |
-| **字体自定义** | 支持上传本地 `.ttf`/`.otf`（远程部署改 `config.json` 的 `NOTO_FONT_PATH`） | 使用上游字体选择 | 独立排版 |
-| **特色能力** | 速度较快，支持传统机翻服务 | 左右双语、自定义 CSV 术语表、表格翻译、跳过参考文献、公式兼容、本地混元 | 全书预扫、三译合润、译文润色、全书审校、注释对齐（额外阶段默认关闭，开启耗时和费用较高） |
-| **上游/文档** | [Byaidu/PDFMathTranslate](https://github.com/Byaidu/PDFMathTranslate) | [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) | [在 Zotero 中使用文译](./docs/zh/guide/wenyi.md) · [Wenyi GitHub](https://github.com/BigDawnGhost/wenyi) |
+| 引擎 | 适用场景 | 主要功能 |
+| --- | --- | --- |
+| [pdf2zh_next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) | 普通论文 PDF，默认推荐 | 左右对照、表格翻译、术语表、参考文献跳过、公式兼容 |
+| [OmniPaper](#omnipaper) | 提供 LaTeX 源码的 arXiv 论文 | 按作者模板排版、段落双语、中文字体选择、导出 LaTeX 工程 |
+| [Wenyi（文译）](./docs/zh/guide/wenyi.md) | 文学作品、长篇著作 | 全书预扫、三译合润、译文润色与审校。插件目前仅支持 DeepSeek，耗时及费用通常较高 |
+| [pdf2zh 1.x](https://github.com/Byaidu/PDFMathTranslate) | 旧版兼容 | 传统机翻，可在 `config.json` 中配置字体路径 `NOTO_FONT_PATH` |
 
 <a id="reading-options"></a>
 <a id="attachment-title"></a>
@@ -286,9 +306,8 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 
 | 当前 Server 版本 | 更新方法 |
 | --- | --- |
-| **4.3.4 及以上** | 关闭正在运行的 Server，在原文件夹直接双击 `Update-Server.cmd`（macOS 用 `Update-Server.command`），或重新双击 `Start-Server` 按提示输入 `Y` |
-| **4.3.3** | 关闭旧窗口，照常双击 `Start-Server`，提示发现新版时输入 `Y` 并回车 |
-| **4.3.2 及以下（或自动更新失败）** | 关闭旧 Server，下载新版 [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) 解压到**新文件夹**再启动（保留旧文件夹，原有配置和译文都在里面；如需原地升级见[旧版升级指南](./docs/zh/guide/installation.md#从旧版本升级)） |
+| **4.3.3 及以上** | 关闭旧窗口，照常双击 `Start-Server`，提示发现新版时输入 `Y` 并回车 |
+| **4.3.2 及以下（或自动更新失败）** | 关闭旧 Server，下载新版 [server.zip](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/server.zip) 解压到**新文件夹**再启动（保留旧文件夹，原有配置和译文都在里面；如需原地升级见[旧版升级指南](./docs/zh/guide/installation.md#三从旧版本升级)） |
 
 Server 更新完后，把同版本的 [zotero-pdf-2-zh.xpi](https://github.com/guaguastandup/zotero-pdf2zh/releases/latest/download/zotero-pdf-2-zh.xpi) 拖进 Zotero 的「工具 → 插件」，最后点「检查连接」核对版本一致即可。
 如需单独更新底层 Python 翻译引擎依赖，可在 `server` 目录运行 `python update_packages.py`（查看当前版本用 `python manage_packages.py status`，详见 [包更新文档](./docs/zh/guide/package-update.md)）。

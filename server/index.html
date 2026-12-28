@@ -459,6 +459,7 @@
           </div>
         </div>
         <div class="header-right">
+          <a href="/paper" class="lang-toggle" id="omniWorkbenchLink" style="text-decoration:none;display:none;margin-right:8px" title="OmniPaper LaTeX 翻译工作台">OmniPaper</a>
           <button class="lang-toggle" id="langToggleBtn" onclick="toggleLanguage()" title="Switch Language / 切换语言">EN / 中文</button>
         </div>
       </div>
@@ -1829,6 +1830,10 @@
         }
         initSoundControl();
         applyLanguage();
+        if (location.hostname === "127.0.0.1" || location.hostname === "localhost") {
+          const omniLink = document.getElementById("omniWorkbenchLink");
+          if (omniLink) omniLink.style.display = "inline-block";
+        }
         connectSSE();
         syncHistory();
       });
