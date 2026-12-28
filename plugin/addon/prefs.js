@@ -1,6 +1,9 @@
 /* eslint-disable no-undef */
 pref("__prefsPrefix__.new_serverip", "http://localhost:8890");
 
+// Optional local MCP bridge; never auto-enable on install.
+pref("__prefsPrefix__.mcpEnabled", false);
+
 pref("__prefsPrefix__.sourceLang", "en");
 pref("__prefsPrefix__.targetLang", "zh-CN");
 pref("__prefsPrefix__.sourceLangSelect", "en");

@@ -48,6 +48,8 @@ pref-rename-example-custom = 서식 예시　{ $example }
 pref-rename-prefix-length = 앞부분 단어 수
 pref-rename-template = 제목 서식
 pref-showProgress = Zotero에서 번역 진행 상황 표시
+pref-mcpEnabled = 로컬 MCP 브리지(기본 꺼짐; 로컬 토큰 인증 및 작업별 명시적 승인 필요)
+pref-mcpEnabled-note = 활성화된 동안에만 Zotero 로컬 HTTP 서버에 엔드포인트를 등록하며 Codex 설정을 자동으로 변경하지 않습니다. 자세한 내용은 docs/pdf2zh-mcp.md를 참조하세요.
 pref-skipLastPages = 끝에서 건너뛸 페이지 수
 
 pref-sourceLang = 원문 언어

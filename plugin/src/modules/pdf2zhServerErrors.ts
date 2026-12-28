@@ -24,6 +24,11 @@ export interface ServerHealthResult {
         pdf2zhNext?: string;
         babeldoc?: string;
     };
+    translationStatsSupport?: {
+        supported: boolean;
+        pricingVersion?: string;
+        costIsEstimateNotBilling?: boolean;
+    };
 }
 
 export interface DiscoveredServerHealthResult extends ServerHealthResult {
@@ -183,6 +188,7 @@ export async function probeServerHealth(
         tableModes?: unknown;
         chatProviders?: unknown;
         nextRuntime?: Record<string, unknown>;
+        translationStats?: unknown;
     } | null;
     if (
         !data ||
@@ -233,6 +239,34 @@ export async function probeServerHealth(
                   tableModes: data.tableModes.filter(
                       (e) => typeof e === "string",
                   ),
+              }
+            : {}),
+        ...(data.translationStats &&
+        typeof data.translationStats === "object" &&
+        (data.translationStats as Record<string, unknown>).supported === true
+            ? {
+                  translationStatsSupport: {
+                      supported: true,
+                      ...(versionField(
+                          (data.translationStats as Record<string, unknown>)
+                              .pricingVersion,
+                      )
+                          ? {
+                                pricingVersion: versionField(
+                                    (
+                                        data.translationStats as Record<
+                                            string,
+                                            unknown
+                                        >
+                                    ).pricingVersion,
+                                )!,
+                            }
+                          : {}),
+                      ...((data.translationStats as Record<string, unknown>)
+                          .costIsEstimateNotBilling === true
+                          ? { costIsEstimateNotBilling: true }
+                          : {}),
+                  },
               }
             : {}),
     };

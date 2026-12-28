@@ -48,6 +48,8 @@ pref-rename-example-custom = テンプレート例　{ $example }
 pref-rename-prefix-length = 先頭の語数
 pref-rename-template = タイトルのテンプレート
 pref-showProgress = Zotero に翻訳の進捗を表示
+pref-mcpEnabled = ローカル MCP ブリッジ（既定はオフ。ローカルトークン認証と個別の明示承認が必要）
+pref-mcpEnabled-note = 有効な間のみ Zotero のローカル HTTP サーバーにエンドポイントを登録します。Codex 設定を自動変更しません。詳細は docs/pdf2zh-mcp.md。
 pref-skipLastPages = 末尾から除外するページ数
 
 pref-sourceLang = 原文の言語
