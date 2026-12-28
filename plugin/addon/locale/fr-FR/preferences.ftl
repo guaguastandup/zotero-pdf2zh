@@ -48,6 +48,8 @@ pref-rename-example-custom = Exemple de modèle　{ $example }
 pref-rename-prefix-length = Mots à garder
 pref-rename-template = Modèle de titre
 pref-showProgress = Afficher la progression dans Zotero
+pref-mcpEnabled = Pont MCP local (désactivé par défaut ; jeton local et approbation explicite requis)
+pref-mcpEnabled-note = Enregistre un endpoint local sur le serveur HTTP de Zotero uniquement lorsqu'il est activé. Ne modifie pas automatiquement la configuration Codex ; voir docs/pdf2zh-mcp.md.
 pref-skipLastPages = Dernières pages à ignorer
 
 pref-sourceLang = Langue source

@@ -263,3 +263,39 @@ test("connection tests omit upload context, and explicit rejections do not look 
     assert.match(upload, /server-error-phase-rejected/);
     assert.doesNotMatch(upload, /server-error-phase-submit/);
 });
+
+test("health probe maps translationStats capability only when supported is true", async () => {
+    const baseData = {
+        status: "ok",
+        version: "4.3.5",
+        message: "PDF2zh Server is running",
+    };
+    const supported = await probeServerHealth(address, async () => ({
+        status: 200,
+        data: {
+            ...baseData,
+            translationStats: {
+                supported: true,
+                pricingVersion: "2026-12-24.1",
+                costIsEstimateNotBilling: true,
+            },
+        },
+    }));
+    assert.deepEqual(supported.translationStatsSupport, {
+        supported: true,
+        pricingVersion: "2026-12-24.1",
+        costIsEstimateNotBilling: true,
+    });
+
+    const legacy = await probeServerHealth(address, async () => ({
+        status: 200,
+        data: { ...baseData, version: "4.3.0" },
+    }));
+    assert.equal(legacy.translationStatsSupport, undefined);
+
+    const unsupported = await probeServerHealth(address, async () => ({
+        status: 200,
+        data: { ...baseData, translationStats: { supported: false } },
+    }));
+    assert.equal(unsupported.translationStatsSupport, undefined);
+});

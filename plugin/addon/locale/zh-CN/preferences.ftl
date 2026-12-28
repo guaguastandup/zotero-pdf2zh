@@ -48,6 +48,8 @@ pref-rename-example-custom = 模板示例：{ $example }
 pref-rename-prefix-length = 前缀单词数
 pref-rename-template = 标题模板
 pref-showProgress    = 在 Zotero 右下角显示翻译进度
+pref-mcpEnabled = 启用本机 MCP 桥（默认关闭；需本机令牌认证，每次翻译须显式批准）
+pref-mcpEnabled-note = 仅在开启时注册 Zotero 本地 HTTP 端点；不会自动修改 Codex 配置。配置方法见 docs/pdf2zh-mcp.md。
 pref-skipLastPages   = 最后几页跳过翻译
 
 pref-sourceLang      = 源语言

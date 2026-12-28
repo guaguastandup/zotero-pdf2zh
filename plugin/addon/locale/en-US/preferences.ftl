@@ -48,6 +48,8 @@ pref-rename-example-custom = Example template: { $example }
 pref-rename-prefix-length = Prefix words
 pref-rename-template = Title template
 pref-showProgress    = Show translation progress in the Zotero popup
+pref-mcpEnabled = Local MCP bridge (default off; requires local token auth and explicit approval per task)
+pref-mcpEnabled-note = Registers a loopback endpoint on Zotero's local HTTP server only while enabled. It never changes Codex config automatically; see docs/pdf2zh-mcp.md.
 pref-skipLastPages   = Number of pages to skip at the end
 
 pref-sourceLang      = Source Language

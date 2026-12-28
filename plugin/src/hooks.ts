@@ -3,6 +3,7 @@ import { PDF2zhBasicFactory, PDF2zhUIFactory } from "./modules/pdf2zh";
 import { PDF2zhHelperFactory } from "./modules/pdf2zhHelper";
 import { getString, initLocale } from "./utils/locale";
 import { registerPrefsScripts } from "./modules/preferenceScript";
+import { PDF2zhMcpBridgeManager } from "./modules/pdf2zhMcpBridge";
 
 async function onStartup() {
     await Promise.all([
@@ -14,6 +15,14 @@ async function onStartup() {
     initLocale(); // 初始化多语言
     await PDF2zhBasicFactory.registerPrefs(); // 注册偏好设置
     if (!addon.data.alive) return;
+    try {
+        // Optional local MCP bridge; default-off unless mcpEnabled is explicitly true.
+        await PDF2zhMcpBridgeManager.getInstance().startIfEnabled();
+    } catch (error) {
+        Zotero.logError(
+            error instanceof Error ? error : new Error(String(error)),
+        );
+    }
     await Promise.all(
         Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
     );
@@ -60,6 +69,8 @@ function onShutdown(): void {
     addon.data.alive = false;
     // Zotero owns pane unregistration. Never remove a newer instance's pane.
     for (const cleanup of [
+        // Stop the bridge and release its pref observer on plugin unload.
+        () => void PDF2zhMcpBridgeManager.getInstance().shutdown(),
         () => ztoolkit.unregisterAll(),
         () => addon.data.dialog?.window?.close(),
     ]) {
