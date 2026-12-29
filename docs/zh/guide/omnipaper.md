@@ -10,6 +10,7 @@ OmniPaper 从 arXiv 获取 LaTeX 源码，按作者模板重新排版。只有 P
 
 1. 按原方式启动本机 Server。OmniPaper 仅在监听 `127.0.0.1` 且未开启调试时可用。
 2. 在 PDF2zh 设置或按下 **`Alt+P`**（Windows / Linux）/ **`Option+P`**（macOS）打开「快速翻译配置」弹窗（支持在 Zotero 主界面、内置 PDF 阅读器标签页及独立阅读器窗口一键呼出，并支持录制自定义快捷键），将翻译引擎切换为 OmniPaper，选择翻译服务：
+   - 免费服务可直接选择 Hybrid Free、哔哩哔哩或 Bing。不会自动使用付费 Key。另支持 DeepL、腾讯翻译、Azure、Azure OpenAI、AnythingLLM、Dify 和本机 Claude Code（需安装并登录）。请同时更新插件和 Server。
    - 选择「自动」会优先复用 `pdf2zh_next`、其次复用 `pdf2zh` 已激活的兼容服务；内置支持 OpenAI、DeepSeek、Google Gemini（`/v1beta/openai`）、SiliconFlow、智谱 GLM、阿里云百炼 / DashScope（含 `qwen-mt`）、ModelScope、xAI Grok、Groq、OpenRouter、OpenCode Go 以及本机免密钥的 Ollama / Xinference 预设与自定义 `openai-compatible` 接口。
    - 在 PDF2zh 设置中配置的 **CSV 术语表（Glossary）** 会自动按目标语言（`tgt_lng`）过滤，并仅在段落命中词条时注入系统提示词（在线兼容接口与本地混元 `Hy-MT3` 均生效）。
    - 在线模型会收到待译文本，可能产生费用。只想在本地离线翻译时，请明确选择「腾讯混元 Hy-MT3（本地）」，首次使用约需下载 2 GB 模型。
@@ -24,7 +25,9 @@ OmniPaper 从 arXiv 获取 LaTeX 源码，按作者模板重新排版。只有 P
 
 勾选「段落双语对照」后，PDF 正文按段落先排原文、再排译文。标题和图注只排一次，图片不重复。默认只输出译文。段落对照附件以 .bilingual.pdf 结尾，单语附件以 .mono.pdf 结尾。左右对照请使用 pdf2zh_next。
 
-在 Zotero 的 PDF2zh 设置中选择 OmniPaper 后，可在「中文字体」切换黑体（默认）和宋体。两款字体随 Server 提供，分别基于 Noto Sans SC 和 Noto Serif SC，按 SIL OFL 1.1 授权，允许商用及 PDF 嵌入。导出含字体的 LaTeX 工程时请保留随附的许可文件。已自行配置中文排版的模板可能沿用原字体，其授权需另行核实。
+4.4.2 支持从英语译为简体中文、繁体中文、日语、韩语、法语、德语、西班牙语、意大利语、葡萄牙语（含巴西葡萄牙语）、荷兰语和瑞典语，也可选择英语。具体语种取决于翻译服务。
+
+「中文字体」默认使用宋体，也可选黑体或霞鹜文楷。日语自动使用 Zen Old Mincho，韩语使用 Noto Serif KR。自带字体采用 [SIL OFL 1.1](https://openfontlicense.org/ofl-faq/)，可商用并嵌入 PDF。导出 LaTeX 工程时请保留字体许可。已指定字体的论文模板可能沿用原字体，其授权需另行核实。
 
 TinyTeX 优先从 GitHub 官方下载，失败后可通过 gh-proxy.com 获取同一公开安装包。设置 `OMNI_TEX_OFFICIAL_ONLY=1` 可关闭这一第三方中转。宏包优先使用清华、中科大 CTAN 镜像。下载请求不包含论文、译文或模型密钥。
 

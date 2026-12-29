@@ -9,6 +9,8 @@ import os
 from pathlib import Path
 import re
 import sys
+import shlex
+import subprocess
 from typing import Iterable, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
@@ -139,7 +141,11 @@ def redact_command(cmd: Iterable[object]) -> str:
                 redact_next = True
                 continue
         safe.append(redact_secrets(token))
-    return " ".join(safe)
+    # This is display only. Popen still receives the original argument list.
+    if sys.platform == "win32":
+        return subprocess.list2cmdline(safe)
+    return " ".join(shlex.quote(arg) if not arg or any(c.isspace() for c in arg) else arg
+                    for arg in safe)
 
 
 def current_task_id():

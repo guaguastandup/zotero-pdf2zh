@@ -5,6 +5,7 @@ spawn children install their own set. Order matters when both policies are on.
 """
 
 from functools import partial
+import os
 
 from utils.table_runtime import (
     install_table_policy,
@@ -70,7 +71,9 @@ def _run_table_worker(
         _parent_restore()
     restore = _install_policies(mode, reference_skip, flash_patch, math_compat, edge, provider)
     try:
-        return native(*args, **kwargs)
+        from utils.startup_diagnostics import worker_trace
+        with worker_trace(high_level):
+            return native(*args, **kwargs)
     finally:
         restore()
 
@@ -83,7 +86,7 @@ def install_table_process_policy(mode, reference_skip=False, flash_patch=False, 
     if reference_skip and not reference_policy_supported():
         warn_reference_fallback()
         reference_skip = False
-    if not mode and not reference_skip and not flash_patch and not math_compat and not edge and not provider:
+    if not (mode or reference_skip or flash_patch or math_compat or edge or provider or os.environ.get("ZOTERO_NEXT_MANAGED")):
         return lambda: None
 
     from pdf2zh_next import high_level

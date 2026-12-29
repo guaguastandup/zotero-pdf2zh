@@ -163,13 +163,13 @@ class RecoveryTests(unittest.TestCase):
     def test_warmup_resumes_after_real_child_timeout(self):
         warmer = AssetWarmup()
         launch = subprocess.Popen
-        attempts = iter(["print('httpx.ReadTimeout: timed out'); exit(1)", "print('ready')"])
+        attempts = iter(["print('httpx.ReadTimeout: timed out'); exit(1)", "print('ready')", "print('PDF2ZH_PROBE ready')"])
         with patch("utils.asset_warmup.subprocess.Popen",
                    side_effect=lambda *a, **kw: launch([sys.executable, '-c', next(attempts)], **kw)) as run, \
                 patch.object(warmer, "_wait_retry", create=True) as wait:
             warmer.prepare(Path(sys.executable), os.environ.copy())
             warmer.prepare(Path(sys.executable), os.environ.copy())
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 3)
         self.assertEqual(wait.call_count, 1)
 
     def test_warmup_cancel_and_permanent_errors(self):
@@ -401,12 +401,12 @@ class RecoveryTests(unittest.TestCase):
         warmer = AssetWarmup()
         launch = subprocess.Popen
         noisy = "print('HTTPStatusError: 503 Service Unavailable'); " + "; ".join(["print('frame')"] * 30) + "; exit(1)"
-        attempts = iter([noisy, "print('ready')"])
+        attempts = iter([noisy, "print('ready')", "print('PDF2ZH_PROBE ready')"])
         with patch("utils.asset_warmup.subprocess.Popen",
                    side_effect=lambda *a, **kw: launch([sys.executable, "-c", next(attempts)], **kw)) as run, \
                 patch.object(warmer, "_wait_retry") as wait:
             warmer.prepare(Path(sys.executable), os.environ.copy())
-        self.assertEqual(run.call_count, 2)
+        self.assertEqual(run.call_count, 3)
         self.assertEqual(wait.call_count, 1)
 
         # Excessive Retry-After (>60s) fails fast instead of hanging the task.

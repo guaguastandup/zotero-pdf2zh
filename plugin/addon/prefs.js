@@ -88,7 +88,7 @@ pref("__prefsPrefix__.crop-compare-open", false);
 pref("__prefsPrefix__.compare-open", false);
 
 pref("__prefsPrefix__.omniService", "");
-pref("__prefsPrefix__.omniFont", "sans");
+pref("__prefsPrefix__.omniFont", "serif");
 pref("__prefsPrefix__.omniBilingual", false);
 pref("__prefsPrefix__.quickConfigShortcut", "Alt+P");
 

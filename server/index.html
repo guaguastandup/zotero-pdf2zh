@@ -578,6 +578,7 @@
               <div class="status-badge idle" id="taskCount">0 个活动任务</div>
             </div>
           </div>
+          <div id="layoutStatus" hidden style="margin-bottom:14px" role="status"></div>
           <div id="hyStatus" hidden style="margin:0 0 14px;color:inherit;font-size:14px">
             <span id="hyMetrics"></span>
             <button id="hyUnload" type="button" class="action-btn" onclick="unloadIdleHy()"></button>
@@ -1080,6 +1081,11 @@
         FREE_FORBIDDEN: ["The free service rejected the translation request (HTTP 403).", "Try again later or switch services. No reinstall is needed."],
         ASSET_DISK_FULL: ["BabelDOC ran out of disk space while saving resources.", "Free space on the drive containing the resource cache and retry. Translation has not started."],
         ASSET_PERMISSION_DENIED: ["Access denied while preparing BabelDOC resources.", "Check read and write permissions on the cache path in the task log and retry."],
+        LAYOUT_TEMP: ["Cannot write temporary files.", "Check TEMP permissions and available storage."],
+        LAYOUT_ORT_CRASH: ["Windows access violation loading ONNX Runtime (0xC0000005).", "Check the faulting module in Windows Application events. For MSVCP140.dll, update or repair Microsoft's Visual C++ v14 Redistributable for this Python architecture and restart Server."],
+        LAYOUT_IMPORT: ["Layout runtime failed to load.", "Check ONNX Runtime and OpenCV in the [layout] log."],
+        LAYOUT_MODEL: ["Layout model failed to load or run.", "Check the [layout] stage, exit code and model file."],
+        LAYOUT_TIMEOUT: ["Layout self-test timed out.", "Check the last self-test stage. Include [layout] lines in your report."],
         ASSET_TIMEOUT: ["BabelDOC resource preparation timed out before translation started.", "Check the connection and retry. Existing downloads will be verified. Keep the cache."],
         PDF_OPERATOR_INVALID: ["The engine found an unexpected number of arguments in a PDF drawing command.", "Keep the original. Export a new PDF from a reader and translate the copy."],
         ENGINE_STOP_TIMEOUT: ["The translation process did not finish in time. The engine tried to stop it.", "Check the output folder before retrying to avoid duplicate charges. If it stalls on one page, test that page separately."],
@@ -1114,7 +1120,8 @@
         PDF_NO_PARAGRAPHS: ["No paragraphs were found on the selected pages.", "Check for covers, blank pages or images. Run OCR if you cannot select the text."],
         PDF_UNREADABLE_TEXT: ["The PDF has no readable text.", "Use a PDF with selectable text or run OCR first."],
         DISK_OR_FILE_LOCKED: ["The output file could not be written.", "Check free disk space and write access, and close any application using the file."],
-        ENGINE_SUBPROCESS_CRASHED: ["The translation engine stopped unexpectedly.", "Check the task log and available memory before retrying."],
+        ENGINE_ACCESS_VIOLATION: ["Windows access violation (0xC0000005).", "Include the faulting module from the Windows Application log and the task log."],
+        ENGINE_SUBPROCESS_CRASHED: ["The translation engine stopped unexpectedly.", "Copy the task log including the last stage and worker exit code."],
       };
       function diagnosisFor(item) {
         const res = item.result || {};
@@ -1148,6 +1155,20 @@
         "正在检查首次翻译所需资源。请保持 Server 窗口打开。": "Checking first-use resources. Keep the Server window open.",
         "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。": "Downloading first-use resources. This may take a while depending on your connection. Keep the Server window open.",
         "正在准备文译（Wenyi）运行环境（首次运行可能需要数分钟）...": "Preparing Wenyi. The first run may take a few minutes.",
+        "正在启动翻译引擎": "Starting translation engine…",
+        "正在启动翻译子进程": "Starting translation worker…",
+        "正在检查翻译接口": "Checking translation service…",
+        "正在准备排版环境和临时目录": "Preparing layout and temporary files…",
+        "正在检查首次翻译所需资源": "Checking translation resources…",
+        "正在检查临时目录": "Checking temporary directory…",
+        "正在检查版面分析依赖 OpenCV": "Checking OpenCV…",
+        "正在检查版面分析依赖 ONNX": "Checking ONNX…",
+        "正在检查版面分析依赖 ONNX Runtime": "Checking ONNX Runtime…",
+        "正在检查版面分析依赖 BabelDOC": "Checking BabelDOC…",
+        "正在初始化版面分析模型": "Loading layout model…",
+        "正在测试版面分析模型": "Testing layout model…",
+        "正在解析 PDF 版面": "Parsing PDF…",
+        "版面分析自检通过": "Layout self-test passed.",
         "翻译引擎已启动，正在解析 PDF 版面...": "Analyzing the PDF layout…",
         "正在自动提取全文术语表...": "Extracting glossary terms…",
         "正在转换双语页面布局...": "Converting the bilingual layout…",
@@ -1188,6 +1209,37 @@
           .replace(/^参考文献跳过生效：保留 (\d+) 个段落不翻译$/, "Reference paragraphs left untranslated: $1")
           .replace(/^成功生成 /, "Created ");
       }
+      function windowsLayoutHtml(res) {
+        const w = res?.windowsRuntime;
+        if (!["LAYOUT_ORT_CRASH", "ENGINE_ACCESS_VIOLATION"].includes(res?.errorCode) || !w?.module) return "";
+        const detail = [w.module, w.version, w.location].map(escapeHtml).join(" · ");
+        const title = currentLang === "zh" ? "故障模块" : "Faulting module";
+        const canRepair = String(w.module).toLowerCase() === "msvcp140.dll" && w.location === "system"
+          && ["x64", "arm64", "x86"].includes(w.arch);
+        const label = currentLang === "zh" ? "下载微软 Visual C++ v14 运行库" : "Download Microsoft Visual C++ v14";
+        const link = canRepair ? `<a href="https://aka.ms/vc14/vc_redist.${w.arch}.exe" target="_blank" rel="noopener noreferrer">${label} (${w.arch})</a>` : "";
+        return `<div>${title} · ${detail} ${link}</div>`;
+      }
+      function renderLayoutStatus(runtime) {
+        const panel = document.getElementById("layoutStatus");
+        const zh = currentLang === "zh";
+        const stage = {
+          checking: zh ? "正在检查翻译环境" : "Checking runtime",
+          assets: zh ? "正在准备 BabelDOC 排版资源" : "Preparing BabelDOC resources",
+          layout: zh ? "正在加载版面模型并测试推理" : "Testing layout model inference",
+        }[runtime?.state];
+        let html = stage ? "pdf2zh_next · " + stage + "…" : "";
+        if (["environment-error", "warmup-error", "layout-error"].includes(runtime?.state)) {
+          const fallback = zh ? "环境自检未通过，请查看 Server 启动日志。下次翻译时会重新检查。" :
+            "Runtime check failed. See the startup log. The next translation will retry.";
+          html = "pdf2zh_next · " + escapeHtml(fallback);
+          if (runtime.userMessage && (zh || EN_DIAGNOSIS[runtime.errorCode])) {
+            html = "pdf2zh_next" + renderErrorDiagnosisHtml({ result: runtime });
+          }
+        }
+        if (panel.innerHTML !== html) panel.innerHTML = html;
+        panel.hidden = !html;
+      }
       function renderErrorDiagnosisHtml(item) {
         const res = diagnosisFor(item);
         if (!res.userMessage && !res.hint && !res.errorFingerprint) return "";
@@ -1198,7 +1250,7 @@
           ? `<div><strong>${escapeHtml(t("diagTitle"))}</strong>${escapeHtml(res.userMessage)}${fpBadge}</div>`
           : `<div><strong>${escapeHtml(t("unknownFpTitle"))}</strong>${fpBadge} <span style="color:#888">${escapeHtml(t("unknownFpNote"))}</span></div>`;
         const hint = res.hint ? `<div style="margin-top:3px;color:#555"><strong>${escapeHtml(t("diagHint"))}</strong>${escapeHtml(res.hint)}</div>` : "";
-        return `<div class="error-diagnosis-box">${title}${hint}</div>`;
+        return `<div class="error-diagnosis-box">${title}${hint}${windowsLayoutHtml(res)}</div>`;
       }
       function renderFailure(item) {
         const diagnosis = renderErrorDiagnosisHtml(item);
@@ -1557,7 +1609,7 @@
           reconnectAttempts = 0;
         };
         eventSource.onmessage = function (event) {
-          try { const data = JSON.parse(event.data); if (data.type === "tasks") { updateTasks(data.data); renderHy(data.hyMtRuntime); } } catch(e) {}
+          try { const data = JSON.parse(event.data); if (data.type === "tasks") { updateTasks(data.data); renderHy(data.hyMtRuntime); renderLayoutStatus(data.nextRuntime); } } catch(e) {}
         };
         eventSource.onerror = function () {
           document.getElementById("connectionStatus").className = "connection-status disconnected";

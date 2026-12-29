@@ -1,4 +1,4 @@
-"""Verify the actual plugin and Server shipped together, including the two font licenses."""
+"""Verify the actual plugin and Server shipped together, including bundled font licenses."""
 
 import json
 from pathlib import Path
@@ -22,6 +22,10 @@ def verify(build, archive):
             for suffix in (".ttf.xz", "-OFL.txt"):
                 if not server.read("server/omni_paper/" + family + suffix):
                     raise ValueError(f"Empty {family}{suffix}")
+        for face in ("kai", "zen", "korean"):
+            resource = server.read(f"server/utils/omni_font_{face}.py")
+            if b"SIL OPEN FONT LICENSE" not in resource.upper():
+                raise ValueError(f"Missing license for {face}")
         print(f"OmniPaper {version}: matched {xpi.name} and {archive}")
 
 

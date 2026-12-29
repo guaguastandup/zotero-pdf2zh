@@ -137,7 +137,7 @@ def main():
     try:
         # The parent handles debug/in-process translation. The composed
         # process policy also reinstalls hooks in fork/spawn child workers.
-        if mode or reference_skip or flash_patch or effort_patch or math_compat or edge or provider:
+        if mode or reference_skip or flash_patch or effort_patch or math_compat or edge or provider or os.environ.get("ZOTERO_NEXT_MANAGED"):
             restores.append(
                 install_table_process_policy(
                     mode, reference_skip=reference_skip,
@@ -147,9 +147,12 @@ def main():
                     **({"edge": True} if edge else {}),
                 )
             )
+        from utils.startup_diagnostics import install_progress_ipc
+        dist = distribution("pdf2zh-next")
+        restores.append(install_progress_ipc(getattr(dist, "version", "")))
         entry = next(
             entry
-            for entry in distribution("pdf2zh-next").entry_points
+            for entry in dist.entry_points
             if entry.group == "console_scripts" and entry.name == "pdf2zh_next"
         )
         sys.argv[0] = "pdf2zh_next"

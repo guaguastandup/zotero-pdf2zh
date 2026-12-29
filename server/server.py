@@ -27,9 +27,9 @@ import unicodedata
 import weakref
 from pathlib import Path
 from pypdf import PdfReader
-from utils.asset_warmup import AssetWarmup, AssetWarmupError, retryable_warmup
+from utils.asset_warmup import AssetWarmup, AssetWarmupError, LayoutProbeError, retryable_warmup
 from utils.hymt_runtime import HyError, LocalRuntime, SERVICE as HYMT, runner_asset
-from utils.error_catalog import EngineSetupError, FREE_SERVICES, failure_diagnosis
+from utils.error_catalog import access_violation, EngineSetupError, FREE_SERVICES, failure_diagnosis
 from utils.next_runtime import external_next_python
 from utils.hook_report import job_report
 from contextlib import ExitStack
@@ -155,7 +155,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.4.1"
+__version__ = "4.4.2"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -502,7 +502,7 @@ class PDFTranslator:
             'version': __version__,
             'message': 'PDF2zh Server is running',
             'hyMtRuntime': self.hymt.status(),
-            'nextRuntime': getattr(self, 'next_runtime', {'state': 'external'}),
+            'nextRuntime': self._next_status() if hasattr(self, 'next_runtime') else {'state': 'external'},
             'outputDir': os.path.abspath(output_folder),
             'tableModes': list(TABLE_MODES),
             'referenceSkip': True,  # Protocol support; engine version checked per job.
@@ -566,6 +566,7 @@ class PDFTranslator:
                         'type': 'tasks',
                         'data': self._active_tasks_with_omni(),
                         'hyMtRuntime': self.hymt.status(),
+                        'nextRuntime': self._next_status() if hasattr(self, 'next_runtime') else {},
                     }
                     yield f"data: {json.dumps(tasks_data)}\n\n"
                     time.sleep(1)  # 每秒推送一次
@@ -1082,6 +1083,10 @@ class PDFTranslator:
             append_task_log(task_id, f"[失败] {message}")
             task_manager.complete_task(task_id, 'failed', message, error=message)
             return {'status': 'error', 'message': message}
+        for path in payload["filePaths"]:
+            saved = console_text("已保存文件", "Saved file") + " · " + redact_command([path])
+            logger.info("%s", saved)
+            append_task_log(task_id, saved)
         append_task_log(task_id, f"[完成] {message}")
         task_manager.complete_task(
             task_id,
@@ -1394,30 +1399,19 @@ class PDFTranslator:
             classified = failure_diagnosis(exc.code)
         elif isinstance(exc, HyError):
             classified = exc.diagnosis()
+        elif isinstance(exc, LayoutProbeError):
+            classified = failure_diagnosis(exc.code)
         elif isinstance(exc, AssetWarmupError):
-            # Only use this warmup, not a previous task or translation attempt.
-            reason = "ASSET_PREPARATION_FAILED"
-            for line in str(exc).splitlines():
-                if re.search(r"no space left on device|enospc|winerror 112", line, re.I):
-                    reason = "ASSET_DISK_FULL"
-                elif re.search(r"PermissionError|Permission denied|WinError 5\b|Read-only file system", line, re.I):
-                    reason = "ASSET_PERMISSION_DENIED"
-                elif "BabelDOC assets 资源准备超时" in line:
-                    reason = "ASSET_TIMEOUT"
-                else:
-                    cause = classify_error_message(line)["errorCode"]
-                    if cause in ("PYMUPDF_IMPORT_FAILED", "BITSTRING_INCOMPATIBLE", "OPENAI_SDK_INCOMPLETE"):
-                        reason = cause
-                    elif cause == "NETWORK_CONNECTION_FAILED" and reason == "ASSET_PREPARATION_FAILED":
-                        reason = "ASSET_NETWORK_FAILED"
-            if reason == "ASSET_PREPARATION_FAILED" and retryable_warmup(str(exc)):
-                reason = "ASSET_NETWORK_FAILED"
-            classified = failure_diagnosis(reason)
+            classified = self._asset_diagnosis(exc)
         elif isinstance(exc, (OutputIncompleteError, subprocess.CalledProcessError)):
             # Only after a failed process/output check. A recovered retry
             # must never invalidate a delivered PDF or hide a final error.
             evidence = task_meta.get("engineEvidence")
-            if code in ("UNKNOWN_ERROR", "ENGINE_SUBPROCESS_CRASHED", "ENGINE_STOP_TIMEOUT") and evidence:
+            if access_violation(task_meta.get("workerExitCode")) or (
+                isinstance(exc, subprocess.CalledProcessError) and access_violation(exc.returncode)
+            ):
+                classified = failure_diagnosis("ENGINE_ACCESS_VIOLATION")
+            elif code in ("UNKNOWN_ERROR", "ENGINE_SUBPROCESS_CRASHED", "ENGINE_STOP_TIMEOUT") and evidence:
                 classified = failure_diagnosis(evidence)
             if service in FREE_SERVICES and classified.get("errorCode") == "API_RATE_LIMIT":
                 classified = failure_diagnosis("FREE_RATE_LIMIT")
@@ -1430,6 +1424,8 @@ class PDFTranslator:
         exit_code = exc.returncode if isinstance(exc, subprocess.CalledProcessError) else task_meta.get("engineExitCode")
         if exit_code is not None:
             payload["exitCode"] = exit_code
+        if task_meta.get("workerExitCode") is not None:
+            payload["workerExitCode"] = task_meta["workerExitCode"]
         if task_id:
             payload["taskId"] = task_id
             payload["lastStage"] = sanitize_diagnostic_sample(task_meta.get("message") or "")[:240]
@@ -1460,6 +1456,8 @@ class PDFTranslator:
             payload['errorCode'] = classified['errorCode']
             payload['userMessage'] = classified['userMessage']
             payload['hint'] = classified['hint']
+            if isinstance(exc, LayoutProbeError) and exc.report:
+                payload["windowsRuntime"] = exc.report
             if isinstance(exc, HyError) and exc.reason == "MEMORY" and exc.memory is not None:
                 ram = getattr(exc.memory, "physical", int(exc.memory))
                 commit = getattr(exc.memory, "commit", None)
@@ -2072,6 +2070,38 @@ class PDFTranslator:
             or os.environ.get("ZOTERO_PDF2ZH_DELEGATED_NEXT") != "1"
         )
 
+    @staticmethod
+    def _asset_diagnosis(exc):
+        # Only use this warmup, not a previous task or translation attempt.
+        reason = "ASSET_PREPARATION_FAILED"
+        for line in str(exc).splitlines():
+            if re.search(r"no space left on device|enospc|winerror 112", line, re.I):
+                reason = "ASSET_DISK_FULL"
+            elif re.search(r"PermissionError|Permission denied|WinError 5\b|Read-only file system", line, re.I):
+                reason = "ASSET_PERMISSION_DENIED"
+            elif "BabelDOC assets 资源准备超时" in line:
+                reason = "ASSET_TIMEOUT"
+            else:
+                cause = classify_error_message(line)["errorCode"]
+                if cause in ("PYMUPDF_IMPORT_FAILED", "BITSTRING_INCOMPATIBLE", "OPENAI_SDK_INCOMPLETE"):
+                    reason = cause
+                elif cause == "NETWORK_CONNECTION_FAILED" and reason == "ASSET_PREPARATION_FAILED":
+                    reason = "ASSET_NETWORK_FAILED"
+        if reason == "ASSET_PREPARATION_FAILED" and retryable_warmup(str(exc)):
+            reason = "ASSET_NETWORK_FAILED"
+        return failure_diagnosis(reason)
+
+    def _next_status(self):
+        snapshot = self.next_runtime.copy()
+        phase = getattr(getattr(self, "asset_warmup", None), "phase", None)
+        if phase in ("assets", "layout"):
+            return {**self._next_versions(), "state": phase}
+        return snapshot
+
+    def _next_versions(self):
+        return {key: self.next_runtime[key] for key in ("pdf2zhNext", "babeldoc", "pymupdf")
+                if key in self.next_runtime}
+
     def _prepare_next_assets(self, task_id=None):
         if not self._args.enable_venv or self._uses_winexe():
             return
@@ -2081,17 +2111,24 @@ class PDFTranslator:
             self._check_next_runtime(python, env)
         except TaskCancelledError:
             raise
-        except Exception:
-            self.next_runtime = {**self.next_runtime, "state": "environment-error"}
+        except Exception as exc:
+            diagnosis = failure_diagnosis(exc.code) if isinstance(exc, EngineSetupError) else {}
+            self.next_runtime = {**self._next_versions(), "state": "environment-error", **diagnosis}
             raise
         try:
             self.asset_warmup.prepare(python, env, task_id=task_id)
-        except AssetWarmupError:
-            self.next_runtime = {**self.next_runtime, "state": "warmup-error"}
+        except LayoutProbeError as exc:
+            self.next_runtime = {**self._next_versions(), "state": "layout-error", **failure_diagnosis(exc.code), "windowsRuntime": exc.report}
+            raise
+        except AssetWarmupError as exc:
+            self.next_runtime = {**self._next_versions(), "state": "warmup-error", **self._asset_diagnosis(exc)}
             raise
         if self.next_runtime.get("state") != "ready":
-            self.next_runtime = {**self.next_runtime, "state": "ready"}
-            logger.info(console_text("翻译环境自检通过，BabelDOC 资源已就绪。", "Engine checks passed. BabelDOC assets are ready."))
+            self.next_runtime = {**self._next_versions(), "state": "ready"}
+            runtime = getattr(self.asset_warmup, "windows_runtime", None)
+            if isinstance(runtime, dict) and runtime:
+                self.next_runtime["windowsRuntime"] = runtime
+            logger.info(console_text("翻译环境自检通过，BabelDOC 资源和版面模型已就绪。", "Engine checks passed. BabelDOC assets are ready."))
 
     def _check_next_runtime(self, python, env):
         # Keep /health cheap. Startup and the first request can race.
@@ -2415,8 +2452,8 @@ class PDFTranslator:
                         if _trial_start and (Path(root_path) / PENDING).exists():
                             continue
                         print(console_text(
-                            "\n✅ Server 已就绪，可以在 Zotero 里开始翻译了。翻译期间请不要关闭此窗口。\n",
-                            "\n✅ Server ready. Start translating in Zotero and keep this window open.\n",
+                            "\n✅ Server 已连接。翻译环境将单独检查，请保持此窗口打开。\n",
+                            "\n✅ Server listening. Engine readiness is checked separately. Keep this window open.\n",
                         ))
                         self._warmup_default_engine()
                         return
@@ -2432,6 +2469,8 @@ class PDFTranslator:
                 from omni_local import attach
                 self.app.config["OMNI_UPGRADE_TRIAL"] = _trial_start
                 self.app.config["OMNI_HYMT"] = self.hymt
+                if self._args.enable_venv:
+                    self.app.config["OMNI_NEXT_RUNTIME"] = lambda: self.env_manager.get_python_and_env(pdf2zh_next)
                 close_omni = attach(self.app, port)
                 self.app.config["OMNI_STATUS"] = "ready"
                 logger.info("OmniPaper · http://127.0.0.1:%s/paper", port)

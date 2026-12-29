@@ -8,11 +8,13 @@ import subprocess
 import sys
 import threading
 from datetime import datetime
+from contextlib import nullcontext
+from utils.startup_diagnostics import STAGES, monitor_startup, stage_for_line
 
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.engine_process import PipeTree
 from utils.next_runtime import external_next_python
-from utils.error_catalog import FREE_SERVICES, classify_error_message
+from utils.error_catalog import FREE_SERVICES, classify_error_message, worker_exit, access_violation
 from utils.log_tee import log_raw_text, sanitize_log_text
 from utils.logging_setup import get_logger, redact_command, redact_secrets
 from utils.table_runtime import prepare_table_runtime_command
@@ -152,7 +154,7 @@ def _begin_engine_run(task_id):
     if task_id:
         with _ENGINE_TAIL_LOCK:
             _ENGINE_STREAMS.pop(task_id, None)
-        task_manager.update_task(task_id, {"engineExitCode": None, "engineEvidence": None, "retryNotice": None})
+        task_manager.update_task(task_id, {"engineExitCode": None, "workerExitCode": None, "engineEvidence": None, "retryNotice": None})
 
 
 def last_child_output(task_id):
@@ -351,6 +353,12 @@ class _EngineStream:
                     task_manager.update_task(self.task_id, {
                         "engineEvidence": None, "hybridRoute": route, "hybridReason": cause[:24]})
                 return
+        exit_code = worker_exit(line)
+        if exit_code is not None:
+            task_manager.update_task(self.task_id, {"workerExitCode": exit_code})
+            if access_violation(exit_code):
+                task_manager.update_task(self.task_id, {"engineEvidence": "ENGINE_ACCESS_VIOLATION"})
+                return
         progress = MAIN_PROGRESS_RE.search(line)
         if progress:
             task = task_manager.get_task(self.task_id) or {}
@@ -510,22 +518,28 @@ def execute_with_progress(cmd, task_id, args, env_manager, extra_env=None):
                 python = external_next_python(cmd[0], final_env)
                 final_cmd = [str(python), "-u", "-m", "pdf2zh_next.main", *cmd[1:]]
             final_cmd = prepare_deepseek_runtime_command(final_cmd, final_env)
+            # Managed next jobs always use our local runner so a worker crash can
+            # be detected even when the user disabled every optional policy.
+            if args.enable_venv and cmd[0] == "pdf2zh_next":
+                final_env["ZOTERO_NEXT_MANAGED"] = "1"
             final_cmd = prepare_table_runtime_command(final_cmd, native_console=native, env=final_env)
-        logger.info("🚀 [execute_with_progress] %s", redact_command(final_cmd))
+        logger.debug("[execute_with_progress] %s", redact_command(final_cmd))
         append_task_log(task_id, "[执行命令] " + redact_command(final_cmd))
 
         if task_id and task_manager.is_cancelled(task_id):
             raise TaskCancelledError("用户已取消此任务。")
 
+        watch = task_id and cmd[0] == "pdf2zh_next" and not delegated
+        if watch:
+            task_manager.update_task(task_id, {"startupStage": "start"})
         if task_id and (task_manager.get_task(task_id) or {}).get("progress", 0) == 0:
-            task_manager.report_stage("翻译引擎已启动，正在解析 PDF 版面...", task_id=task_id)
+            task_manager.report_stage(STAGES["start"], task_id=task_id)
 
-        print(f"[execute_with_progress] {redact_command(final_cmd)}\n")
-
-        if sys.platform != "win32":
-            _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
-        else:
-            execute_with_pipes(final_cmd, final_env, task_id, native_console=native and not delegated)
+        with monitor_startup(task_id, final_env, task_manager, append_task_log) if watch else nullcontext():
+            if sys.platform != "win32":
+                _execute_with_pty(final_cmd, final_env, task_id, child_cols, child_rows)
+            else:
+                execute_with_pipes(final_cmd, final_env, task_id, native_console=native and not delegated)
 
 def _engine_message(curr, total):
     # Reserve 95-99 for layout, cropping, joining and finalization.
@@ -555,13 +569,25 @@ def _parse_progress(text, task_id):
     # 【新增调试日志】把每次 PTY 读取到的"大块头"文本极其原貌（包括 \r 和 \n）打出来
     # _debug_progress_log("MAC_PTY_READ", raw_chunk=repr(clean))
 
-    # 以下完全恢复成你的原始代码！
+    task = task_manager.get_task(task_id) or {}
+    previous = task.get("startupStage")
+    if not task.get("progress") and not task.get("retryNotice"):
+        stage = stage_for_line(clean, previous)
+        if stage:
+            if not previous or list(STAGES).index(stage) > list(STAGES).index(previous):
+                task_manager.update_task(task_id, {"startupStage": stage})
+                task_manager.report_stage(STAGES[stage], task_id=task_id)
+            if not MAIN_PROGRESS_RE.search(clean):
+                return
+
     # Main translation progress (preferred)
     match = MAIN_PROGRESS_RE.search(clean)
     if match:
         curr, total = int(match.group(1)), int(match.group(2))
         if total > 0:
             task = task_manager.get_task(task_id) or {}
+            if not curr and (task.get("startupStage") or task.get("progress")):
+                return
             pct = min(94, curr * 100 // total)
             task_manager.update_task(task_id, {
                 "progress": pct,
@@ -612,7 +638,7 @@ def _parse_progress(text, task_id):
 
     current_task = task_manager.get_task(task_id) or {}
     if current_task.get("progress", 0) == 0:
-        if _ASSET_DOWNLOAD_RE.search(clean):
+        if _ASSET_DOWNLOAD_RE.search(clean) and previous in (None, "start", "assets"):
             task_manager.report_stage(
                 "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。",
                 task_id=task_id,

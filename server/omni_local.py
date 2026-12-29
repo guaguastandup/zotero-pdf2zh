@@ -191,6 +191,14 @@ def local_session(runtime, job, cfg):
 def register(app):
     root = Path(app.config.get("OMNI_DATA_DIR", HERE / ".omni-data"))
     engine = Engine(root, preflight=True)
+    from utils import omni_next
+    def resolve_next():
+        if app.config.get("OMNI_NEXT_RUNTIME"):
+            return app.config["OMNI_NEXT_RUNTIME"]()
+        from utils.next_runtime import external_next_python
+        return external_next_python(), os.environ.copy()
+
+    engine.next_session = lambda *args: omni_next.session(resolve_next, *args)
     runtime = app.config.get("OMNI_HYMT")
     if runtime is not None:
         engine.local_session = lambda job, cfg: local_session(runtime, job, cfg)
@@ -277,7 +285,7 @@ def register(app):
         local()
         if not pair or request.headers.get("X-Omni-Client") != "zotero-pdf2zh":
             abort(403)
-        response = jsonify(proof=pair["proof"])
+        response = jsonify(proof=pair["proof"], nextServices=True)
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -372,10 +380,15 @@ def register(app):
     def public(job):
         state = engine.status(job)
         if state.get("error") in (
-            "native_compiler_unavailable", "native_runtime_missing", "native_runtime_unavailable"
+            "native_compiler_unavailable", "native_runtime_missing", "native_runtime_unavailable", "native_setup_failed"
         ) and not state.get("running"):
             from omni_paper.tex_setup import setup
             state["texSetup"] = setup()["stage"]
+        if state.get("installing"):
+            from omni_paper.tex_setup import setup
+            state["installation"] = setup()
+        state["canRecheck"] = engine.can_recheck(state)
+        state["canFallback"] = bool(state["canRecheck"] and state.get("allowPdfFallback"))
         state.pop("profile", None)
         terms = state.pop("glossary", None)
         if terms and "glossaryCount" not in state:
@@ -424,15 +437,28 @@ def register(app):
             abort(400)
         try:
             if (
-                action in ("clear", "pause", "stop", "passages", "resume", "result")
+                action in ("clear", "pause", "stop", "passages", "resume", "result", "recheck", "pdf-fallback")
                 and not job
             ):
                 abort(400)
+            if action in ("recheck", "pdf-fallback"):
+                fallback = action == "pdf-fallback"
+                engine.recover_original(job, data.get("revision"), fallback=fallback)
+                if fallback:
+                    return jsonify(public(job))
+                threading.Thread(target=run, args=(job, None), daemon=True).start()
+                return jsonify(job=job, revision=data["revision"] + 1, running=True), 202
             if action == "tex-setup":
                 from omni_paper.tex_setup import setup
                 if data.get("start") is True:
                     row = public(job) if job else {}
                     if not row.get("texSetup") or row["revision"] != data.get("revision"):
+                        raise ValueError("stale")
+                    if row["canRecheck"]:
+                        engine.recover_original(job, data["revision"], install=True)
+                        threading.Thread(target=run, args=(job, None), daemon=True).start()
+                        return jsonify(job=job, revision=data["revision"] + 1, stage="checking"), 202
+                    if row["state"] != "compile_failed" and not row.get("compileOnly"):
                         raise ValueError("stale")
                     return jsonify(setup(True))
                 return jsonify(setup())
@@ -570,7 +596,7 @@ def register(app):
         api = data.get("api")
         if not isinstance(data.get("bilingual", False), bool):
             abort(400)
-        if data.get("font", "sans") not in ("sans", "serif"):
+        if data.get("font", "serif") not in ("sans", "serif", "kai"):
             abort(400)
         previous = public(job) if action == "resume" else {}
         compile_only = previous.get("state") == "compile_failed" or previous.get("compileOnly")
@@ -586,6 +612,14 @@ def register(app):
                 # inside local_session and are never supplied by the caller.
                 api = dict(provider="hymt-local", apiUrl="http://127.0.0.1/omni-hymt",
                            apiKey="", model="Hy-MT3-1.8B-Q8_0", extraData={"temperature": .7, "top_p": .6})
+            elif isinstance(api, dict) and api.get("provider") == "pdf2zh_next":
+                if (action == "resume" and not previous.get("nextService")
+                        and api.get("service") in ("opencode-go", "qwen-mt")):
+                    # A previously started chat job must retain its original protocol.
+                    api = dict(api, provider=None)
+                    validate_api(api)
+                else:
+                    api = omni_next.normalize(api)
             else:
                 validate_api(api)
         if action == "translate":
@@ -611,7 +645,7 @@ def register(app):
             if (
                 type(limit) is not int
                 or limit not in (0, 3, 9)
-                or target not in ("zh-CN", "zh-TW", "en", "fr", "de", "es")
+                or target not in ("zh-CN", "zh-TW", "en", "fr", "de", "es", "ja", "ko", "it", "pt", "pt-BR", "nl", "sv")
             ):
                 abort(400)
             raw_glossary = data.get("glossaryCsv")
@@ -630,8 +664,9 @@ def register(app):
                 skip=data.get("ignoreCache") is True,
                 cfg=options(data, settings),
                 reference=entry.name,
+                allow_pdf_fallback=data.get("allowPdfFallback") is True,
                 glossary=glossary,
-                font=data.get("font", "sans"),
+                font=data.get("font", "serif"),
                 bilingual=data.get("bilingual", False),
             )
             # Release in-memory preview copy once persisted in SQLite.
@@ -736,6 +771,7 @@ class Monitor:
                 "review": "failed",
                 "interrupted": "failed",
                 "stopped": "cancelled",
+                "pdf_fallback": "cancelled",
                 "stopping": "running",
                 "pausing": "running",
                 "compiling": "running",
@@ -743,12 +779,18 @@ class Monitor:
             reason = issue[1].get("reason") or row["error"]
             fraction = f"{row['done']}/{row['total']}"
             stage_label = (
-                "正在试排原稿（未调用模型）"
+                "已选择 pdf2zh_next" if row["state"] == "pdf_fallback"
+                else "正在准备排版环境" if row.get("installing")
+                else "正在检查原文排版" if row.get("checkOnly")
+                else "排版检查通过，等待继续翻译" if row.get("checkedOnly")
+                else "正在试排原稿（未调用模型）"
                 if row.get("preflight") and row["state"] == "running"
                 else _MONITOR_LABELS.get(row["state"], row["state"])
             )
             message = f"OmniPaper · {fraction} · {stage_label}"
-            if row.get("missingFile"):
+            if row.get("checkOnly") or row["state"] == "pdf_fallback":
+                reason = None
+            elif row.get("missingFile"):
                 message += f" · 缺少宏包/文件 {row['missingFile']}"
             elif reason:
                 message += f" · {_MONITOR_REASONS.get(reason, reason)}"

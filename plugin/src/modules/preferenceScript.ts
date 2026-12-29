@@ -11,6 +11,9 @@ import axios from "axios";
 import {
     OMNI_URL,
     omniApi,
+    excludedOmniService,
+    omniFree,
+    omniLabel,
     omniBase,
     omniService,
     type OmniPair,
@@ -1093,7 +1096,12 @@ async function previewComponents(win: Window) {
             );
             if (stale()) return;
             await showComponents(health, id);
-            if (health.nextRuntime?.state !== "checking") return;
+            if (
+                !["checking", "assets", "layout"].includes(
+                    health.nextRuntime?.state || "",
+                )
+            )
+                return;
         } catch {
             return;
         }
@@ -1152,15 +1160,23 @@ function renderOmniServices(doc: Document | undefined) {
         option.textContent = label;
         select.appendChild(option);
     };
-    const label = (api: LLMApiData) => api.service + " · " + api.model;
+    const label = omniLabel;
     add("", getString("omni-auto") + (auto ? " · " + label(auto) : " —"));
     add("hymt-local", getString("omni-local"));
+    for (const [key, name] of omniFree) add(key, name);
+    add("claudecode", "Claude Code");
     for (const api of apis)
-        if (api.service !== "hymt-local" && omniApi(api))
+        if (
+            !omniFree.has(api.service) &&
+            !["hymt-local", "claudecode"].includes(api.service) &&
+            omniApi(api)
+        )
             add(api.service, label(api));
     if (
         current &&
-        current !== "hymt-local" &&
+        !excludedOmniService(current) &&
+        !omniFree.has(current) &&
+        !["hymt-local", "claudecode"].includes(current) &&
         !apis.some((api) => api.service === current && omniApi(api))
     )
         add(current, "⚠ " + current);

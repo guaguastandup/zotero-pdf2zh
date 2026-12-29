@@ -24,6 +24,11 @@ class ReleaseTests(unittest.TestCase):
             path.write_text('fixture')
         shutil.copytree(TOOLS.parent / 'server/omni_paper', self.root / 'server/omni_paper',
                         dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+        fonts = self.root / "server/omni_fonts"
+        fonts.mkdir()
+        for face in ("Kai", "Zen", "Korean"):
+            for suffix in (".ttf.xz", "-OFL.txt"):
+                (fonts / (face + suffix)).write_text("fixture")
         shutil.copytree(TOOLS, self.root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
         self.bin = self.root / 'bin'
         self.bin.mkdir()

@@ -19,9 +19,10 @@ ROOT_FILES.update(LAUNCHERS)
 EXAMPLES = {'config.json.example', 'config.toml.example', 'venv.json.example'}
 REQUIRED = {
     'server/server.py', 'server/update_server.py', 'server/requirements.txt', 'server/index.html',
-    'server/utils/bing_edge.py', 'server/utils/free_routes.py',
+    'server/utils/omni_next.py', 'server/utils/bing_edge.py', 'server/utils/free_routes.py',
     'server/utils/uv_setup.py', 'server/warmup/install-with-uv.bat',
     'server/utils/chat_providers.py', 'server/utils/hymt_runtime.py', 'server/utils/hymt_queue.py', 'server/utils/hymt_translator.py',
+    'server/utils/layout_probe.py', 'server/utils/windows_layout.py', 'server/utils/startup_diagnostics.py',
     'server/utils/asset_warmup.py', 'server/utils/dependency_compat.py', 'server/utils/next_runtime.py',
     'server/utils/texlive_catalog.py', 'server/utils/config_migration.py', 'server/utils/hook_report.py',
 } | {
@@ -100,6 +101,19 @@ def build(root, output, *, preview=False):
                 entry.external_attr = (0o100755 if source.name in UNIX_LAUNCHERS else 0o100644) << 16
                 archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
                 entries.append({'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
+            # 4.4.0/1 verify an exact Omni file set and a 24 MiB resource table.
+            # Ship additional licensed faces as separate, passive update resources.
+            for face in ("Kai", "Zen", "Korean"):
+                name = f"server/utils/omni_font_{face.lower()}.py"
+                folder = root / "server/omni_fonts"
+                inputs = [folder / (face + ext) for ext in (".ttf.xz", "-OFL.txt")]
+                if name in files or any(p.is_symlink() or p.relative_to(root).as_posix() not in names for p in inputs):
+                    raise ValueError(f"Missing or unexpected font resource: {face}")
+                pair = [base64.b64encode(inputs[0].read_bytes()).decode(), inputs[1].read_text("utf-8")]
+                data = ("FONT = " + json.dumps(pair, ensure_ascii=False) + "\n").encode()
+                archive.writestr(name, data)
+                files.append(name)
+                entries.append({"path": name, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()})
             # Through 4.3.6 the updater only installs existing root names and
             # utils/*.py. Keep a passive, hash-checked resource table for it.
             # Fresh installs and newer updaters use the regular source files.

@@ -3,7 +3,14 @@ import { getString } from "../utils/locale";
 import { getPref, setPref } from "../utils/prefs";
 import { isWindowAlive } from "../utils/window";
 import type { LLMApiData } from "./llmApiManager";
-import { omniApi, omniService, omniTarget } from "./omniPaper";
+import {
+    excludedOmniService,
+    omniFree,
+    omniLabel,
+    omniApi,
+    omniService,
+    omniTarget,
+} from "./omniPaper";
 import { PDF2zhHelperFactory } from "./pdf2zhHelper";
 import {
     loadLLMApisFromPrefs,
@@ -112,6 +119,13 @@ const OMNI_LANGUAGES: ReadonlyArray<[string, string]> = [
     ["fr", "Français (fr)"],
     ["de", "Deutsch (de)"],
     ["es", "Español (es)"],
+    ["ja", "日本語 (ja)"],
+    ["ko", "한국어 (ko)"],
+    ["it", "Italiano (it)"],
+    ["pt", "Português (pt)"],
+    ["pt-BR", "Português (Brasil) (pt-BR)"],
+    ["nl", "Nederlands (nl)"],
+    ["sv", "Svenska (sv)"],
 ];
 
 function matchesReaderWindow(reader: any, candidateWin: Window): boolean {
@@ -496,6 +510,14 @@ export class QuickConfigManager {
                 opt.textContent = label;
                 select.appendChild(opt);
             }
+            if (
+                select === serviceEl &&
+                engineEl.value === "omni_paper" &&
+                excludedOmniService(selected)
+            ) {
+                select.value = selected; // No selection until the user chooses a replacement.
+                return;
+            }
             if (selected && !seen.has(selected)) {
                 const customOpt = doc.createElementNS(
                     "http://www.w3.org/1999/xhtml",
@@ -556,18 +578,19 @@ export class QuickConfigManager {
                     [
                         "",
                         t("omni-auto") +
-                            (auto
-                                ? ` · ${auto.service} (${auto.model})`
-                                : " —"),
+                            (auto ? ` · ${omniLabel(auto)}` : " —"),
                     ],
                     ["hymt-local", t("omni-local")],
+                    ...Array.from(omniFree),
+                    ["claudecode", "Claude Code"],
                 ];
                 for (const api of apis) {
-                    if (api.service !== "hymt-local" && omniApi(api)) {
-                        opts.push([
-                            api.service,
-                            `${api.service} · ${api.model}`,
-                        ]);
+                    if (
+                        !omniFree.has(api.service) &&
+                        !["hymt-local", "claudecode"].includes(api.service) &&
+                        omniApi(api)
+                    ) {
+                        opts.push([api.service, omniLabel(api)]);
                     }
                 }
                 populateSelect(serviceEl, opts, draftServices.omni_paper);
@@ -598,17 +621,18 @@ export class QuickConfigManager {
             const statusBox = byId("qc-api-status");
             const statusText = byId("qc-api-status-text");
             if (engine === "omni_paper") {
-                const resolved = omniService(apis, serviceEl.value, [
+                const resolved = omniService(apis, draftServices.omni_paper, [
                     draftServices.pdf2zh_next,
                     draftServices.pdf2zh,
                 ]);
                 if (resolved) {
                     statusBox.setAttribute("data-state", "ok");
                     statusText.textContent =
-                        resolved.service === "hymt-local"
+                        resolved.service === "hymt-local" ||
+                        omniFree.has(resolved.service)
                             ? t("quick-status-nokey")
                             : t("quick-status-ready", {
-                                  model: `${resolved.service} · ${resolved.model}`,
+                                  model: omniLabel(resolved),
                               });
                 } else {
                     statusBox.setAttribute("data-state", "warn");

@@ -132,8 +132,10 @@ def prepare_table_runtime_command(command, *, native_console=False, env=None):
             raise ValueError("Bing requires the pdf2zh Python engine")
         args.insert(index, str(Path(__file__).with_name("bing_edge.py")))
         return args
+    managed = (env or {}).get("ZOTERO_NEXT_MANAGED") == "1"
     if (
-        not native_console
+        not managed
+        and not native_console
         and CHAT_FLAG not in command
         and EDGE_FLAG not in command
         and FLAG not in command
@@ -177,7 +179,7 @@ def prepare_table_runtime_command(command, *, native_console=False, env=None):
             raise ValueError("Missing table mode")
         mode = parse_table_mode(args[index + 1])
         del args[index : index + 2]
-    if not native_console and not chat and not edge and not mode and not reference_skip and not flash_patch and not math_compat:
+    if not managed and not native_console and not chat and not edge and not mode and not reference_skip and not flash_patch and not math_compat:
         return args
     if not args:
         raise ValueError("Missing engine command")

@@ -32,7 +32,7 @@ export interface WenyiOptions {
 export interface ServerConfig {
     omniArxiv?: string;
     omniBilingual?: boolean;
-    omniFont?: "sans" | "serif";
+    omniFont?: "sans" | "serif" | "kai";
     omniRetry?: {
         pref: string;
         job: string;
@@ -106,7 +106,8 @@ export interface JobProgressUpdate {
     engine?: string;
     omniAction?: {
         label: string;
-        run: (notice: (value: string) => void) => Promise<void>;
+        run: (notice: (value: string) => void) => Promise<void | string>;
+        fallback?: () => Promise<void>;
     };
     omniControls?: import("./omniPaper").OmniControls;
     phase: JobProgressPhase;

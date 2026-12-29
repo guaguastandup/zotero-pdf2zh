@@ -213,6 +213,13 @@ const RULES: Rule[] = [
             ),
     },
     {
+        code: "ENGINE_ACCESS_VIOLATION",
+        test: (l) =>
+            /(?:\[zotero:worker-exit\]|subprocess\s+crashed\s+with\s+exit\s+code|\(exit\s+code:)\s*(?:3221225477|-1073741819|0xc0000005)\b/.test(
+                l,
+            ),
+    },
+    {
         code: "ENGINE_SUBPROCESS_CRASHED",
         test: (l) => /(subprocesscrasherror|ipcerror)/.test(l),
     },
@@ -288,6 +295,15 @@ export function presentableError(
             code = cause;
         }
     }
+    if (code === "ENGINE_SUBPROCESS_CRASHED" || code === "OUTPUT_INCOMPLETE") {
+        if (
+            data.workerExitCode === 3221225477 ||
+            data.workerExitCode === -1073741819 ||
+            classifyErrorFromText(raw, text).errorCode ===
+                "ENGINE_ACCESS_VIOLATION"
+        )
+            code = "ENGINE_ACCESS_VIOLATION";
+    }
     const known =
         RULES.some((rule) => rule.code === code) ||
         [
@@ -300,6 +316,11 @@ export function presentableError(
             "API_GO_FORBIDDEN",
             "ASSET_NETWORK_FAILED",
             "ASSET_TIMEOUT",
+            "LAYOUT_TIMEOUT",
+            "LAYOUT_ORT_CRASH",
+            "LAYOUT_IMPORT",
+            "LAYOUT_TEMP",
+            "LAYOUT_MODEL",
             "ASSET_DISK_FULL",
             "ASSET_PERMISSION_DENIED",
             "HYMT_RUNTIME",
@@ -362,6 +383,36 @@ export function presentableError(
             )
         ) {
             parts[0] += "\n" + data.hybridReason;
+        }
+        if (["LAYOUT_ORT_CRASH", "ENGINE_ACCESS_VIOLATION"].includes(code)) {
+            const win = data.windowsRuntime as
+                | {
+                      arch?: string;
+                      module?: string;
+                      version?: string;
+                      location?: string;
+                  }
+                | undefined;
+            if (
+                win &&
+                typeof win.module === "string" &&
+                /^[a-z0-9_.-]{1,96}\.(dll|pyd|exe)$/i.test(win.module)
+            ) {
+                const version =
+                    typeof win.version === "string" &&
+                    /^\d{1,5}(\.\d{1,5}){3}$/.test(win.version)
+                        ? win.version
+                        : "";
+                parts.push([win.module, version].filter(Boolean).join(" · "));
+                if (
+                    win.module.toLowerCase() === "msvcp140.dll" &&
+                    win.location === "system" &&
+                    win.arch &&
+                    ["x64", "x86", "arm64"].includes(win.arch)
+                ) {
+                    parts.push(`https://aka.ms/vc14/vc_redist.${win.arch}.exe`);
+                }
+            }
         }
         const missing = (data.outputCheck as { missing?: unknown })?.missing;
         if (

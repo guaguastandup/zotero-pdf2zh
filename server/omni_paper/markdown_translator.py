@@ -42,6 +42,11 @@ def _lang_label(code: str) -> str:
         "fr": "French",
         "de": "German",
         "es": "Spanish",
+        "it": "Italian",
+        "pt": "Portuguese",
+        "pt-br": "Brazilian Portuguese",
+        "nl": "Dutch",
+        "sv": "Swedish",
     }
     key = str(code or "").strip().lower().replace("_", "-")
     return mapping.get(key, code or "target language")

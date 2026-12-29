@@ -784,6 +784,66 @@ test("path-only and split history records preserve the actual result filenames a
     ]);
 });
 
+test("Windows output names survive HTTP and import, and reader failures never repeat imports", async () => {
+    const { context, helper, handleResponse } = harness(async () => ({}));
+    const folder = "D:\\zotero-pdf2zh\\server\\translated\\";
+    const files = ["mono", "dual"].map(
+        (type) => "Example 等 - 2019 - Case report.zh-CN." + type + ".pdf",
+    );
+    const requests: string[] = [],
+        imports: string[] = [];
+    const env = context as any;
+    env.fetch = async (url: string) => {
+        requests.push(url);
+        return new Response("%PDF-1.7 test body\n%%EOF");
+    };
+    env.Zotero.File = { getValidFileName: (s: string) => s };
+    env.Zotero.Attachments = {
+        importFromFile: async ({ fileBaseName, file }: any) => {
+            assert.equal(file, "/tmp/transfer.pdf");
+            imports.push(fileBaseName);
+            return { id: imports.length };
+        },
+    };
+    env.Zotero.Reader = {
+        open: async (id: number) => {
+            if (id === 2) throw Error("viewer unavailable");
+        },
+    };
+    helper.getPDFOptions = () => ({ openAfterProcess: true });
+    helper.writeTempPdf = async () => "/tmp/transfer.pdf";
+    const item = { id: 11, isAttachment: () => false, getField: () => "" };
+    const payload = helper.completedTaskPayload(
+        {
+            taskId: "t",
+            status: "完成",
+            fileList: files,
+            filePaths: files.map((f) => folder + f),
+        },
+        "t",
+    );
+    const detail = await handleResponse(
+        payload,
+        item,
+        helper.getServerConfig(),
+    );
+    assert.deepEqual(
+        requests,
+        files.map(
+            (f) =>
+                "http://localhost:8890/translatedFile/" + encodeURIComponent(f),
+        ),
+    );
+    assert.deepEqual(
+        imports,
+        files.map((f) => f.slice(0, -4)),
+    );
+    assert.match(
+        detail,
+        /operation-reader-opened.*"count":1.*operation-reader-failed.*"count":1/,
+    );
+});
+
 test("download retries never repeat Zotero imports or try an unrelated local result", async () => {
     const { helper, localFile } = harness(async () => ({}));
     helper.RETRY_DELAY = 0;
@@ -2021,6 +2081,9 @@ test("component status separates old Server features from engine readiness", asy
         ["warmup-error", "components-assets"],
         ["environment-error", "components-dependency"],
         ["checking", "components-checking"],
+        ["assets", "components-preparing"],
+        ["layout", "components-layout"],
+        ["layout-error", "components-layout-error"],
         ["constructor", "components-unknown"],
     ]) {
         const health = await check({
@@ -2649,11 +2712,11 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     assert.equal(submittedTasks[0].engine, "pdf2zh_next");
     assert.equal(prefs.engine, "omni_paper");
 
-    // Bilingual compare while engine === "omni_paper" (even with targetLang="ja" outside OmniPaper's 6 targets!)
-    // preserves raw targetLang="ja" instead of blanking it via omniTarget("ja") -> ""
+    // Bilingual compare while engine === "omni_paper" (even with targetLang="ru" outside OmniPaper's supported targets!)
+    // preserves raw targetLang="ru" instead of blanking it via omniTarget("ru") -> ""
     submittedTasks = [];
     confirmsSeen.length = 0;
-    prefs.targetLang = "ja";
+    prefs.targetLang = "ru";
     selectedItems.splice(0, selectedItems.length, originalPdf as any);
     confirmAnswer = false;
     await helper.processWorker("compare", false);
@@ -2666,10 +2729,10 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     assert.equal(submittedTasks.length, 1);
     assert.equal(submittedTasks[0].endpoint, "compare");
     assert.equal(submittedTasks[0].engine, "pdf2zh_next");
-    assert.equal(submittedTasks[0].targetLang, "ja");
+    assert.equal(submittedTasks[0].targetLang, "ru");
     assert.equal(prefs.engine, "omni_paper");
 
-    // Translate while engine === "omni_paper" and targetLang="ja" offers 1-click pdf2zh_next fallback when local PDF exists,
+    // Translate while engine === "omni_paper" and targetLang="ru" offers 1-click pdf2zh_next fallback when local PDF exists,
     // and alerts omni-target when no local PDF attachment exists
     submittedTasks = [];
     confirmsSeen.length = 0;
@@ -2681,7 +2744,7 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     assert.match(confirmsSeen[0], /omni-fallback-pdf2zh/);
     assert.equal(submittedTasks.length, 1);
     assert.equal(submittedTasks[0].engine, "pdf2zh_next");
-    assert.equal(submittedTasks[0].targetLang, "ja");
+    assert.equal(submittedTasks[0].targetLang, "ru");
     assert.equal(submittedTasks[0].mono, "true");
     assert.equal(submittedTasks[0].noMono, "false");
     assert.equal(submittedTasks[0].itemId, 202);
@@ -2834,7 +2897,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
             requests.push(action);
             const data = JSON.parse(String(options.body || "{}"));
             if (action === "session")
-                return Response.json({ proof: pair.proof });
+                return Response.json({ proof: pair.proof, nextServices: true });
             if (action === "preview") {
                 assert.deepEqual(data, { arxiv: "1706.03762v3" });
                 if (mode === "timeout") throw new Error("network");
@@ -2851,7 +2914,10 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
                 });
             }
             if (action === "translate") {
-                assert.equal(data.api.apiKey, "openailiked");
+                if (config.next_service === "hybrid-free") {
+                    assert.equal(data.api.apiKey, "");
+                    assert.equal(data.api.service, "hybrid-free");
+                } else assert.equal(data.api.apiKey, "openailiked");
                 assert.equal(data.bilingual, true);
                 job = data.job;
                 if (mode === "rejected")
@@ -2886,6 +2952,14 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
     available = true;
     config.next_service = "hybrid-free";
     await helper.processWorker("translate");
+    assert.deepEqual(requests, [
+        "session",
+        "preview",
+        "translate",
+        "result",
+        "translated.pdf",
+    ]);
+    requests.length = 0;
     config.next_service = "openailiked";
     await helper.processWorker("compare");
     pair.port = 8891;
@@ -2895,7 +2969,6 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
     assert.deepEqual(uploads, [
         "openailiked",
         "openailiked",
-        "hybrid-free",
         "openailiked",
         "openailiked",
     ]);

@@ -23,7 +23,7 @@
 
 📝 **Other Languages:** [English](./i18n/README.en.md) | [日本語](./i18n/README.ja.md) | [한국어](./i18n/README.ko.md) | [Italiano](./i18n/README.it.md) | [Français](./i18n/README.fr.md)
 
-**4.4.1 支持在 pdf2zh_next 中优先使用 [OmniPaper](#omnipaper) 翻译有 LaTeX 源码的 arXiv 论文。请[同时更新插件与 Server](#update)。**
+**4.4.2 为 [OmniPaper](#omnipaper) 增加免费翻译服务和多语言排版，改进 TeX 宏包安装和 Windows 环境自检。请[同时更新插件与 Server](#update)。**
 
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
 
@@ -154,9 +154,11 @@ OmniPaper 从 arXiv 获取论文的 LaTeX 源码，翻译后重新编译成 PDF�
 
 在 **pdf2zh_next** 设置中可勾选「arXiv 论文有 LaTeX 源码时优先使用 OmniPaper」。默认关闭。开启后逐篇判断，找不到可用源码或当前翻译服务不兼容时，仍用 pdf2zh_next。
 
-1. 在 **设置 → PDF2zh** 中选择 **OmniPaper**，指定翻译服务。需要上下对照时，勾选「段落双语对照」。
+1. 在 **设置 → PDF2zh** 中选择 **OmniPaper**。可直接选 Hybrid Free、Bing、哔哩哔哩等免费服务，也可复用已配置的翻译服务。需要上下对照时，勾选「段落双语对照」。
 2. 右键论文条目或附件，选择「用 OmniPaper 翻译 arXiv 论文」。未识别到论文时，可输入 arXiv 编号或链接。
 3. 首次使用会优先检测本机 TeX。若未安装，按任务面板提示安装 TinyTeX 即可，无需另装 Docker。Linux 还需安装 `bubblewrap`。
+
+中文正文默认使用宋体，可在插件设置中切换为黑体或霞鹜文楷。日文和韩文自动匹配字体。
 
 默认生成单语译文。开启段落双语后，每段原文下方紧跟译文，标题、图片和图注只保留一份。译文会自动添加到原条目下。
 
@@ -435,12 +437,10 @@ docker compose up -d
 
 ### 关于环境与启动报错
 
-- **【🔥高频问题】Q：Windows 提示「动态链接库 (DLL) 初始化例程失败」，装了 `vc_redist.x64.exe` 依然报错，怎么办？**
+- **Q：Windows 加载 ONNX Runtime 时出现 `0xC0000005` 或 DLL 初始化失败？**
   - **A**：
-    - 这通常是缺少 x86 或其他版本的 Visual C++ 运行库（仅 Windows 问题），建议把下面三个都装上（QQ 群文件里也有）：
-      - [VC_redist.x86.exe](https://aka.ms/vs/17/release/vc_redist.x86.exe)（32 位版本）
-      - [VC_redist.x15.x64.exe](https://aka.ms/vs/16/release/vc_redist.x64.exe)（64 位，2015–2019）
-      - [VC_redist.x17.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)（64 位，2015–2022）
+    - 如果本次故障模块为系统目录中的 `MSVCP140.dll`，请按 Python 架构更新或修复 [微软 Visual C++ v14 运行库](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist)。多数 Windows 用户使用 [x64 版](https://aka.ms/vc14/vc_redist.x64.exe)。按安装程序提示重启后，重新启动 Server。
+    - 自检通过即可翻译。若仍失败，请提供本次日志中 `[layout]` 的检查阶段、故障模块和版本。
     - 如果终端最后几行报错明确指向旧环境里的 `onnx`，检查一下对应虚拟环境：`pdf2zh` 对应 `zotero-pdf2zh-venv`，`pdf2zh_next` 对应 `zotero-pdf2zh-next-venv`（也可以把报错连同你用的是 uv 还是 conda 发给 AI 处理）。
     - 另有群友分享的参考方法：<img src="./images/onnx-solution.png" alt="onnx 参考方法" width="120" />
 

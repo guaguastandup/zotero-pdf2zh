@@ -164,7 +164,7 @@ python manage_packages.py status
   ```shell
   python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0.x.x-win64/pdf2zh/pdf2zh.exe"
   ```
-  如遇 DLL 报错请安装 [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
+  如遇 DLL 报错，请参阅 [Windows 环境排查](./faq/environment.md)。
 
 ---
 

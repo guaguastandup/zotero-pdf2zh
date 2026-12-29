@@ -270,6 +270,20 @@
           <label
             >接口预设<select id="preset">
               <option value="deepseek">DeepSeek</option>
+              <optgroup label="Free">
+                <option value="hybrid-free">Hybrid Free</option>
+                <option value="index-translate">Bilibili Index-Translate</option>
+                <option value="bing">Bing Edge</option>
+              </optgroup>
+              <option value="deepl">DeepL</option>
+              <option value="tencent">Tencent</option>
+              <option value="azure">Azure Translator</option>
+              <option value="azure-openai">Azure OpenAI</option>
+              <option value="anythingllm">AnythingLLM</option>
+              <option value="dify">Dify</option>
+              <option value="claudecode">Claude Code</option>
+              <option value="opencode-go">OpenCode Go</option>
+              <option value="qwen-mt">Qwen-MT</option>
               <option value="openai">OpenAI</option>
               <option value="gemini">Google Gemini</option>
               <option value="siliconflow">SiliconFlow · 硅基流动</option>
@@ -285,11 +299,11 @@
             </select></label
           >
           <label
-            >OpenAI 兼容接口<input id="url" value="https://api.deepseek.com/v1" spellcheck="false"
+            ><span id="urlLabel">OpenAI 兼容接口</span><input id="url" value="https://api.deepseek.com/v1" spellcheck="false"
           /></label>
         </div>
         <div class="row">
-          <label>模型<input id="model" value="deepseek-v4-flash" spellcheck="false" /></label
+          <label><span id="modelLabel">模型</span><input id="model" value="deepseek-v4-flash" spellcheck="false" /></label
           ><label
             >API Key<input id="key" type="password" autocomplete="off" placeholder="仅本次使用"
           /></label>
@@ -302,12 +316,20 @@
               <option value="fr">Français</option>
               <option value="de">Deutsch</option>
               <option value="es">Español</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="it">Italiano</option>
+              <option value="pt">Português</option>
+              <option value="pt-BR">Português (Brasil)</option>
+              <option value="nl">Nederlands</option>
+              <option value="sv">Svenska</option>
               <option value="en">English</option>
             </select></label
           >
           <label>中文字体<select id="omniFont">
-              <option value="sans">Omni Paper Sans SC</option>
-              <option value="serif">Omni Paper Serif SC</option>
+              <option value="serif">宋体 · Omni Paper Serif SC</option>
+              <option value="sans">黑体 · Omni Paper Sans SC</option>
+              <option value="kai">霞鹜文楷 · LXGW WenKai</option>
             </select></label>
           <label><input type="checkbox" id="omniBilingual" /> 双语对照（原文在上，译文在下）</label>
           <label
@@ -422,7 +444,7 @@
         <progress value="0" max="1" id="bar"></progress>
         <div id="info"></div>
         <div class="actions">
-          <button id="setupTex" hidden></button><button id="pause" hidden>暂停</button><button id="resume" hidden>继续</button
+          <button id="recheck" hidden></button><button id="setupTex" hidden></button><button id="pause" hidden>暂停</button><button id="resume" hidden>继续</button
           ><button id="stop" hidden>立即停止</button>
           <button id="refresh">刷新</button>
         </div>
@@ -494,6 +516,11 @@
         "双语对照（原文在上，译文在下）": "Bilingual paragraphs (original above translation)",
         英语译为: "Translate English into",
         简体中文: "Simplified Chinese",
+        日本語: "Japanese",
+        한국어: "Korean",
+        "宋体 · Omni Paper Serif SC": "Serif · Omni Paper Serif SC",
+        "黑体 · Omni Paper Sans SC": "Sans · Omni Paper Sans SC",
+        "霞鹜文楷 · LXGW WenKai": "LXGW WenKai",
         繁體中文: "Traditional Chinese",
         翻译范围: "Scope",
         "试译前 3 段": "Preview 3 passages",
@@ -690,6 +717,8 @@
       transport_missing: tr("缺少 httpx。请使用新版 Start-Server 重启后继续任务。", "Missing httpx. Restart via the updated Start-Server and resume."),
       native_eps_unavailable: tr("原稿使用 EPS 插图，需安装本地 Ghostscript 或将插图转为 PDF。", "Install Ghostscript or convert EPS figures to PDF."),
       native_eps_failed: tr("无法转换 EPS 插图，请检查插图或改用 PDF。", "Failed to convert an EPS figure. Check the file or use PDF."),
+      next_environment: tr("请检查 Server 的 pdf2zh_next 环境及所选服务依赖。","Check the Server pdf2zh_next environment and provider dependencies."),
+      next_config: tr("请检查所选服务的参数或本地客户端。","Check provider settings or the local client."),
       hymt_memory: tr("本地混元内存不足。请释放内存后继续任务。", "Free memory and resume Hy-MT3."),
       hymt_unavailable: tr("本地混元未启用，请使用配套 Server。", "Local Hy-MT3 needs the matching Server."),
       hymt_runtime: tr("本地混元 llama.cpp 运行包下载失败，请检查网络连接后重试。", "Failed to download the local Hy-MT3 runtime. Check network access and retry."),
@@ -719,10 +748,12 @@
         "排版失败，请检查 LaTeX 环境。",
         "Typesetting failed. Check LaTeX.",
       ),
+      native_setup_failed: tr("TinyTeX 安装未完成，请检查网络与可用空间后重试。", "TinyTeX installation failed. Check network and available space."),
       native_timeout: tr("排版超时", "Typesetting timed out"),
     };
     const labels = {
       queued: tr("排队中", "Queued"),
+      pdf_fallback: tr("已选择 pdf2zh_next", "Switched to pdf2zh_next"),
       running: tr("翻译中", "Translating"),
       pausing: tr("正在暂停", "Pausing"),
       paused: tr("已暂停", "Paused"),
@@ -818,16 +849,48 @@
       $("preset").value = found ? found[0] : "custom";
       syncKeyHint();
     }
+    const freeServices = new Set(["hybrid-free","bing","index-translate"]);
+    const nextServices = new Set([...freeServices,"deepl","tencent","azure","azure-openai","anythingllm","dify","claudecode","opencode-go","qwen-mt"]);
+    function serviceFields() {
+      const id = $("preset").value;
+      const native = nextServices.has(id);
+      const free = freeServices.has(id);
+      $("url").parentElement.hidden = free || ["deepl","tencent","claudecode"].includes(id);
+      $("key").parentElement.hidden = free || id === "claudecode";
+      $("model").parentElement.hidden = free || ["deepl","azure","dify","anythingllm"].includes(id);
+      $("model").type = id === "tencent" ? "password" : "text";
+      $("model").autocomplete = "off";
+      $("modelLabel").textContent = id === "tencent" ? "Secret ID" : tr("模型","Model");
+      $("urlLabel").textContent = native ? "API URL" : tr("OpenAI 兼容接口","OpenAI-compatible endpoint");
+      $("thinking").closest("details").hidden = native;
+    }
     $("preset").onchange = () => {
+      $("key").value = "";
+      const id = $("preset").value;
+      if ($("model").type === "password") $("model").value = "";
+      serviceFields();
+      if (nextServices.has(id)) {
+        $("model").value = id==="claudecode"?"sonnet":id==="qwen-mt"?"qwen-mt-plus":"";
+        $("url").value = id==="opencode-go"?"https://opencode.ai/inference/go/openai/v1":id==="qwen-mt"?presets.dashscope[0]:"";
+        syncKeyHint();
+        return;
+      }
+      if ($("preset").value === "custom") {
+        $("model").value = "";
+        $("url").value = "";
+      }
       const entry = presets[$("preset").value];
       if (!entry) return;
       const [nextUrl, nextModel] = entry;
       $("url").value = nextUrl;
       const curModel = $("model").value.trim();
-      if (!curModel || presetModels.has(curModel)) $("model").value = nextModel;
+      if (!curModel || presetModels.has(curModel) || curModel==="sonnet" || curModel==="qwen-mt-plus") $("model").value = nextModel;
       syncKeyHint();
     };
-    $("url").oninput = syncPresetFromUrl;
+    $("url").oninput = () => {
+      if (!nextServices.has($("preset").value)) syncPresetFromUrl();
+      else syncKeyHint();
+    };
     $("hyLabel").textContent = tr("本地混元 Hy-MT3（首次下载约 2 GB）", "Local Hy-MT3 (~2 GB on first use)");
     $("hyLocal").onchange = () => {
       for (const id of ["preset","url","key","model","thinking","length","lengthField","top_p","temperature","effort"])
@@ -836,6 +899,13 @@
     };
     function model() {
       if ($("hyLocal").checked) return {provider:"hymt-local"};
+      const service = $("preset").value;
+      if (nextServices.has(service)) {
+        const api = {provider:"pdf2zh_next", service};
+        if (freeServices.has(service)) return api;
+        return {...api, apiUrl:$("url").value.trim(), apiKey:$("key").value.trim(),
+          ...(service==="tencent"?{secretId:$("model").value.trim()}:{model:$("model").value.trim()})};
+      }
       const extraData = {},
         mode = $("thinking").value;
       if (mode === "enabled" || mode === "disabled") extraData.thinking = mode;
@@ -1067,13 +1137,23 @@
     function syncFormFromTask(r) {
       if (ticket || $("key").value || syncedJob === job) return;
       syncedJob = job;
-      $("omniFont").value = r.font === "serif" ? "serif" : "sans";
+      $("omniFont").value = ["sans", "kai"].includes(r.font) ? r.font : "serif";
       $("omniBilingual").checked = r.bilingual === true;
       if (!["paused", "stopped", "interrupted", "failed", "review"].includes(r.state)) return;
       $("hyLocal").checked = Boolean(r.localModel);
       if (r.target && Array.from($("target").options).some((o) => o.value === r.target))
         $("target").value = r.target;
-      if (!r.localModel && r.model) {
+      if ($("model").type === "password") $("model").value = "";
+      if (nextServices.has(r.nextService)) {
+        $("preset").value = r.nextService;
+        $("preset").onchange();
+        if (r.model && r.model !== r.nextService) $("model").value = r.model;
+      } else if (!r.localModel && r.model) {
+        if (nextServices.has($("preset").value)) {
+          $("preset").value = "custom";
+          $("url").value = "";
+          serviceFields();
+        }
         $("model").value = r.model;
         const low = r.model.toLowerCase();
         const inferred =
@@ -1116,7 +1196,18 @@
       metrics();
       const s = r.state;
       const compileOnly = s === "compile_failed" || Boolean(r.compileOnly);
-      $("state").textContent = r.preflight && s === "running"
+      const firstSetup = r.canRecheck && r.texSetup === "idle" && r.error !== "native_setup_failed";
+      $("state").textContent = firstSetup
+        ? tr("首次使用，等待准备 TeX", "First use · TeX setup required")
+        : r.installing
+        ? tr("正在准备排版环境", "Preparing TeX") + (r.installation?.percent != null ? " · " + r.installation.percent + "%" : "")
+        : r.checkOnly && r.running
+        ? tr("正在检查原文排版", "Checking original typesetting")
+        : r.checkedOnly && s === "paused"
+        ? tr("排版检查通过，等待继续翻译", "Layout check passed. Ready to resume.")
+        : r.canRecheck
+        ? tr("已暂停，原文排版未通过", "Paused. Original typesetting failed.")
+        : r.preflight && s === "running"
         ? tr("正在试排原稿，尚未调用模型", "Checking original LaTeX before model requests")
         : s === "pausing"
           ? tr("正在暂停（等待在途请求返回）", "Pausing (finishing in-flight requests)")
@@ -1141,15 +1232,20 @@
         tr(" · 等待返回 ", " · In flight ") +
         r.pending.length +
         tr(" 段", " passages");
-      $("pause").hidden = !["running", "queued", "pausing"].includes(s);
+      $("pause").hidden = r.checkOnly || !["running", "queued", "pausing"].includes(s);
       $("pause").disabled = s === "pausing";
       $("pause").textContent = s === "pausing" ? tr("正在暂停…", "Pausing…") : tr("暂停", "Pause");
       $("stop").hidden = !r.running;
       $("stop").disabled = s === "stopping";
       $("stop").textContent = s === "stopping" ? tr("正在停止…", "Stopping…") : tr("立即停止", "Stop now");
       $("setupTex").hidden = !r.texSetup || ["disabled", "ready", "bubblewrap"].includes(r.texSetup);
-      $("setupTex").textContent = tr("自动安装 TinyTeX（约 150–270 MB）", "Install TinyTeX (150–270 MB)");
-      $("resume").hidden = ![
+      $("setupTex").textContent = r.canRecheck
+        ? tr("安装 TinyTeX 并检查排版（约 150–270 MB）", "Install TinyTeX and check layout (150–270 MB)")
+        : tr("自动安装 TinyTeX（约 150–270 MB）", "Install TinyTeX (150–270 MB)");
+      $("recheck").hidden = !r.canRecheck || r.checkedOnly;
+      $("recheck").textContent = tr("仅检查排版", "Check layout only");
+      if (r.checkedAt) $("info").textContent += "\n" + tr("上次排版检查 ", "Last check ") + new Date(1000 * r.checkedAt).toLocaleString();
+      $("resume").hidden = firstSetup || ![
         "paused",
         "stopped",
         "interrupted",
@@ -1162,7 +1258,7 @@
           ? tr("重试 PDF 排版（仅重试排版，不重新请求模型）", "Retry PDF compilation (no model requests)")
           : s === "review"
             ? tr("继续（可能再次计费）", "Resume (may incur charges)")
-            : tr("继续", "Resume");
+            : tr("继续翻译", "Resume translation");
       $("clear").hidden = !["sample", "complete"].includes(s);
       $("segments").hidden = !r.total || s === "complete";
       const cfg = r.options;
@@ -1197,7 +1293,12 @@
           (errors[v.reason] || v.reason) +
           (v.uncertain ? tr(" · 计费未知", " · Billing unknown") : ""),
       );
-      if (r.missingFile) {
+      if (r.checkOnly || s === "pdf_fallback") {
+        // The last failure stays in storage until the new check finishes.
+      } else if (firstSetup) {
+        lines.push(tr("未找到可用的 TeX。点击上方安装按钮后会自动检查这篇论文，确认继续后才开始翻译。",
+          "No usable TeX found. Install above to check this paper. Translation waits for your confirmation."));
+      } else if (r.missingFile) {
         lines.unshift(tr("论文排版缺少文件 ", "Missing TeX file for this paper: ") + r.missingFile);
         if (s === "failed" && r.done === 0)
           lines.push(tr("原稿试排未通过，本次未调用模型。", "Source check failed before any model requests."));
@@ -1228,14 +1329,15 @@
             "Progress saved. Resuming resends missing requests only.",
           ),
         );
-      if (s === "paused")
+      if (s === "paused" && !r.checkedOnly)
         lines.push(
           tr(
             "任务已安全暂停，已完成译文均已保存。",
             "Task paused safely. All completed passages are saved.",
           ),
         );
-      $("issues").className = ["compile_failed", "review", "paused", "pausing", "interrupted"].includes(s)
+      $("issues").setAttribute("role", firstSetup || r.checkedOnly ? "status" : "alert");
+      $("issues").className = firstSetup || ["compile_failed", "review", "paused", "pausing", "interrupted"].includes(s)
         ? "warn"
         : "";
       $("issues").textContent = lines.join("\n");
@@ -1299,7 +1401,7 @@
       }
       const limit = Number($("limit").value);
       if (
-        !limit && !$("hyLocal").checked &&
+        !limit && !$("hyLocal").checked && !freeServices.has($("preset").value) &&
         !confirm(
           tr(
             "将提交全文给所选模型，可能产生费用。确认继续？",
@@ -1339,9 +1441,18 @@
       await historyList();
       await poll();
     });
+    $("recheck").onclick = busy(async () => {
+      const id = job;
+      await api("recheck", {job: id, revision: state.revision});
+      if (job === id) await poll();
+    });
     $("setupTex").onclick = busy(async () => {
       const id = job, revision = state.revision;
       let result = await api("tex-setup", {job: id, revision, start:true});
+      if (result.stage === "checking") {
+        if (job === id) await poll();
+        return;
+      }
       while (["download","fonts","extract"].includes(result.stage)) {
         if (job !== id || state.revision !== revision) return;
         say(result.stage === "extract" ? tr("正在解压 TinyTeX…", "Extracting TinyTeX…") :

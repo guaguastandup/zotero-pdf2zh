@@ -110,7 +110,8 @@ def has_missing_cjk_glyph(log_bytes: bytes) -> bool:
     for match in re.finditer(rb"Missing character: There is no .*?\(U\+([0-9A-Fa-f]{4,6})\)", log_bytes):
         cp = int(match[1], 16)
         if (
-            0x2E80 <= cp <= 0x303F
+            0x2E80 <= cp <= 0x30FF
+            or 0xAC00 <= cp <= 0xD7A3
             or 0x3400 <= cp <= 0x4DBF
             or 0x4E00 <= cp <= 0x9FFF
             or 0xF900 <= cp <= 0xFAFF

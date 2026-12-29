@@ -61,6 +61,25 @@ const defaults = new Map([
     ["xinference", "http://127.0.0.1:9997/v1"],
 ]);
 
+// Never reinterpret a retired free selection as a saved paid profile.
+export function excludedOmniService(service?: string) {
+    return ["siliconflowfree", "google"].includes(
+        service?.trim().toLowerCase() || "",
+    );
+}
+export const omniFree = new Map([
+    ["hybrid-free", "Hybrid Free"],
+    ["index-translate", "Bilibili Index-Translate"],
+    ["bing", "Bing Edge"],
+]);
+export function omniLabel(api: LLMApiData) {
+    return (
+        omniFree.get(api.service === "bing-edge" ? "bing" : api.service) ||
+        (api.service === "tencent" || !api.model
+            ? api.service
+            : api.service + " · " + api.model)
+    );
+}
 export function omniApi(api?: LLMApiData | null) {
     if (api?.service === "hymt-local")
         return {
@@ -70,7 +89,60 @@ export function omniApi(api?: LLMApiData | null) {
             apiKey: "",
             extraData: {},
         };
-    if (!api?.activate || !api.model?.trim()) return;
+    if (!api?.activate || excludedOmniService(api.service)) return;
+    const service = api.service;
+    if (omniFree.has(service) || service === "bing-edge")
+        return {
+            provider: "pdf2zh_next",
+            service,
+            model: service,
+            apiUrl: "",
+            apiKey: "",
+            extraData: {},
+        };
+    if (
+        [
+            "deepl",
+            "tencent",
+            "azure",
+            "azure-openai",
+            "dify",
+            "anythingllm",
+            "claudecode",
+        ].includes(service)
+    ) {
+        const apiKey = service === "claudecode" ? "" : api.apiKey?.trim() || "";
+        const apiUrl = api.apiUrl?.trim() || "";
+        if (service !== "claudecode" && !apiKey) return;
+        if (["tencent", "azure-openai"].includes(service) && !api.model?.trim())
+            return;
+        if (
+            ["azure", "azure-openai", "dify", "anythingllm"].includes(
+                service,
+            ) &&
+            !apiUrl
+        )
+            return;
+        return {
+            provider: "pdf2zh_next",
+            service,
+            apiKey,
+            apiUrl,
+            model:
+                service === "claudecode"
+                    ? api.model?.trim() || "sonnet"
+                    : service === "azure-openai"
+                      ? api.model.trim()
+                      : service,
+            ...(service === "tencent" ? { secretId: api.model.trim() } : {}),
+            nextOptions: {
+                azure_openai_api_version:
+                    api.extraData?.azure_openai_api_version,
+            },
+            extraData: {},
+        };
+    }
+    if (!api.model?.trim()) return;
     if (
         !defaults.has(api.service) &&
         api.apiType !== "openai-compatible" &&
@@ -162,7 +234,22 @@ export function omniApi(api?: LLMApiData | null) {
         effort
     )
         extraData.reasoning_effort = effort;
-    return { apiUrl, apiKey, model: api.model.trim(), extraData };
+    return {
+        apiUrl,
+        apiKey,
+        model: api.model.trim(),
+        extraData,
+        ...(["qwen-mt", "opencode-go"].includes(service)
+            ? {
+                  provider: "pdf2zh_next",
+                  service,
+                  nextOptions: {
+                      ali_domains: fields.ali_domains,
+                      go_reasoning: fields.go_reasoning,
+                  },
+              }
+            : {}),
+    };
 }
 
 export function omniService(
@@ -170,6 +257,17 @@ export function omniService(
     selected: string,
     preferred: string[],
 ) {
+    const route = selected || preferred[0];
+    if (excludedOmniService(route)) return;
+    if (omniFree.has(route) || route === "bing-edge")
+        return {
+            service: route,
+            model: route,
+            activate: true,
+            key: "",
+            apiKey: "",
+            apiUrl: "",
+        } as LLMApiData;
     if (selected === "hymt-local")
         return {
             service: selected,
@@ -182,6 +280,18 @@ export function omniService(
     const active = apis.filter(
         (api) => api.service !== "hymt-local" && !!omniApi(api),
     );
+    if (
+        selected === "claudecode" &&
+        !active.some((a) => a.service === selected)
+    )
+        return {
+            service: selected,
+            model: "sonnet",
+            activate: true,
+            key: "",
+            apiKey: "",
+            apiUrl: "",
+        } as LLMApiData;
     if (selected) return active.find((api) => api.service === selected);
     for (const service of preferred) {
         const match = active.find((api) => api.service === service);
@@ -194,7 +304,21 @@ export function omniTarget(target: string) {
     const lang = target.trim().toLowerCase();
     if (["zh", "zh-cn", "zh-hans"].includes(lang)) return "zh-CN";
     if (["zh-tw", "zh-hant"].includes(lang)) return "zh-TW";
-    return ["en", "fr", "de", "es"].includes(lang) ? lang : "";
+    if (lang === "pt-br") return "pt-BR";
+    return [
+        "en",
+        "fr",
+        "de",
+        "es",
+        "ja",
+        "ko",
+        "it",
+        "pt",
+        "nl",
+        "sv",
+    ].includes(lang)
+        ? lang
+        : "";
 }
 
 export type OmniControls = {
@@ -208,8 +332,14 @@ type Task = {
     running: boolean;
     bilingual?: boolean;
     preflight?: boolean;
+    checkOnly?: boolean;
+    checkedOnly?: boolean;
+    canRecheck?: boolean;
+    canFallback?: boolean;
+    installation?: { stage: string; percent?: number };
     compileOnly?: boolean;
     texSetup?: string;
+    installing?: boolean;
     missingFile?: string;
     error?: string;
     done: number;
@@ -246,7 +376,8 @@ type Options = {
     retry?: { job: string; revision: number; compileOnly: boolean };
     offer?: (
         retry: NonNullable<Options["retry"]>,
-        setup?: (notice: (value: string) => void) => Promise<void>,
+        setup?: (notice: (value: string) => void) => Promise<string>,
+        fallback?: () => Promise<void>,
     ) => void;
     remember?: (job: string) => void;
     confirm?: (message: string) => boolean;
@@ -255,7 +386,7 @@ type Options = {
 
     arxiv: string;
     target: string;
-    font?: "sans" | "serif";
+    font?: "sans" | "serif" | "kai";
     bilingual?: boolean;
     ignoreCache: boolean;
     glossaryCsv?: string;
@@ -340,13 +471,37 @@ export async function translateArxiv({
             host.clearTimeout(timeout);
         }
     }
+    async function sessionRequest() {
+        // Retry only the initial read-only handshake during loopback startup.
+        const start = Date.now();
+        for (let attempt = 0; ; attempt++) {
+            try {
+                const response = await request("/api/omni-paper/session");
+                if (
+                    response.status !== 503 ||
+                    attempt >= 2 ||
+                    Date.now() - start >= 2000
+                )
+                    return response;
+            } catch (err) {
+                if (attempt >= 2 || Date.now() - start >= 2000) throw err;
+            }
+            await new Promise((resolve) =>
+                host.setTimeout(resolve, 350 * (attempt + 1)),
+            );
+        }
+    }
     async function call(action: string, body?: object) {
-        const response = await request("/api/omni-paper/" + action, body);
+        const response =
+            action === "session" && !body
+                ? await sessionRequest()
+                : await request("/api/omni-paper/" + action, body);
         const data = (await response.json().catch(() => null)) as unknown as
             | ({
                   error?: string;
                   reason?: string;
                   proof?: string;
+                  nextServices?: boolean;
                   stage: string;
                   percent: number;
                   native?: boolean;
@@ -359,14 +514,19 @@ export async function translateArxiv({
               } & Task)
             | null;
         if (!response.ok || !data) {
-            if (data?.error === "missing" && action === "result") {
-                remember?.("");
+            if (
+                response.status === 404 &&
+                data?.error === "missing" &&
+                action === "result"
+            ) {
                 throw failure("missing");
             }
             if (data?.error === "paper_pdf_only") throw failure("pdf-only");
             if (data?.error === "paper_plain_tex") throw failure("plain-tex");
             if (data?.error === "hymt_unavailable") throw failure("hy-error");
             if (data?.error === "profile") throw failure("profile");
+            if (data?.error === "api" && response.status === 400)
+                throw failure("api");
             if (data?.error === "settings") throw failure("settings");
             if (data?.error === "storage") throw failure("storage");
             if (response.status === 409) throw failure("busy");
@@ -386,8 +546,14 @@ export async function translateArxiv({
         return data;
     }
     try {
-        if ((await call("session")).proof !== pair.proof)
-            throw failure("offline");
+        const session = await call("session");
+        if (session.proof !== pair.proof) throw failure("offline");
+        if (
+            api?.provider === "pdf2zh_next" &&
+            !session.nextServices &&
+            !retry?.compileOnly
+        )
+            throw failure("update-server");
     } catch (error) {
         if (automatic && !previous && !retry)
             throw new OmniSourceUnavailable("session");
@@ -401,7 +567,7 @@ export async function translateArxiv({
     let job = previous && /^[a-f0-9]{40}$/.test(previous) ? previous : "";
     if (retry && (!job || retry.job !== job)) throw failure("missing");
     const recovering = !!job;
-    if (!job) {
+    async function submitNew() {
         const preview = await call("preview", { arxiv }).catch((err) => {
             if (automatic)
                 throw new OmniSourceUnavailable(
@@ -439,6 +605,7 @@ export async function translateArxiv({
         try {
             const payload: Record<string, unknown> = {
                 ticket,
+                ...(automatic ? { allowPdfFallback: true } : {}),
                 target,
                 font,
                 bilingual,
@@ -472,7 +639,9 @@ export async function translateArxiv({
                 throw error;
             }
         }
+        return true;
     }
+    if (!job && !(await submitNew())) return;
     let result: Task;
     let first = recovering,
         failures = 0;
@@ -483,11 +652,19 @@ export async function translateArxiv({
             result = await call("result", { job });
             failures = 0;
         } catch (err) {
-            if (
-                ++failures >= 4 ||
-                (err as Error).message === text("omni-missing")
-            )
-                throw err;
+            if ((err as { omniReason?: string })?.omniReason === "missing") {
+                // A different Server may still be running the original job.
+                // Never replay a submission, a retry, or a task we already saw.
+                if (!first || retry || failures) throw err;
+                if (!confirm?.(text("omni-restart-missing"))) {
+                    saved?.(text("omni-missing"));
+                    return;
+                }
+                first = false;
+                if (!(await submitNew())) return;
+                continue;
+            }
+            if (++failures >= 4) throw err;
             await sleep();
             continue;
         }
@@ -495,9 +672,17 @@ export async function translateArxiv({
         if (r.job !== job || !r.state) throw failure("interrupted");
         const compileOnly = r.state === "compile_failed" || !!r.compileOnly;
         const preflightFailure =
-            r.state === "failed" &&
-            r.done === 0 &&
-            r.error?.startsWith("native_");
+            r.canRecheck ??
+            (r.state === "failed" &&
+                r.done === 0 &&
+                r.usage.requests === 0 &&
+                !r.pending.length &&
+                !Object.keys(r.issues).length &&
+                r.error?.startsWith("native_"));
+        if (r.state === "pdf_fallback") {
+            remember?.("");
+            throw failure("interrupted");
+        }
         if (
             first &&
             retry &&
@@ -510,13 +695,18 @@ export async function translateArxiv({
         if (r.state === "complete") break;
         const stats = r.usage;
         const detail = [
-            r.preflight && r.state === "running"
-                ? text("omni-checking")
-                : r.state === "compiling"
-                  ? text("omni-typeset")
-                  : r.state === "paused" || r.state === "pausing"
-                    ? text("omni-" + r.state)
-                    : "OmniPaper",
+            r.installing
+                ? text("omni-preparing-tex") +
+                  (r.installation?.percent != null
+                      ? " " + r.installation.percent + "%"
+                      : "")
+                : r.checkOnly || (r.preflight && r.state === "running")
+                  ? text("omni-checking")
+                  : r.state === "compiling"
+                    ? text("omni-typeset")
+                    : r.state === "paused" || r.state === "pausing"
+                      ? text("omni-" + r.state)
+                      : "OmniPaper",
             r.done + "/" + r.total,
             ...(r.pending.length ? ["… " + r.pending.length] : []),
             ...(r.options
@@ -550,7 +740,7 @@ export async function translateArxiv({
             });
         };
         const controls: OmniControls = {
-            state: r.state,
+            state: r.checkOnly ? "compiling" : r.state,
             run: async (action) => {
                 if (action === "resume") await resume();
                 else await call(action, { job, revision: r.revision });
@@ -562,24 +752,28 @@ export async function translateArxiv({
             !["disabled", "bubblewrap", "ready"].includes(r.texSetup);
         if (!r.running && first && retry) {
             await resume();
-        } else if (
-            !r.running &&
-            offer &&
-            (compileOnly ||
-                (preflightFailure &&
-                    !["disabled", "bubblewrap"].includes(r.texSetup || "")))
-        ) {
+        } else if (!r.running && offer && (compileOnly || preflightFailure)) {
             const token = { job, revision: r.revision, compileOnly };
+            const firstSetup =
+                !compileOnly &&
+                r.texSetup === "idle" &&
+                r.error !== "native_setup_failed";
             saved?.(
                 [
-                    compileOnly
-                        ? text("omni-compile")
-                        : r.texSetup
-                          ? text("omni-preflight-saved")
-                          : "",
-                    preflightFailure && !r.texSetup
-                        ? text("omni-preflight")
-                        : r.error,
+                    firstSetup
+                        ? text("omni-need-tex")
+                        : compileOnly
+                          ? text("omni-compile")
+                          : r.texSetup
+                            ? text("omni-preflight-saved")
+                            : "",
+                    firstSetup
+                        ? ""
+                        : r.checkedOnly
+                          ? text("omni-checked")
+                          : preflightFailure && !r.texSetup
+                            ? text("omni-preflight")
+                            : r.error,
                     r.missingFile,
                     base + "/paper#" + job,
                 ]
@@ -594,6 +788,46 @@ export async function translateArxiv({
                               ...token,
                               start: true,
                           });
+                          if (status.stage === "checking") {
+                              const revision = token.revision + 1;
+                              notice(text("omni-checking"));
+                              for (;;) {
+                                  const current = await call("result", { job });
+                                  if (
+                                      current.job !== job ||
+                                      current.revision !== revision
+                                  )
+                                      throw failure("interrupted");
+                                  if (!current.running) {
+                                      if (!current.canRecheck)
+                                          throw failure("interrupted");
+                                      token.revision = revision;
+                                      if (current.checkedOnly)
+                                          return text("omni-checked");
+                                      if (
+                                          current.error ===
+                                          "native_setup_failed"
+                                      )
+                                          throw new Error(
+                                              text("omni-install-failed"),
+                                          );
+                                      return [
+                                          text("omni-preflight"),
+                                          current.missingFile,
+                                      ]
+                                          .filter(Boolean)
+                                          .join(" · ");
+                                  }
+                                  if (current.installation?.percent != null)
+                                      notice(
+                                          "TinyTeX " +
+                                              current.installation.percent +
+                                              "%",
+                                      );
+                                  else notice(text("omni-checking"));
+                                  await sleep();
+                              }
+                          }
                           while (
                               ["download", "extract", "fonts"].includes(
                                   status.stage,
@@ -617,6 +851,23 @@ export async function translateArxiv({
                                       " · " +
                                       (status.reason || status.stage),
                               );
+                          // Legacy servers install TeX without verifying this paper.
+                          return text("omni-saved");
+                      }
+                    : undefined,
+                automatic && r.canFallback && preflightFailure && !compileOnly
+                    ? async () => {
+                          const result = await call("pdf-fallback", {
+                              job,
+                              revision: token.revision,
+                          });
+                          if (
+                              result.job !== job ||
+                              result.state !== "pdf_fallback" ||
+                              result.revision !== token.revision + 1
+                          )
+                              throw failure("interrupted");
+                          remember?.("");
                       }
                     : undefined,
             );
@@ -678,6 +929,15 @@ export async function translateArxiv({
             const failureCode = connectionReasons.includes(reason)
                 ? reason.replace("_", "-")
                 : "connect";
+            if (r.error === "next_environment" || r.error === "next_config")
+                throw Object.assign(
+                    failure(
+                        r.error === "next_environment"
+                            ? "next-environment"
+                            : "api",
+                    ),
+                    { omniJob: job },
+                );
             if (r.error === "transport_missing")
                 throw Object.assign(failure("transport"), { omniJob: job });
             if (r.error?.startsWith("hymt_"))
@@ -719,6 +979,7 @@ export async function translateArxiv({
                                           "storage",
                                           "budget",
                                           "rate",
+                                          "timeout",
                                           "auth",
                                           "quota",
                                           "connect",

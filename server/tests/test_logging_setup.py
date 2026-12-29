@@ -81,6 +81,14 @@ class LoggingSetupTests(unittest.TestCase):
             self.assertNotIn("25%", content)
             self.assertIn("50%", content)
 
+    def test_windows_command_quotes_paths_after_redaction(self):
+        from unittest.mock import patch
+        path = r"D:\Test Folder\中文 文献.pdf"
+        args = ["python", path, "--api-key", "hidden value"]
+        with patch("sys.platform", "win32"):
+            self.assertEqual(redact_command(args), f'python "{path}" --api-key ***')
+        self.assertEqual(args[1], path)
+
     def test_redact_command_handles_both_flag_styles(self):
         cmd = [
             "pdf2zh_next",

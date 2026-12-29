@@ -478,3 +478,48 @@ test("Hy-MT3 uses the actual free RAM and commit sample in the dialog", () => {
     assert.doesNotMatch(summary({ ram: "untrusted" }), /untrusted/);
     assert.doesNotMatch(summary(), /MiB/);
 });
+
+test("A native Windows code survives the generic IPC trailer and a successful parent exit", () => {
+    const msg =
+        "Translation subprocess crashed with exit code 3221225477\nError type: SubprocessCrashError";
+    assert.equal(
+        classifyErrorFromText(msg).errorCode,
+        "ENGINE_ACCESS_VIOLATION",
+    );
+    assert.match(
+        presentableError(msg, {
+            exitCode: 0,
+            errorCode: "ENGINE_SUBPROCESS_CRASHED",
+        }),
+        /0xC0000005/,
+    );
+    assert.doesNotMatch(
+        presentableError("IPCError", {
+            errorCode: "ENGINE_SUBPROCESS_CRASHED",
+        }),
+        /内存|杀毒|拦截/,
+    );
+});
+
+test("Only a matching system MSVCP fault gets a fixed Microsoft link", () => {
+    const message = (override: Record<string, unknown>) =>
+        presentableError("", {
+            errorCode: "LAYOUT_ORT_CRASH",
+            windowsRuntime: {
+                module: "MSVCP140.dll",
+                version: "14.36.32532.0",
+                location: "system",
+                arch: "x64",
+                ...override,
+            },
+        });
+    assert.match(message({}), /14\.36\.32532\.0/);
+    assert.match(message({}), /https:\/\/aka\.ms\/vc14\/vc_redist\.x64\.exe/);
+    for (const override of [
+        { module: "unknown.dll" },
+        { location: "package" },
+        { arch: "bad" },
+    ]) {
+        assert.doesNotMatch(message(override), /aka\.ms/);
+    }
+});

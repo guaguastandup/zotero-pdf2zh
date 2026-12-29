@@ -72,6 +72,28 @@ const opts = {
     choose: () => undefined,
     ignoreCache: false,
 };
+test("Startup retries only session GET and never duplicates preview", async (t) => {
+    const calls: string[] = [];
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, init: RequestInit) => {
+            calls.push(init.method + " " + url.split("/").pop());
+            if (calls.length === 1) throw new TypeError("connection refused");
+            if (calls.length === 2) return Response.json({}, { status: 503 });
+            if (calls.length === 3)
+                return Response.json({ proof: opts.pair.proof });
+            return Response.json({}, { status: 503 });
+        },
+    );
+    await assert.rejects(translateArxiv(opts), /omni-source/);
+    assert.deepEqual(calls, [
+        "GET session",
+        "GET session",
+        "GET session",
+        "POST preview",
+    ]);
+});
 test("An unrelated listener never receives model credentials", async (t) => {
     const mock = t.mock.method(globalThis, "fetch", async () =>
         Response.json({ proof: "wrong" }),
@@ -122,6 +144,62 @@ test("Forward reasoning preferences without forwarding unrelated fields", () => 
             max_completion_tokens: 512,
         },
     );
+});
+test("A missing old job requires consent and never replays a newly submitted job", async (t) => {
+    const actions: string[] = [],
+        remembered: string[] = [];
+    const oldJob = "1".repeat(40),
+        newJob = "2".repeat(40);
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+        const action = url.split("/").pop()!;
+        actions.push(action);
+        if (action === "session")
+            return Response.json({ proof: opts.pair.proof });
+        if (action === "preview")
+            return Response.json({ ticket: "a".repeat(40), passages: 2 });
+        if (action === "translate") return Response.json({ job: newJob });
+        return Response.json({ error: "missing" }, { status: 404 });
+    });
+    const common = {
+        ...opts,
+        previous: oldJob,
+        makeId: () => newJob,
+        remember: (id: string) => remembered.push(id),
+    };
+    await translateArxiv({ ...common, confirm: () => false });
+    assert.deepEqual(actions, ["session", "result"]);
+    assert.deepEqual(remembered, []);
+    actions.length = 0;
+    let prompts = 0;
+    await assert.rejects(
+        translateArxiv({
+            ...common,
+            confirm: () => {
+                prompts++;
+                return true;
+            },
+        }),
+        /omni-missing/,
+    );
+    assert.equal(prompts, 1);
+    assert.deepEqual(actions, [
+        "session",
+        "result",
+        "preview",
+        "translate",
+        "result",
+    ]);
+    assert.deepEqual(remembered, [newJob]);
+    actions.length = 0;
+    await assert.rejects(
+        translateArxiv({
+            ...common,
+            retry: { job: oldJob, revision: 0, compileOnly: true },
+            confirm: () => assert.fail(),
+        }),
+        /omni-missing/,
+    );
+    assert.deepEqual(actions, ["session", "result"]);
 });
 test("Reconnect to an accepted job without resubmitting it or retrying uncertain passages", async (t) => {
     const job = "e".repeat(40);
@@ -411,13 +489,17 @@ test("TeX installation is opt-in, tied to the failed revision and never submits 
         ...opts,
         previous: job,
         confirm: () => assert.fail("modal"),
+        saved: (msg) => {
+            assert.match(msg, /omni-need-tex/);
+            assert.doesNotMatch(msg, /native_compiler/);
+        },
         offer: (_, install) => {
             setup = install;
         },
     });
     assert.deepEqual(calls, ["session", "result"]);
     assert.ok(setup);
-    await setup(() => {});
+    assert.match(await setup(() => {}), /omni-saved/);
     assert.deepEqual(calls, ["session", "result", "tex-setup"]);
 });
 test("Only the saved job can be recompiled and stale actions never start a translation", async (t) => {
@@ -480,4 +562,168 @@ test("Only the saved job can be recompiled and stale actions never start a trans
         /omni-profile/,
     );
     assert.equal(calls, 1);
+});
+
+test("After TeX setup use the rechecked revision; no API call until user resumes or opts for PDF", async (t) => {
+    const job = "c".repeat(40);
+    const calls: string[] = [];
+    let check, claim, revision, remembered;
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, init: RequestInit) => {
+            const action = url.split("/").pop()!;
+            calls.push(action);
+            if (action === "session")
+                return Response.json({ proof: opts.pair.proof });
+            const body = JSON.parse(String(init.body));
+            assert.equal(body.job, job);
+            assert.equal("api" in body, false);
+            if (action === "tex-setup") {
+                assert.equal(body.revision, 5);
+                return Response.json({ job, stage: "checking", revision: 6 });
+            }
+            if (action === "pdf-fallback") {
+                assert.equal(body.revision, 6);
+                return Response.json({
+                    job,
+                    revision: 7,
+                    state: "pdf_fallback",
+                });
+            }
+            assert.equal(action, "result");
+            const checked = calls.includes("tex-setup");
+            return Response.json({
+                job,
+                running: false,
+                state: checked ? "paused" : "failed",
+                canRecheck: true,
+                canFallback: true,
+                checkedOnly: checked,
+                revision: checked ? 6 : 5,
+                texSetup: checked ? undefined : "idle",
+                error: checked ? null : "native_runtime_missing",
+                done: 0,
+                total: 2,
+                pending: [],
+                issues: {},
+                usage: { requests: 0 },
+            });
+        },
+    );
+    await translateArxiv({
+        ...opts,
+        automatic: true,
+        previous: job,
+        remember: (v) => {
+            remembered = v;
+        },
+        offer: (token, setup, fallback) => {
+            revision = token;
+            check = setup;
+            claim = fallback;
+        },
+    });
+    assert.ok(check && claim);
+    assert.match(await check(() => {}), /omni-checked/);
+    assert.equal(revision.revision, 6);
+    assert.deepEqual(calls, ["session", "result", "tex-setup", "result"]);
+    await claim();
+    assert.equal(remembered, "");
+    assert.equal(calls.at(-1), "pdf-fallback");
+});
+
+test("OmniPaper resolves supported Next menu options without attaching paid keys to free routes", async () => {
+    const { readFileSync } = await import("node:fs");
+    const menu = readFileSync(
+        new URL("../addon/content/preferences.xhtml", import.meta.url),
+        "utf8",
+    )
+        .split('-next_serviceSelect"')[1]
+        .split("</menupopup>")[0];
+    const services = Array.from(
+        menu.matchAll(/<menuitem\s+value="([^"]+)"/g),
+        (m) => m[1],
+    );
+    assert.ok(services.length >= 27);
+    for (const service of services) {
+        if (["google", "siliconflowfree"].includes(service)) {
+            assert.equal(
+                omniApi({
+                    ...profile,
+                    service,
+                    apiType: "openai-compatible",
+                    apiUrl: "https://example.org/v1",
+                }),
+                undefined,
+            );
+            assert.equal(
+                omniService([profile], service, ["deepseek"]),
+                undefined,
+            );
+            assert.equal(
+                omniService([profile], "", [service, "deepseek"]),
+                undefined,
+            );
+            continue;
+        }
+        const free = [
+            "hybrid-free",
+            "index-translate",
+            "bing",
+            "hymt-local",
+        ].includes(service);
+        const data = {
+            ...profile,
+            service,
+            model: "test",
+            apiUrl: "https://example.org/v1",
+        };
+        const api = omniApi(
+            omniService(free ? [profile] : [data], service, []),
+        );
+        assert.ok(api, service);
+        if (free) {
+            assert.equal(api.apiKey, "");
+            assert.equal(api.apiUrl, "");
+        }
+        if (service === "tencent") assert.equal(api.model, "tencent");
+    }
+    assert.equal(omniService([profile], "", ["bing"])?.service, "bing");
+});
+
+test("OmniPaper accepts activated LLM editor presets and custom compatible endpoints", async () => {
+    const { readFileSync } = await import("node:fs");
+    const editor = readFileSync(
+        new URL("../addon/content/llmApiEditor.xhtml", import.meta.url),
+        "utf8",
+    );
+    const presets = editor
+        .split("const DEFAULT_SERVICES = {")[1]
+        .split("let mergedServices")[0];
+    const names = Array.from(
+        presets.matchAll(/^ {16}"?([\w-]+)"?: \{/gm),
+        (m) => m[1],
+    );
+    assert.ok(names.length >= 21);
+    for (const service of names) {
+        const config = {
+            ...profile,
+            service,
+            apiUrl: "https://example.org/v1",
+        };
+        const api = omniApi(omniService([config], service, []));
+        assert.ok(api, service);
+        if (service !== "claudecode") assert.equal(api.apiKey, profile.apiKey);
+    }
+    const custom = {
+        ...profile,
+        service: "my-endpoint",
+        apiType: "openai-compatible" as const,
+        apiUrl: "https://example.org/v1",
+    };
+    assert.equal(
+        omniApi(omniService([custom], custom.service, []))?.apiUrl,
+        custom.apiUrl,
+    );
 });

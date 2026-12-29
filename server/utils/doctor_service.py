@@ -85,6 +85,8 @@ def task_diagnostic_report(item, lines, *, server_version="", log_path="", lang=
         report.append(f"{t('错误代码', 'Error code')}: {clean(result['errorCode'])}")
     if isinstance(result, dict) and result.get('exitCode') is not None:
         report.append(f"{t('引擎退出码', 'Engine exit code')}: {clean(result['exitCode'])}")
+    if isinstance(result, dict) and result.get('workerExitCode') is not None:
+        report.append(f"{t('翻译子进程退出码', 'Worker exit code')}: {clean(result['workerExitCode'])}")
     if item.get("pluginVersion"):
         report.append(f"Plugin: {clean(item['pluginVersion'])}")
     if item.get("endpoint"):

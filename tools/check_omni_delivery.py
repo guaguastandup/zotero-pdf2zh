@@ -19,6 +19,7 @@ import pymupdf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 import omni_local
+from omni_paper.paper_native import LAYOUT_SKIP
 from utils.hymt_runtime import LocalRuntime
 
 MARKER = "模拟译文"
@@ -33,7 +34,8 @@ def fixture(job, cfg):
 
 def verify(folder, result, simulated):
     paths = {k: folder / v.split("/files/")[-1] for k, v in result["files"].items()}
-    if not paths["markdown"].read_text(encoding="utf-8").strip():
+    markdown = paths["markdown"].read_text(encoding="utf-8")
+    if not markdown.strip():
         raise ValueError("empty Markdown")
     with ZipFile(paths["zip"]) as archive:
         if archive.testzip():
@@ -41,8 +43,16 @@ def verify(folder, result, simulated):
         if simulated:
             markers = sum(archive.read(k).count(MARKER.encode())
                           for k in archive.namelist() if k.endswith(".tex"))
-            if markers != result["done"]:
-                raise ValueError(f"TeX markers {markers}/{result['done']}")
+            # Preserved layout slots count as done. Only exempt a verbatim
+            # original/translation pair that matches the runtime's skip rule.
+            lines = markdown.splitlines()
+            preserved = sum(
+                bool(LAYOUT_SKIP.fullmatch(src)) and sep == "" and dst == "> " + src
+                for src, sep, dst in zip(lines, lines[1:], lines[2:])
+            )
+            expected = result["done"] - preserved
+            if markers != expected:
+                raise ValueError(f"TeX markers {markers}/{expected}")
     with pymupdf.open(paths["pdf"]) as pdf:
         pages = [p.get_text() for p in pdf]
         if not pages or any(not s.strip() for s in pages):

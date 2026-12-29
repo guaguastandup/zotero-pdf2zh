@@ -38,6 +38,24 @@ _HOME_PATH_RE = re.compile(
 _HEX_OR_NUM_RE = re.compile(r"\b(?:0x[0-9a-fA-F]+|\d{2,})\b")
 
 
+_WORKER_EXIT = re.compile(
+    r"(?:\[ZOTERO:WORKER-EXIT\]|subprocess\s+crashed\s+with\s+exit\s+code|"
+    r"\(exit\s+code:)\s*(-?\d{1,10}|0x[0-9a-f]{8})\b", re.I
+)
+
+
+def worker_exit(text):
+    match = _WORKER_EXIT.search(text)
+    if match:
+        value = match[1]
+        return int(value, 16 if value.lower().startswith("0x") else 10)
+    return None
+
+
+def access_violation(code):
+    return code in (3221225477, -1073741819)
+
+
 def _any(lower: str, *parts: str) -> bool:
     return any(part in lower for part in parts)
 
@@ -104,6 +122,12 @@ ERROR_RULES: list[dict] = [
           "请在存放资源缓存的磁盘上腾出空间后重试。正文尚未开始翻译。", lambda t, l: False),
     _rule("ASSET_PERMISSION_DENIED", "BabelDOC 准备排版资源时访问被拒绝。",
           "请检查当前账户能否读写日志中提示的缓存目录，再重试。", lambda t, l: False),
+    _rule("LAYOUT_TEMP", "无法创建或写入临时目录。", "请检查 TEMP 目录的写入权限和可用空间，再重试自检。", lambda t, l: False),
+    _rule("LAYOUT_ORT_CRASH", "Windows 在加载 ONNX Runtime 时发生访问违规（0xC0000005）。",
+          "请查看 Windows 应用程序错误中的故障模块。若为 MSVCP140.dll，先使用微软官方安装程序更新或修复对应架构的 Visual C++ v14 运行库，再重启 Server。", lambda t, l: False),
+    _rule("LAYOUT_IMPORT", "本地版面分析依赖加载失败。", "请检查 Server 日志中的 [layout]，确认 ONNX Runtime、OpenCV 和运行库可用。", lambda t, l: False),
+    _rule("LAYOUT_MODEL", "本地版面模型加载或推理失败。", "请查看 [layout] 的失败阶段和退出码，确认模型文件完整。无需更换翻译服务。", lambda t, l: False),
+    _rule("LAYOUT_TIMEOUT", "本地版面分析自检超时。", "请提供 [layout] 自检日志和最后的检查阶段。未提交翻译请求。", lambda t, l: False),
     _rule("ASSET_TIMEOUT", "BabelDOC 排版资源准备超时，正文尚未开始翻译。",
           "请检查网络后重试。已下载的资源会重新校验，无需删除缓存。", lambda t, l: False),
     _rule("PDF_OPERATOR_INVALID", "引擎无法解析这份 PDF 中的绘图指令，参数数量不符。",
@@ -372,13 +396,16 @@ ERROR_RULES: list[dict] = [
             "being used by another process",
         ),
     ),
+    _rule("ENGINE_ACCESS_VIOLATION", "Windows 翻译进程发生访问违规（0xC0000005）。",
+          "请复制本次日志，查看 Windows 应用程序错误中的故障模块名称。仅凭此退出码无法判断内存是否不足。",
+          lambda t, l: access_violation(worker_exit(t))),
     _rule(
         "ENGINE_SUBPROCESS_CRASHED",
-        "翻译引擎子进程意外崩溃或通信中断（常见于内存不足或安全软件拦截）。",
-        "请先关闭部分占用内存的程序、检查杀毒软件是否拦截，或展开网页任务卡片的「本次终端输出」定位原因。",
+        "翻译引擎子进程异常退出或通信中断。",
+        "请复制本次日志，保留最后的处理阶段和子进程退出码，以便定位原因。",
         lambda t, l: _any(
             l,
-            "subprocesscrasherror",
+            "subprocesscrasherror", "translation subprocess crashed", "[zotero:worker-exit]",
             "ipcerror",
         ),
     ),
@@ -464,6 +491,10 @@ def classify_error_blob(blob: Optional[str]) -> dict:
 
     # 真正的致命错误在日志末尾，从最后一行往前匹配（最多看末尾 25 行）。
     tail_lines = interesting[-25:]
+    # Rich wraps the exit code and prints a generic error type on the next line.
+    # Do not let that generic trailer hide the native status.
+    if access_violation(worker_exit(" ".join(tail_lines))):
+        return failure_diagnosis("ENGINE_ACCESS_VIOLATION")
     for line in reversed(tail_lines):
         lowered = line.lower()
         for rule in ERROR_RULES:

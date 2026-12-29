@@ -15,7 +15,7 @@ from utils.task_manager import task_manager
 class AssetWarmupTests(unittest.TestCase):
     def test_success_cache_is_scoped_to_runtime_and_failed_checks_are_retryable(self):
         warmer = AssetWarmup()
-        with patch('utils.asset_warmup._runtime_key', side_effect=['old', 'old', 'new', 'new']), \
+        with patch('utils.asset_warmup._runtime_key', side_effect=['old', 'old', 'old', 'new', 'new', 'new']), \
                 patch.object(warmer, '_run', side_effect=[None, AssetWarmupError('unavailable'), None]) as run:
             warmer.prepare(Path(sys.executable), {})
             warmer.prepare(Path(sys.executable), {})

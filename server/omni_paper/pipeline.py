@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from contextlib import nullcontext
+from contextlib import nullcontext, AsyncExitStack
 import csv
 import io
 import logging
@@ -141,7 +141,7 @@ def _typeset_with_fallback(
     preflight: bool = False,
     require_complete: bool = False,
     preferred_engine: str = "xelatex",
-    font: str = "sans",
+    font: str = "serif",
     bilingual: bool = False,
 ) -> tuple[str, dict[str, bytes], bytes, str]:
     """Compile with primary engine (XeLaTeX) first; automatically fall back to sandboxed LuaLaTeX + luatex85 on template incompatibility."""
@@ -244,6 +244,10 @@ def parse_glossary_csv(content: str, target: str) -> list[list[str]]:
 
 
 def identity(api, source, target, glossary=None):
+    if api.get("provider") == "pdf2zh_next":
+        fields = api["credentials"]
+        return digest("next-v1", api["service"], source, target, api["model"],
+                      fields.get("apiUrl"), fields.get("extraData"), glossary or [])
     extra = parameters(api.get("extraData", {}))
     # A higher output allowance cannot change an already validated, complete reply.
     style = {
@@ -289,6 +293,7 @@ class Engine:
                     error="storage" if job == self.fault else "restart",
                 )
                 self._recover(state)
+                state.update(checkOnly=False, installing=False, preflight=False)
                 if job != self.fault:
                     try:
                         self.store.save(state)
@@ -312,7 +317,7 @@ class Engine:
                 raise ValueError("inactive")
             if revision is not None and self.store.get(job)["revision"] != revision:
                 raise ValueError("stale")
-            if action == "pause" and self.store.get(job)["state"] == "compiling":
+            if action == "pause" and (self.store.get(job)["state"] == "compiling" or self.store.get(job).get("checkOnly")):
                 raise ValueError("inactive")
             if self.signal != "stop":
                 self.signal = action
@@ -330,8 +335,9 @@ class Engine:
         reference="",
         partial_project=False,
         glossary=None,
-        font="sans",
+        font="serif",
         bilingual=False,
+        allow_pdf_fallback=False,
     ):
         with self.lock:
             if self.active:
@@ -357,9 +363,11 @@ class Engine:
                 total=min(count, limit or count),
                 full=count,
                 model=api["model"],
+                nextService=api.get("service") if api.get("provider") == "pdf2zh_next" else None,
                 localModel=api.get("provider") == "hymt-local",
                 reference=reference,
                 partialProject=partial_project,
+                allowPdfFallback=allow_pdf_fallback,
                 font=font,
                 bilingual=bilingual,
                 slotVersion=paper.slot_version,
@@ -384,6 +392,42 @@ class Engine:
             self.active, self.signal, self.fault = job, None, None
             return state
 
+    @staticmethod
+    def can_recheck(state):
+        # Old jobs only recorded the native error, without a preflight flag.
+        return (
+            not state.get("running") and not state.get("limit")
+            and not state.get("compileOnly") and not state["done"]
+            and state["usage"].get("requests") == 0
+            and not state["issues"] and not state["pending"] and not state["files"]
+            and (
+                (state["state"] == "failed" and (state.get("error") or "").startswith("native_"))
+                or (state["state"] == "paused" and state.get("checkedOnly") is True)
+            )
+        )
+
+    def recover_original(self, job, revision, *, install=False, fallback=False):
+        """Claim this revision before starting any external work, even setup."""
+        with self.lock:
+            if self.active:
+                raise SourceError("paper_wait")
+            state = self.status(job)
+            if (type(revision) is not int or state["revision"] != revision
+                    or not self.can_recheck(state) or self.store.completed(job)):
+                raise ValueError("stale")
+            state.pop("running", None)
+            if fallback:
+                if not state.get("allowPdfFallback"):
+                    raise ValueError("stale")
+                state.update(state="pdf_fallback", revision=revision + 1)
+                self.store.save(state)
+                return
+            state.update(state="queued", revision=revision + 1, checkOnly=True,
+                         installing=install, checkedOnly=False, preflightPassed=False,
+                         run=usage())
+            self.store.save(state)
+            self.active, self.signal, self.fault = job, None, None
+
     def resume(self, job, api, revision, confirm=False, cfg=None):
         with self.lock:
             if self.active:
@@ -392,6 +436,7 @@ class Engine:
             if state["revision"] != revision or state["state"] in (
                 "complete",
                 "sample",
+                "pdf_fallback",
             ):
                 raise ValueError("stale")
             if state["state"] == "review" and not confirm:
@@ -414,10 +459,11 @@ class Engine:
                     k: v for k, v in state["issues"].items() if v["uncertain"]
                 }
             state.update(
+                checkOnly=False, checkedOnly=False, installing=False,
                 missingFile=None,
                 packageIssue=None,
                 revision=revision + 1,
-                font=(cfg or {}).get("font", state.get("font", "sans")),
+                font=(cfg or {}).get("font", state.get("font", "serif")),
                 bilingual=(cfg or {}).get("bilingual", state.get("bilingual", False)),
                 state="queued",
                 error=None,
@@ -438,8 +484,40 @@ class Engine:
                 if self.signal == "stop":
                     raise Halt()
 
+            # Join an already authorized installation. Never initiate a download
+            # on startup, and never turn a layout check into a paid translation.
+            active_setup = ("download", "extract", "fonts")
+            joining = False
+            if self.preflight and not state["limit"] and not state["done"] and not state.get("installing") and not state.get("compileOnly"):
+                from .tex_setup import setup
+                status = setup()
+                if status["stage"] in active_setup:
+                    joining = True
+                    state.update(installing=True, checkOnly=True, checkedOnly=False)
+                    self.store.save(state)
+            if state.get("checkOnly"):
+                check()
+                if state.get("installing"):
+                    from .tex_setup import setup
+                    deadline = time.monotonic() + 1800
+                    if not joining:
+                        status = setup(True)
+                    while status["stage"] in active_setup:
+                        check()
+                        if self.signal:
+                            raise Halt()
+                        if time.monotonic() >= deadline:
+                            break
+                        time.sleep(0.5)
+                        status = setup()
+                    check()
+                    if status["stage"] != "ready":
+                        state.update(state="failed", error="native_setup_failed")
+                        return state
+                    state["installing"] = False
+                state.update(error=None, missingFile=None, packageIssue=None)
             state["state"] = "running"
-            state["preflight"] = (
+            state["preflight"] = state.get("checkOnly", False) or (
                 self.preflight
                 and not state["limit"]
                 and not state.get("compileOnly")
@@ -457,10 +535,11 @@ class Engine:
                         check,
                         job[:8],
                         preflight=True,
-                        font=state.get("font", "sans"), bilingual=state.get("bilingual", False),
+                        font=state.get("font", "serif"), bilingual=state.get("bilingual", False),
                         preferred_engine=state.get("texEngine", "xelatex"),
                     )
                     del files
+                    check()
                     state["preflightPassed"] = True
                     state["texEngine"] = chosen_engine
                 except (OSError, RuntimeError) as exc:
@@ -472,16 +551,21 @@ class Engine:
                         code,
                         getattr(exc, "detail", ""),
                     )
-                    state.update(state="failed", error=code, missingFile=missing_file(exc),
+                    check()
+                    state.update(state="failed", preflightPassed=False, error=code, missingFile=missing_file(exc),
                                  packageIssue=getattr(exc, "package_issue", None))
                     return state
                 finally:
                     state["preflight"] = False
+                    state["checkedAt"] = time.time()
                 self.store.save(state)
                 check()
                 if self.signal:
                     raise Halt()
                 log.info("task=%s preflight passed", job[:8])
+            if state.get("checkOnly"):
+                state.update(state="paused", checkedOnly=True)
+                return state
             markdown, done = asyncio.run(
                 self._translate(state, paper, api, progress, check)
             )
@@ -503,7 +587,7 @@ class Engine:
                 log.info("task=%s typesetting %d passages (engine=%s)", job[:8], len(done), preferred_eng)
                 req_complete = not state.get("partialProject")
                 main, files = project(
-                    paper, done, state["target"], require_complete=req_complete, engine=preferred_eng, font=state.get("font", "sans"), bilingual=state.get("bilingual", False)
+                    paper, done, state["target"], require_complete=req_complete, engine=preferred_eng, font=state.get("font", "serif"), bilingual=state.get("bilingual", False)
                 )
                 check()
                 if self.signal:
@@ -517,7 +601,7 @@ class Engine:
                         check,
                         job[:8],
                         require_complete=req_complete,
-                        font=state.get("font", "sans"), bilingual=state.get("bilingual", False),
+                        font=state.get("font", "serif"), bilingual=state.get("bilingual", False),
                         preferred_engine=preferred_eng,
                     )
                     result["main"] = main
@@ -564,6 +648,10 @@ class Engine:
             with self.lock:
                 try:
                     if state and self.fault != job:
+                        if state.get("checkOnly"):
+                            state.update(checkOnly=False, installing=False)
+                            if self.signal:
+                                state.update(state="stopped", checkedOnly=False)
                         done_terminal = state["state"] in ("complete", "sample")
                         if done_terminal:
                             state.pop("glossary", None)
@@ -697,6 +785,10 @@ class Engine:
                     )
                 except asyncio.TimeoutError:
                     issue = MarkdownTranslateError("timeout", reason="timeout")
+                    if state.get("nextService"):
+                        # A timed-out worker is discarded, never read a late
+                        # response as the translation of the next paragraph.
+                        state["error"] = "timeout"
                 except MarkdownTranslateError as exc:
                     issue = exc
                 check()
@@ -726,7 +818,7 @@ class Engine:
                     time.monotonic() - start,
                     attempt + 1,
                 )
-                if reason in ("auth", "quota"):
+                if reason in ("auth", "quota", "rate"):
                     state["error"] = reason
                 elif reason == "certificate":
                     state["error"] = "connect"
@@ -800,13 +892,20 @@ class Engine:
                 if local
                 else nullcontext()
             )
-            with session as local_send:
+            async with AsyncExitStack() as stack:
+                local_send = stack.enter_context(session)
+                if state.get("nextService"):
+                    if not getattr(self, "next_session", None):
+                        raise LocalModelError("next_environment")
+                    local_send = await stack.enter_async_context(
+                        self.next_session(api, state["source"], state["target"], cfg)
+                    )
                 async with httpx.AsyncClient(
                     timeout=cfg["timeoutSec"], follow_redirects=False, trust_env=not local
                 ) as client:
                     tasks = [
                         asyncio.create_task(worker())
-                        for _ in range(min(cfg["concurrency"], len(waiting)))
+                        for _ in range(min(1 if state.get("nextService") else cfg["concurrency"], len(waiting)))
                     ]
                     try:
                         pending = set(tasks)

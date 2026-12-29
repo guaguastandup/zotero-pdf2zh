@@ -71,6 +71,21 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertFalse(list(self.output.glob('.job-*')))
         return cancelled, result, history[0], len(task_ids)
 
+    def test_result_with_spaces_downloads_after_workspace_cleanup(self):
+        from urllib.parse import quote
+        name = "Example 等 - 2019 - Case report.pdf"
+        with patch.object(server.logger, "info") as info:
+            response = self.client.post("/crop", json={**self.data, "fileName": name})
+        leaf = name[:-4] + ".cut.pdf"
+        path = self.output.resolve() / leaf
+        self.assertEqual(response.json["fileList"], [leaf])
+        self.assertEqual(response.json["filePaths"], [str(path)])
+        self.assertFalse(list(self.output.glob(".job-*")))
+        self.assertTrue(any(server.redact_command([str(path)]) in str(c.args[-1]) for c in info.call_args_list))
+        with self.client.get("/translatedFile/" + quote(leaf)) as result:
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.data, path.read_bytes())
+
     def test_cancel_after_crop_before_publish_leaves_previous_result_untouched(self):
         cancelled, result, history, _ = self.cancel_during(self.translator, '_complete_job_files')
         self.assertEqual(cancelled.status_code, 200)

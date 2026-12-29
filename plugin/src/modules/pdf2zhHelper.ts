@@ -73,6 +73,28 @@ class TaskFailure extends Error {
     }
 }
 
+class ReaderReport {
+    opened = 0;
+    failed = 0;
+
+    summary() {
+        return [
+            this.opened
+                ? getString("operation-reader-opened", {
+                      args: { count: this.opened },
+                  })
+                : "",
+            this.failed
+                ? getString("operation-reader-failed", {
+                      args: { count: this.failed },
+                  })
+                : "",
+        ]
+            .filter(Boolean)
+            .join(" · ");
+    }
+}
+
 export class PDF2zhHelperFactory {
     // 翻译请求本身不要重试，避免同一篇 PDF 被重复翻译。
     private static readonly MAX_RETRIES = 1;
@@ -534,6 +556,20 @@ export class PDF2zhHelperFactory {
     // Older Servers report the current stage as text. Keep the original
     // protocol intact and only translate known stages for the Zotero popup.
     static localizedStage(detail: string): string {
+        if (detail.includes("时间较长，"))
+            return /^zh/i.test(Zotero.locale || "")
+                ? detail
+                : getString("stage-stalled");
+        if (/^正在检查翻译接口/.test(detail)) return getString("stage-service");
+        if (/^正在(准备排版环境|检查临时目录)/.test(detail))
+            return getString("stage-temp");
+        if (/^正在(检查版面|初始化版面|测试版面)/.test(detail))
+            return /^zh/i.test(Zotero.locale || "")
+                ? detail
+                : getString("stage-model");
+        if (/^正在启动翻译/.test(detail)) return getString("stage-start");
+        if (/^translate\s+0\/\d+$/i.test(detail))
+            return getString("stage-start");
         if (/^正在生成译文文件/.test(detail)) return getString("stage-output");
         const translating = detail.match(/^translate\s+(\d+)\/(\d+)$/i);
         if (translating)
@@ -609,9 +645,14 @@ export class PDF2zhHelperFactory {
                 });
                 break;
             case "file-done":
-                text = getString("operation-progress-file-done", {
-                    args: { fileName: update.fileName },
-                });
+                text = [
+                    getString("operation-progress-file-done", {
+                        args: { fileName: update.fileName },
+                    }),
+                    update.detail,
+                ]
+                    .filter(Boolean)
+                    .join(" · ");
                 break;
             case "file-cancelled":
                 text =
@@ -646,10 +687,10 @@ export class PDF2zhHelperFactory {
     static jobProgressPercent(update: JobProgressUpdate): number {
         const fileFraction = (() => {
             if (update.phase === "submitting") {
-                return 0.05;
+                return 0;
             }
             if (update.phase === "accepted") {
-                return 0.12;
+                return 0;
             }
             if (update.phase === "running") {
                 const raw =
@@ -657,7 +698,7 @@ export class PDF2zhHelperFactory {
                     Number.isFinite(update.percent)
                         ? Math.min(Math.max(update.percent, 0), 100)
                         : 0;
-                return 0.12 + (raw / 100) * 0.73;
+                return raw ? 0.12 + (raw / 100) * 0.73 : 0;
             }
             if (update.phase === "importing") {
                 return 0.9;
@@ -973,7 +1014,12 @@ export class PDF2zhHelperFactory {
                 engine: "omni_paper",
                 omniService: service.service,
                 omniArxiv: ids[0],
-                omniFont: getPref("omniFont") === "serif" ? "serif" : "sans",
+                omniFont:
+                    getPref("omniFont") === "sans"
+                        ? "sans"
+                        : getPref("omniFont") === "kai"
+                          ? "kai"
+                          : "serif",
                 omniBilingual: bilingual,
                 targetLang,
             };
@@ -1005,6 +1051,7 @@ export class PDF2zhHelperFactory {
             >,
         ) => void,
         autoPair?: OmniPair,
+        original?: PDFOperation,
     ) {
         report({ phase: "running", detail: getString("omni-loading") });
         const pair = autoPair ?? (await this.readOmniPair());
@@ -1073,7 +1120,7 @@ export class PDF2zhHelperFactory {
                 retry: config.omniRetry,
                 offer: !JobProgressPopup.shouldShow()
                     ? undefined
-                    : (retry, setup) => {
+                    : (retry, setup, claim) => {
                           omniAction = {
                               label: setup
                                   ? retry.compileOnly
@@ -1082,8 +1129,71 @@ export class PDF2zhHelperFactory {
                                   : retry.compileOnly
                                     ? "omni-recompile"
                                     : "omni-resume",
+                              fallback:
+                                  claim && original
+                                      ? async () => {
+                                            loadLLMApisFromPrefs();
+                                            const active = omniApi(
+                                                omniService(
+                                                    Array.from(
+                                                        addon.data.llmApis.map.values(),
+                                                    ),
+                                                    original.config
+                                                        .next_service || "",
+                                                    [],
+                                                ),
+                                            );
+                                            const source =
+                                                await this.validatePDFAttachment(
+                                                    original.item,
+                                                );
+                                            if (
+                                                source.attachment.id !==
+                                                    original.item.id ||
+                                                (source.attachment
+                                                    .parentItemID &&
+                                                    source.attachment
+                                                        .parentItemID !==
+                                                        item.id) ||
+                                                PathUtils.filename(
+                                                    source.filepath,
+                                                ) !== original.fileName ||
+                                                original.config.engine !==
+                                                    "pdf2zh_next" ||
+                                                original.endpoint !==
+                                                    "translate" ||
+                                                !active ||
+                                                active.model !== api?.model ||
+                                                active.apiUrl !== api?.apiUrl ||
+                                                active.apiKey !== api?.apiKey ||
+                                                getPref(pref) !== retry.job
+                                            )
+                                                throw new Error(
+                                                    getString(
+                                                        "omni-interrupted",
+                                                    ),
+                                                );
+                                            await claim();
+                                            await this.runBatch(
+                                                [
+                                                    {
+                                                        ...original,
+                                                        preferOmni: false,
+                                                    },
+                                                ],
+                                                original.config.serverUrl,
+                                            );
+                                        }
+                                      : undefined,
                               run: async (notice) => {
-                                  await setup?.(notice);
+                                  if (setup) {
+                                      const outcome = await setup(notice);
+                                      setup = undefined;
+                                      if (!retry.compileOnly) {
+                                          notice(outcome);
+                                          return "omni-resume";
+                                      }
+                                  }
                                   notice(
                                       getString(
                                           retry.compileOnly
@@ -1156,6 +1266,7 @@ export class PDF2zhHelperFactory {
                 return "cancelled" as const;
             }
             report({ phase: "importing" });
+            const reader = new ReaderReport();
             const outputType = bilingual ? PDFType.BILINGUAL : PDFType.MONO;
             fileName = fileName.replace(
                 /\.(?:mono|bilingual)\.pdf$/i,
@@ -1171,6 +1282,7 @@ export class PDF2zhHelperFactory {
                     service,
                     type: outputType,
                     options: this.getPDFOptions(outputType),
+                    reader,
                     attachKeys: new Set(),
                 });
                 if (!attached)
@@ -1181,7 +1293,7 @@ export class PDF2zhHelperFactory {
                 await IOUtils.remove(filePath).catch(() => {});
             }
             clearPref(pref);
-            report({ phase: "file-done" });
+            report({ phase: "file-done", detail: reader.summary() });
         } catch (error) {
             const job = (error as { omniJob?: string })?.omniJob;
             if (job && /^[a-f0-9]{40}$/.test(job))
@@ -1224,6 +1336,7 @@ export class PDF2zhHelperFactory {
                                 engine: "omni_paper",
                             }),
                         auto?.pair,
+                        auto ? params : undefined,
                     );
                 } catch (omniErr) {
                     if (auto && omniErr instanceof OmniSourceUnavailable) {
@@ -1322,9 +1435,15 @@ export class PDF2zhHelperFactory {
                     excludeNames,
                 );
             }
-            await this.handleResponse(response, item, config, preservedService);
+            const detail = await this.handleResponse(
+                response,
+                item,
+                config,
+                preservedService,
+            );
             onProgress?.({
                 phase: "file-done",
+                detail,
                 fileName,
                 endpoint,
                 effects: response.effects as JobProgressUpdate["effects"],
@@ -2284,6 +2403,7 @@ export class PDF2zhHelperFactory {
             typeof response.outputDir === "string" ? response.outputDir : "";
         const errors = new Set<string>();
         let attached = 0;
+        const reader = new ReaderReport();
         const attachKeys = new Set<string>();
         for (const fileName of fileList) {
             const fileType = this.getFileType(fileName);
@@ -2297,6 +2417,7 @@ export class PDF2zhHelperFactory {
                     type: fileType,
                     localPath: paths.get(fileName),
                     outputDir,
+                    reader,
                     attachKeys,
                     preservedService,
                 });
@@ -2313,8 +2434,13 @@ export class PDF2zhHelperFactory {
                       args: { attached, total: fileList.length },
                   })
                 : getString("operation-error-no-attachments");
-            throw new Error([summary, ...errors].join("\n\n"));
+            throw new Error(
+                [summary, reader.summary(), ...errors]
+                    .filter(Boolean)
+                    .join("\n\n"),
+            );
         }
+        return reader.summary();
         if (attached > 0) {
             return;
         }
@@ -2507,6 +2633,7 @@ export class PDF2zhHelperFactory {
     }
 
     static async attachFromLocalPath(params: {
+        reader?: ReaderReport;
         localPath: string;
         fileName: string;
         item: Zotero.Item;
@@ -2539,6 +2666,7 @@ export class PDF2zhHelperFactory {
                 options,
                 type,
                 service,
+                reader: params.reader,
                 attachKeys,
             });
             if (!attached)
@@ -2555,6 +2683,7 @@ export class PDF2zhHelperFactory {
     }
 
     static async fetchAndAttachPDF(params: {
+        reader?: ReaderReport;
         fileName: string;
         config: ServerConfig;
         item: Zotero.Item;
@@ -2608,6 +2737,7 @@ export class PDF2zhHelperFactory {
                 options,
                 type,
                 service,
+                reader: params.reader,
                 attachKeys: params.attachKeys,
             });
             if (!attached) {
@@ -2635,6 +2765,7 @@ export class PDF2zhHelperFactory {
     }
 
     static async addAttachment(params: {
+        reader?: ReaderReport;
         item: Zotero.Item;
         filePath: string; // 文件路径(已经保存到Zotero临时文件夹)
         fileName: string;
@@ -2691,10 +2822,16 @@ export class PDF2zhHelperFactory {
             return false;
         }
         attachKeys.add(attachKey);
+        ztoolkit.log(`[Zotero] 已导入附件 #${attachment.id} · ${leafName}`);
         if (options.openAfterProcess) {
             try {
                 await Zotero.Reader.open(attachment.id);
+                if (params.reader) params.reader.opened++;
+                ztoolkit.log(
+                    `[Zotero] 已打开附件 #${attachment.id} · ${leafName}`,
+                );
             } catch (error) {
+                if (params.reader) params.reader.failed++;
                 ztoolkit.log(
                     `附件已添加，但打开阅读器失败: ${newTitle}`,
                     error,
@@ -2775,7 +2912,12 @@ export class PDF2zhHelperFactory {
                 engine: "omni_paper",
                 serverUrl: OMNI_URL,
                 omniBilingual: getPref("omniBilingual") === true,
-                omniFont: getPref("omniFont") === "serif" ? "serif" : "sans",
+                omniFont:
+                    getPref("omniFont") === "sans"
+                        ? "sans"
+                        : getPref("omniFont") === "kai"
+                          ? "kai"
+                          : "serif",
                 targetLang: omniTarget(config.targetLang),
             };
         }
@@ -3110,22 +3252,37 @@ class JobProgressPopup {
                         "http://www.w3.org/1999/xhtml",
                         "div",
                     );
-                    const el = button(action.label, async () => {
+                    const submit = async (usePdf = false) => {
                         if (el.disabled) return;
                         el.disabled = true;
+                        if (pdf) pdf.disabled = true;
                         try {
-                            await action.run((value) => {
-                                status.textContent = value;
-                            });
-                            el.remove();
-                            status.remove();
-                            resizeProgressWindow(this.window);
+                            const next = usePdf
+                                ? await action.fallback?.()
+                                : await action.run((value) => {
+                                      status.textContent = value;
+                                  });
+                            if (next) {
+                                el.textContent = getString(next);
+                                el.setAttribute("data-pdf2zh-action", next);
+                            } else {
+                                el.remove();
+                                pdf?.remove();
+                                status.remove();
+                            }
                         } catch (error) {
-                            el.disabled = false;
                             status.textContent = errorMessage(error);
+                        } finally {
+                            el.disabled = false;
+                            if (pdf) pdf.disabled = false;
                             resizeProgressWindow(this.window);
                         }
-                    });
+                    };
+                    const el = button(action.label, () => void submit());
+                    const pdf = action.fallback
+                        ? button("omni-use-pdf", () => void submit(true))
+                        : undefined;
+                    if (pdf) pdf.title = name;
                     if (this.total > 1)
                         el.textContent = index + 1 + ". " + el.textContent;
                     el.title = name;
@@ -3357,9 +3514,12 @@ class JobProgressPopup {
             current: 1,
             total: 1,
         });
-        const modelStage = update.detail?.startsWith("Hy-MT3 ·")
-            ? update.detail
-            : "";
+        const modelStage =
+            update.phase === "running" &&
+            update.detail &&
+            (update.detail.startsWith("Hy-MT3 ·") || !update.percent)
+                ? update.detail
+                : "";
         if (modelStage && modelStage !== this.modelStage)
             this.lastAdvance = Date.now();
         this.modelStage = modelStage;
@@ -3376,6 +3536,7 @@ class JobProgressPopup {
         const waiting =
             update.phase === "running" &&
             Date.now() - this.lastAdvance >= 60000 &&
+            !update.detail?.includes("时间较长，") &&
             !update.detail?.includes(
                 getString("operation-progress-reconnecting"),
             );

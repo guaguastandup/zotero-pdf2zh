@@ -22,7 +22,9 @@ class PackageTests(unittest.TestCase):
                        'server/custom-config.yaml', 'server/tests/private.pdf',
                        'server/zotero-pdf2zh-next-venv/lib/private.py']
             public = sorted(package.REQUIRED | {'server/utils/helper.py'})
-            for name in private + public:
+            extra = [f"server/omni_fonts/{face}{ext}" for face in ("Kai", "Zen", "Korean")
+                     for ext in (".ttf.xz", "-OFL.txt")]
+            for name in private + public + extra:
                 p = root / name
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text('fixture-content')
@@ -39,6 +41,7 @@ class PackageTests(unittest.TestCase):
             output = root / 'dist/server.zip'
             package.build(root, output)
             with zipfile.ZipFile(output) as archive:
+                public.extend(f"server/utils/omni_font_{face}.py" for face in ("kai", "zen", "korean"))
                 public.extend(['server/Start-Server.cmd', 'server/utils/omni_resources.py'])
                 self.assertEqual(archive.read('server/Start-Server.cmd'),
                                  b'@echo off\r\n"%~dp0Start-Server-Windows.cmd" %*\r\n')

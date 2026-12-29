@@ -3,7 +3,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+import base64
 import hashlib
+import json
 import logging
 import io
 import lzma
@@ -952,6 +954,9 @@ _LUA_CJK_FONT_CASCADE = r"""
 \usepackage{luatexja-fontspec}
 """
 _FONT_HASHES = {
+    "kai": ("Kai", "2d73eea94ad808999d90c0000c239a84a33b09d4bc6ab6c5b8bbf1eda8a7fc8b"),
+    "zen": ("Zen", "4c051a78a21c4e8e9dccf1c754776d33f356b8cc6ef95d9b64761b9bae814b84"),
+    "korean": ("Korean", "11f8d5de6f1b79195efba3828aaa2ec95c1178f5ae976fb23c8d53250a9938f3"),
     "sans": ("Sans", "d24f20e668efe40b0e386d635df50b453a2fbea38b17012d74597bd95f49c4e2"),
     "serif": ("Serif", "9a5deead7abdb06c34daabf70f1471fbe4bc1b2374b223a5d914fae1061dd370"),
 }
@@ -963,12 +968,22 @@ def _font_setup(root, assets, engine, family):
         raise SourceError("paper_invalid")
     face, digest = _FONT_HASHES[family]
     directory = Path(__file__).parent
-    name = f"OmniPaper{face}SC.ttf"
+    name = f"OmniPaper{face}SC.ttf" if family in ("sans", "serif") else face + ".ttf"
+    if family not in ("sans", "serif"):
+        directory = directory.parent / "omni_fonts"
     try:
-        with lzma.open(directory / f"{face}.ttf.xz") as stream:
-            data = stream.read(16 * 1024**2)
-        notice = (directory / f"{face}-OFL.txt").read_bytes()
-    except (OSError, EOFError, lzma.LZMAError) as exc:
+        source = directory / f"{face}.ttf.xz"
+        table = directory.parent / "utils" / f"omni_font_{family}.py"
+        if family not in ("sans", "serif") and table.is_file():
+            # Released updaters only accept new files in utils. Read as data, never import.
+            raw, license_text = json.loads(table.read_text("utf-8").removeprefix("FONT = "))
+            source = io.BytesIO(base64.b64decode(raw, validate=True))
+            notice = license_text.encode()
+        else:
+            notice = (directory / f"{face}-OFL.txt").read_bytes()
+        with lzma.open(source) as stream:
+            data = stream.read(32 * 1024**2)
+    except (OSError, EOFError, ValueError, TypeError, lzma.LZMAError) as exc:
         raise RuntimeError("native_font_missing") from exc
     if hashlib.sha256(data).hexdigest() != digest or b"SIL OPEN FONT LICENSE" not in notice.upper():
         raise RuntimeError("native_font_missing")
@@ -979,6 +994,8 @@ def _font_setup(root, assets, engine, family):
         assets[path] = contents
     lua = engine == "lualatex"
     config = _LUA_CJK_FONT_CASCADE if lua else _CJK_FONT_CASCADE
+    if family == "korean" and not lua:
+        config += r"\xeCJKsetup{CJKspace=true}" + "\n"
     for family_name in ("main", "sans", "mono"):
         cmd = f"set{family_name}jfont" if lua else f"setCJK{family_name}font"
         config += rf"\{cmd}[Path=./]{{{name}}}" + "\n"
@@ -1066,7 +1083,7 @@ def _icml_running_title(tex, assets):
     return tex[:start] + r"\icmltitlerunning{" + running + "}\n" + tex[start:]
 
 
-def project(paper, completed, lang, *, require_complete=False, preflight=False, engine="xelatex", font="sans", bilingual=False):
+def project(paper, completed, lang, *, require_complete=False, preflight=False, engine="xelatex", font="serif", bilingual=False):
     if engine not in ("xelatex", "lualatex"):
         raise ValueError("engine")
     assets = {}
@@ -1092,7 +1109,7 @@ def project(paper, completed, lang, *, require_complete=False, preflight=False, 
         raise SourceError("paper_invalid")
     tex = _render_paragraphs(tex, changes, ranges)
     lang_low = lang.lower().replace("_", "-")
-    if lang_low.startswith("zh"):
+    if lang_low.startswith("zh") or lang_low in ("ja", "ko"):
         # Keep the paper's class and text fonts. Only configure the new script.
         pos = _BEGIN.search(tex).start()
         pre = tex[:pos]
@@ -1103,16 +1120,21 @@ def project(paper, completed, lang, *, require_complete=False, preflight=False, 
             trad = lang_low in ("zh-tw", "zh-hk", "zh-hant")
             fig_lbl = "圖" if trad else "图"
             ref_lbl = "參考文獻" if trad else "参考文献"
+            abstract_lbl, table_lbl = "摘要", "表"
+            if lang_low == "ja":
+                font, abstract_lbl, fig_lbl, ref_lbl = "zen", "要旨", "図", "参考文献"
+            elif lang_low == "ko":
+                font, abstract_lbl, fig_lbl, table_lbl, ref_lbl = "korean", "초록", "그림", "표", "참고문헌"
             cascade = _font_setup(root[0], assets, engine, font)
             cjk_block = (
                 cascade
                 + f"""
 \\providecommand{{\\abstractname}}{{}}
-\\renewcommand{{\\abstractname}}{{摘要}}
+\\renewcommand{{\\abstractname}}{{{abstract_lbl}}}
 \\providecommand{{\\figurename}}{{}}
 \\renewcommand{{\\figurename}}{{{fig_lbl}}}
 \\providecommand{{\\tablename}}{{}}
-\\renewcommand{{\\tablename}}{{表}}
+\\renewcommand{{\\tablename}}{{{table_lbl}}}
 \\providecommand{{\\refname}}{{}}
 \\renewcommand{{\\refname}}{{{ref_lbl}}}
 """

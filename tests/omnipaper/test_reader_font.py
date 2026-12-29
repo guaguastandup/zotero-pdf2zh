@@ -20,6 +20,16 @@ class ReaderFontTests(unittest.TestCase):
                     notice = archive.read("src/" + name + "-OFL.txt")
                     self.assertIn(b"SIL OPEN FONT LICENSE", notice.upper())
 
+    def test_additional_fonts_keep_license_and_reject_missing_glyphs(self):
+        from omni_paper.runtime import has_missing_cjk_glyph
+        for family, name in (("kai", "Kai"), ("zen", "Zen"), ("korean", "Korean")):
+            files = {}
+            config = native._font_setup("main.tex", files, "xelatex", family)
+            self.assertIn(name + ".ttf", config)
+            self.assertIn(b"SIL OPEN FONT LICENSE", files[name + ".ttf-OFL.txt"].upper())
+        for cp in (b"3042", b"AC00"):
+            self.assertTrue(has_missing_cjk_glyph(b"Missing character: There is no ? (U+" + cp + b")"))
+
     def test_only_known_fonts_and_no_shadowing(self):
         for invalid in ("../font", "Songti SC", None, ["serif"]):
             with self.assertRaises(native.SourceError):

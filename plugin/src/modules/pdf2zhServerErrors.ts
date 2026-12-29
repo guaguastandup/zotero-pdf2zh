@@ -730,6 +730,9 @@ export function componentStatus(
     const states: Record<string, string> = {
         "environment-error": "components-dependency",
         "warmup-error": "components-assets",
+        "layout-error": "components-layout-error",
+        assets: "components-preparing",
+        layout: "components-layout",
         checking: "components-checking",
         external: "components-external",
         ready: "components-ready",

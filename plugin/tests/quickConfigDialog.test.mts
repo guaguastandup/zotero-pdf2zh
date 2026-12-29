@@ -1006,9 +1006,17 @@ test("all 4 engines switch cards, populate dynamic + custom openai-compatible se
         .options.map((o) => [o.value, o.textContent]);
     assert.deepEqual(
         omniOpts.map(([v]) => v),
-        ["", "hymt-local", "my-vllm-cluster"],
+        [
+            "",
+            "hymt-local",
+            "hybrid-free",
+            "index-translate",
+            "bing",
+            "claudecode",
+            "my-vllm-cluster",
+        ],
     );
-    assert.match(omniOpts[0][1], /my-vllm-cluster \(Qwen2\.5-72B-Instruct\)/);
+    assert.match(omniOpts[0][1], /my-vllm-cluster · Qwen2\.5-72B-Instruct/);
     selectValue(doc, "qc-service", "hymt-local");
 
     // 3. wenyi: only Wenyi card visible; service locked to DeepSeek
@@ -1116,7 +1124,11 @@ test("live API status pill distinguishes keyless services, active keys, missing 
 
     // OmniPaper with no configured APIs and Automatic ("") -> warn
     const emptyOmniHarness = createQuickConfigHarness({
-        prefs: { engine: "omni_paper", omniService: "" },
+        prefs: {
+            engine: "omni_paper",
+            omniService: "",
+            next_service: "deepseek",
+        },
         llmApis: [],
     });
     const emptyDoc = emptyOmniHarness.mountFreshWindow([]).doc;
@@ -1130,8 +1142,8 @@ test("live API status pill distinguishes keyless services, active keys, missing 
     );
 });
 
-test("OmniPaper filters target languages to 6 supported codes and normalizes unsupported or alias codes", () => {
-    // Saved targetLang "ja" normalizes to "zh-CN" under omni_paper
+test("OmniPaper filters target languages to supported codes and normalizes unsupported or alias codes", () => {
+    // Saved targetLang "ja" stays selected under omni_paper
     const harnessJa = createQuickConfigHarness({
         prefs: {
             engine: "pdf2zh_next",
@@ -1148,9 +1160,23 @@ test("OmniPaper filters target languages to 6 supported codes and normalizes uns
     selectValue(doc, "qc-engine", "omni_paper");
     assert.deepEqual(
         tgtSelect.options.map((o) => o.value),
-        ["zh-CN", "zh-TW", "en", "fr", "de", "es"],
+        [
+            "zh-CN",
+            "zh-TW",
+            "en",
+            "fr",
+            "de",
+            "es",
+            "ja",
+            "ko",
+            "it",
+            "pt",
+            "pt-BR",
+            "nl",
+            "sv",
+        ],
     );
-    assert.equal(tgtSelect.value, "zh-CN");
+    assert.equal(tgtSelect.value, "ja");
 
     // Selecting "fr" in omni_paper preserves "fr" when switching back to pdf2zh_next
     selectValue(doc, "qc-target-lang", "fr");
@@ -2304,4 +2330,41 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     deadWindows.delete(prefWin);
     prefWin.close();
     assert.equal(prefExports.refreshOpenPrefsPane(), false);
+});
+
+test("Retired OmniPaper preferences never reappear as custom options or switch to a paid profile", () => {
+    for (const service of ["siliconflowfree", "google"]) {
+        const harness = createQuickConfigHarness({
+            prefs: {
+                engine: "omni_paper",
+                omniService: service,
+                next_service: "openai",
+            },
+            llmApis: [
+                {
+                    key: "fake",
+                    service: "openai",
+                    activate: true,
+                    model: "test",
+                    apiUrl: "",
+                    apiKey: "fake",
+                },
+            ],
+        });
+        const doc = harness.mountFreshWindow([]).doc;
+        assert.ok(
+            !doc
+                .getElementById("qc-service")!
+                .options.some((o) => o.value === service),
+        );
+        assert.equal(
+            doc.getElementById("qc-api-status")?.getAttribute("data-state"),
+            "warn",
+        );
+        selectValue(doc, "qc-service", "bing");
+        assert.equal(
+            doc.getElementById("qc-api-status")?.getAttribute("data-state"),
+            "ok",
+        );
+    }
 });
