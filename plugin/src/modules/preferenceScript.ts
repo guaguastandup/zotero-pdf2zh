@@ -1670,6 +1670,7 @@ export function refreshOpenPrefsPane(): boolean {
         ["dual", isBoolTrue(getPref("dual"))],
         ["dual-open", dualOpen],
         ["wenyi-dual-open", dualOpen],
+        ["preferOmniPaper", getPref("preferOmniPaper") === true],
         ["skipReferences", getPref("skipReferences") === true],
         ["translateTableText", tableText],
         ["ignoreCache", ignoreCache],

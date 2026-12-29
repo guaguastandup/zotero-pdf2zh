@@ -230,7 +230,11 @@ type Task = {
     };
     files?: { pdf?: string; markdown?: string };
 };
+// Only a new job's read-only source check may hand control back to pdf2zh_next.
+export class OmniSourceUnavailable extends Error {}
+
 type Options = {
+    automatic?: boolean;
     // Zotero's bootstrap scope lacks some browser globals.
     host?: Pick<
         typeof globalThis,
@@ -270,6 +274,7 @@ type Options = {
 };
 
 export async function translateArxiv({
+    automatic = false,
     arxiv,
     target,
     font,
@@ -344,6 +349,7 @@ export async function translateArxiv({
                   proof?: string;
                   stage: string;
                   percent: number;
+                  native?: boolean;
                   ticket: string;
                   roots?: string[];
                   done: number;
@@ -383,6 +389,8 @@ export async function translateArxiv({
         if ((await call("session")).proof !== pair.proof)
             throw failure("offline");
     } catch (error) {
+        if (automatic && !previous && !retry)
+            throw new OmniSourceUnavailable("session");
         if (
             diagnose &&
             (error as { omniReason?: string })?.omniReason === "offline"
@@ -394,7 +402,22 @@ export async function translateArxiv({
     if (retry && (!job || retry.job !== job)) throw failure("missing");
     const recovering = !!job;
     if (!job) {
-        let paper = await call("preview", { arxiv });
+        const preview = await call("preview", { arxiv }).catch((err) => {
+            if (automatic)
+                throw new OmniSourceUnavailable(
+                    (err as { omniReason?: string })?.omniReason || "preview",
+                );
+            throw err;
+        });
+        if (
+            automatic &&
+            (!/^[a-f0-9]{40}$/.test(preview.ticket) ||
+                preview.native !== true ||
+                preview.roots ||
+                !(preview.passages > 0))
+        )
+            throw new OmniSourceUnavailable("source");
+        let paper = preview;
         const ticket = paper.ticket;
         if (!/^[a-f0-9]{40}$/.test(ticket)) throw failure("source");
         if (Array.isArray(paper.roots)) {

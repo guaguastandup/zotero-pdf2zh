@@ -32,6 +32,7 @@ import {
     OMNI_URL,
     omniBase,
     type OmniPair,
+    OmniSourceUnavailable,
     arxivCandidates,
     omniApi,
     omniService,
@@ -56,6 +57,7 @@ import {
 } from "./pdf2zhServerErrors";
 
 type PDFOperation = {
+    preferOmni?: boolean;
     fileName: string;
     item: Zotero.Item;
     config: ServerConfig;
@@ -283,6 +285,16 @@ export class PDF2zhHelperFactory {
                 tasks.push({
                     fileName,
                     item: attachment,
+                    preferOmni:
+                        endpoint === "translate" &&
+                        !forceOmni &&
+                        !resolveOriginalForFallback &&
+                        config.engine === "pdf2zh_next" &&
+                        getPref("engine") === "pdf2zh_next" &&
+                        getPref("preferOmniPaper") === true &&
+                        inputType === PDFType.ORIGIN &&
+                        !this.isTrue(config.ocr) &&
+                        !Number(config.skipLastPages),
                     config: { ...config },
                     endpoint,
                 });
@@ -412,6 +424,11 @@ export class PDF2zhHelperFactory {
                     }
                 }
                 task.config.serverUrl = health.serverUrl;
+                if (
+                    task.preferOmni &&
+                    (!health.omniPaper || !isLocalServerUrl(health.serverUrl))
+                )
+                    task.preferOmni = false;
                 // Wenyi 引擎需要 server 明确声明支持(/health engines 字段):
                 // 旧 server 收到 wenyi 任务只会给出晦涩报错, 这里前置拦截。
                 if (task.config.engine === "wenyi" && !supportsWenyi(health)) {
@@ -921,6 +938,62 @@ export class PDF2zhHelperFactory {
         }
     }
 
+    private static async autoOmniTask(task: PDFOperation) {
+        const { config, item } = task;
+        const targetLang = omniTarget(config.targetLang || "");
+        if (!targetLang || !config.next_service) return;
+        try {
+            loadLLMApisFromPrefs();
+            // Never borrow a different provider or a saved paid key for a free service.
+            const service = omniService(
+                Array.from(addon.data.llmApis.map.values()),
+                config.next_service,
+                [],
+            );
+            if (!service) return;
+            const parent = item.parentItemID
+                ? Zotero.Items.get(item.parentItemID)
+                : item;
+            if (!parent) return;
+            const ids = await this.detectArxivCandidates(parent, item);
+            if (ids.length !== 1) return;
+            const pair = await this.readOmniPair();
+            const URLConstructor =
+                typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
+            const url = new URLConstructor(config.serverUrl);
+            if (
+                url.protocol !== "http:" ||
+                url.pathname !== "/" ||
+                Number(url.port || 80) !== (pair.port ?? 8920)
+            )
+                return;
+            const bilingual = getPref("omniBilingual") === true;
+            const omniConfig: ServerConfig = {
+                ...config,
+                engine: "omni_paper",
+                omniService: service.service,
+                omniArxiv: ids[0],
+                omniFont: getPref("omniFont") === "serif" ? "serif" : "sans",
+                omniBilingual: bilingual,
+                targetLang,
+            };
+            return {
+                pair,
+                item: parent,
+                config: omniConfig,
+                fileName:
+                    "arXiv-" +
+                    ids[0].replace("/", "-") +
+                    "." +
+                    targetLang +
+                    (bilingual ? ".bilingual.pdf" : ".mono.pdf"),
+            };
+        } catch {
+            ztoolkit.log("OmniPaper detection unavailable; using pdf2zh_next");
+            return;
+        }
+    }
+
     private static async runOmni(
         item: Zotero.Item,
         config: ServerConfig,
@@ -931,9 +1004,10 @@ export class PDF2zhHelperFactory {
                 "fileName" | "endpoint" | "current" | "total"
             >,
         ) => void,
+        autoPair?: OmniPair,
     ) {
         report({ phase: "running", detail: getString("omni-loading") });
-        const pair = await this.readOmniPair();
+        const pair = autoPair ?? (await this.readOmniPair());
         config.serverUrl = omniBase(pair);
         const service = config.omniService!;
         loadLLMApisFromPrefs();
@@ -982,6 +1056,7 @@ export class PDF2zhHelperFactory {
                     : undefined;
             let bilingual = config.omniBilingual === true;
             const bytes = await translateArxiv({
+                automatic: !!autoPair,
                 diagnose: () => this.omniConnectionError(config.serverUrl),
                 onOutput: (actual) => {
                     bilingual = actual;
@@ -1118,30 +1193,50 @@ export class PDF2zhHelperFactory {
     }
 
     static async processSingleFile(
-        params: {
-            fileName: string; // 文件名
-            item: Zotero.Item; // item
-            config: ServerConfig; // serverConfig
-            endpoint: string; // 请求类型
-        },
+        params: PDFOperation,
         onProgress?: (
             update: Omit<JobProgressUpdate, "current" | "total">,
         ) => void,
         options?: { suppressAlert?: boolean },
     ): Promise<"cancelled" | void> {
-        const { fileName, item, config, endpoint } = params; // config
+        const { item, endpoint } = params;
+        let { fileName, config } = params;
         ztoolkit.log("Processing PDF:", endpoint, config.engine);
         try {
+            const auto = params.preferOmni
+                ? await this.autoOmniTask(params)
+                : undefined;
+            if (auto) {
+                config = auto.config;
+                fileName = auto.fileName;
+            }
             if (config.engine === "omni_paper") {
                 try {
                     return await this.runOmni(
-                        item,
+                        auto?.item ?? item,
                         config,
                         fileName,
                         (update) =>
-                            onProgress?.({ ...update, fileName, endpoint }),
+                            onProgress?.({
+                                ...update,
+                                fileName,
+                                endpoint,
+                                engine: "omni_paper",
+                            }),
+                        auto?.pair,
                     );
                 } catch (omniErr) {
+                    if (auto && omniErr instanceof OmniSourceUnavailable) {
+                        ztoolkit.log(
+                            "OmniPaper source unavailable; using pdf2zh_next",
+                            omniErr.message,
+                        );
+                        return this.processSingleFile(
+                            { ...params, preferOmni: false },
+                            onProgress,
+                            options,
+                        );
+                    }
                     const msg = errorMessage(omniErr);
                     const isPdfFallbackCandidate =
                         msg === getString("omni-pdf-only") ||
@@ -1189,7 +1284,12 @@ export class PDF2zhHelperFactory {
                 );
             }
             const fileData = await this.prepareFileData(item);
-            onProgress?.({ phase: "submitting", fileName, endpoint });
+            onProgress?.({
+                phase: "submitting",
+                fileName,
+                endpoint,
+                engine: config.engine,
+            });
             const response = await this.sendRequest(
                 fileData,
                 config,
@@ -3223,6 +3323,7 @@ class JobProgressPopup {
             i < this.active
         )
             return;
+        if (update.engine) this.engines[i] = update.engine;
         const terminal = [
             "file-done",
             "file-failed",

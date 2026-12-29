@@ -103,6 +103,7 @@ export type JobProgressPhase =
     | "file-failed";
 
 export interface JobProgressUpdate {
+    engine?: string;
     omniAction?: {
         label: string;
         run: (notice: (value: string) => void) => Promise<void>;

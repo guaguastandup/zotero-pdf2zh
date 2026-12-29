@@ -152,6 +152,8 @@ https://zotero-pdf2zh.github.io/zh/guide/agent-install.html
 
 OmniPaper 从 arXiv 获取论文的 LaTeX 源码，翻译后重新编译成 PDF。只有 PDF 或扫描件时，请继续使用 `pdf2zh_next`。
 
+在 **pdf2zh_next** 设置中可勾选「arXiv 论文有 LaTeX 源码时优先使用 OmniPaper」。默认关闭。开启后逐篇判断，找不到可用源码或当前翻译服务不兼容时，仍用 pdf2zh_next。
+
 1. 在 **设置 → PDF2zh** 中选择 **OmniPaper**，指定翻译服务。需要上下对照时，勾选「段落双语对照」。
 2. 右键论文条目或附件，选择「用 OmniPaper 翻译 arXiv 论文」。未识别到论文时，可输入 arXiv 编号或链接。
 3. 首次使用会优先检测本机 TeX。若未安装，按任务面板提示安装 TinyTeX 即可，无需另装 Docker。Linux 还需安装 `bubblewrap`。

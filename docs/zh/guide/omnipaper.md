@@ -4,6 +4,8 @@
 
 OmniPaper 从 arXiv 获取 LaTeX 源码，按作者模板重新排版。只有 PDF 或扫描件时，请用 pdf2zh_next。其他引擎无需安装 TeX。
 
+在 **pdf2zh_next** 设置中可勾选「arXiv 论文有 LaTeX 源码时优先使用 OmniPaper」。默认关闭。开启后逐篇判断，找不到可用源码或当前翻译服务不兼容时，仍用 pdf2zh_next。 自动切换只使用当前服务，沿用 OmniPaper 的字体和双语设置。已提交的任务若失败，请在任务面板处理，插件不会自动再翻译一遍。
+
 ## 在 Zotero 中使用
 
 1. 按原方式启动本机 Server。OmniPaper 仅在监听 `127.0.0.1` 且未开启调试时可用。

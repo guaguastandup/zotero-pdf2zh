@@ -51,6 +51,7 @@ declare namespace _ZoteroTypes {
       "enhanceCompatibility": boolean;
       "translateTableText": boolean;
       "prettierTables": boolean;
+      "preferOmniPaper": boolean;
       "skipReferences": boolean;
       "ignoreCache": boolean;
       "onlyIncludeTranslatedPage": boolean;

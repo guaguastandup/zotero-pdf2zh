@@ -65,6 +65,7 @@ pref-ocr             = 强制开启OCR版临时解决方案（不推荐）
 pref-autoOcr         = 自动开启OCR版临时解决方案
 pref-transFirst      = 双语(Dual)译文在前（左右模式时译文在左）
 pref-next-output = 版式与输出文件
+pref-prefer-omni-paper = arXiv 论文有 LaTeX 源码时优先使用 OmniPaper
 pref-next-content = 表格、公式与参考文献
 pref-next-glossary = 术语表
 pref-next-scans = 扫描件与 OCR

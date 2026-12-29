@@ -55,6 +55,7 @@ pref("__prefsPrefix__.enhanceCompatibility", false);
 pref("__prefsPrefix__.translateTableText", false);
 // Keep new features opt-in for existing installations.
 pref("__prefsPrefix__.prettierTables", false);
+pref("__prefsPrefix__.preferOmniPaper", false);
 pref("__prefsPrefix__.skipReferences", false);
 pref("__prefsPrefix__.ignoreCache", false);
 pref("__prefsPrefix__.onlyIncludeTranslatedPage", false);

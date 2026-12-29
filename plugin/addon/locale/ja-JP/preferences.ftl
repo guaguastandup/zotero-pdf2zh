@@ -65,6 +65,7 @@ pref-ocr = OCR 互換モードを強制（非推奨）
 pref-autoOcr = OCR 互換モードを自動で有効化
 pref-transFirst = 対訳では訳文を先に表示（左右表示では左側）
 pref-next-output = レイアウトと出力ファイル
+pref-prefer-omni-paper = LaTeX ソースのある arXiv 論文では OmniPaper を優先
 pref-next-content = 表、数式、参考文献
 pref-next-glossary = 用語集
 pref-next-scans = スキャン文書と OCR

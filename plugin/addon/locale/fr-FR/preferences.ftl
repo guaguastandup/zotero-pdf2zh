@@ -65,6 +65,7 @@ pref-ocr = Forcer le mode de compatibilité OCR (déconseillé)
 pref-autoOcr = Activer automatiquement le mode OCR
 pref-transFirst = Placer la traduction en premier (à gauche en mode côte à côte)
 pref-next-output = Mise en page et fichiers de sortie
+pref-prefer-omni-paper = Privilégier OmniPaper pour les articles arXiv avec source LaTeX
 pref-next-content = Tableaux, formules et bibliographie
 pref-next-glossary = Glossaires
 pref-next-scans = Numérisation et OCR

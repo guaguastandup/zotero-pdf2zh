@@ -2750,3 +2750,202 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     assert.equal(submittedTasks[0].omniService, "deepseek");
     assert.equal(prefs.engine, "wenyi");
 });
+
+test("pdf2zh_next prefers verified arXiv source per PDF, without changing the saved service or retrying a submitted translation", async (t) => {
+    let available = true;
+    const { context, helper, prefs, apis, selectedItems, calls, alerts } =
+        harness(
+            async () => ({
+                status: 200,
+                data: {
+                    ...serverHealth,
+                    version: "4.4.0",
+                    omniPaper: available,
+                    supportsGlossaryUpload: true,
+                },
+            }),
+            undefined,
+            "source,target\na,b",
+        );
+    Object.assign(prefs, {
+        engine: "pdf2zh_next",
+        omniBilingual: true,
+        omniService: "deepseek",
+    });
+    const config = {
+        ...helper.getServerConfig(),
+        targetLang: "zh-CN",
+        next_service: "openailiked",
+        skipLastPages: "0",
+        ocr: "false",
+    };
+    helper.getServerConfig = () => ({ ...config });
+    const pair = { token: "a".repeat(43), proof: "b".repeat(43), port: 8890 };
+    Object.assign(context, { URL, _globalThis: { omniHome: "/test" } });
+    const parent = {
+        id: 100,
+        key: "P",
+        libraryID: 1,
+        getField: (key: string) =>
+            key === "DOI" ? "10.48550/arXiv.1706.03762v3" : "",
+    };
+    Object.assign(context.Zotero, {
+        Items: { get: () => parent },
+        getMainWindow: () => globalThis,
+    });
+    Object.assign(context.PathUtils, {
+        join: (...args: string[]) => args.join("/"),
+    });
+    Object.assign(context.IOUtils, { readJSON: async () => pair });
+    const pdf = {
+        id: 11,
+        parentItemID: 100,
+        isAttachment: () => true,
+        attachmentContentType: "application/pdf",
+    };
+    selectedItems.splice(0, 3, pdf);
+    for (const service of ["openailiked", "deepseek"])
+        apis.set(service, {
+            service,
+            activate: true,
+            apiKey: service,
+            apiUrl: "https://example.test/v1",
+            model: "test",
+        });
+    const imports: any[] = [];
+    helper.writeTempPdf = async () => "/test/temp.pdf";
+    helper.addAttachment = async (p: any) => {
+        imports.push(p);
+        return true;
+    };
+    const uploads: string[] = [];
+    helper.sendRequest = async (_: any, cfg: any) => {
+        uploads.push(cfg.next_service);
+        return { fileList: ["out.pdf"] };
+    };
+    let mode = "success",
+        job = "";
+    const requests: string[] = [];
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, options: RequestInit) => {
+            const action = url.split("/").pop()!;
+            requests.push(action);
+            const data = JSON.parse(String(options.body || "{}"));
+            if (action === "session")
+                return Response.json({ proof: pair.proof });
+            if (action === "preview") {
+                assert.deepEqual(data, { arxiv: "1706.03762v3" });
+                if (mode === "timeout") throw new Error("network");
+                if (mode === "pdf")
+                    return Response.json(
+                        { error: "paper_pdf_only" },
+                        { status: 400 },
+                    );
+                return Response.json({
+                    ticket: "d".repeat(40),
+                    native: mode !== "no-source",
+                    roots: mode === "roots" ? ["a.tex", "b.tex"] : undefined,
+                    passages: 12,
+                });
+            }
+            if (action === "translate") {
+                assert.equal(data.api.apiKey, "openailiked");
+                assert.equal(data.bilingual, true);
+                job = data.job;
+                if (mode === "rejected")
+                    return Response.json({ error: "api" }, { status: 422 });
+                return Response.json({ job, running: true }, { status: 202 });
+            }
+            if (action === "result" && mode === "rejected")
+                return Response.json({ error: "missing" }, { status: 404 });
+            if (action === "result")
+                return Response.json({
+                    job,
+                    state: "complete",
+                    done: 12,
+                    total: 12,
+                    bilingual: true,
+                    issues: {},
+                    files: {
+                        pdf:
+                            "/paper/files/" +
+                            "e".repeat(32) +
+                            "/translated.pdf",
+                    },
+                });
+            return new Response("%PDF-1.4\n%%EOF");
+        },
+    );
+    await helper.processWorker("translate");
+    assert.deepEqual(requests, []);
+    prefs.preferOmniPaper = true;
+    available = false;
+    await helper.processWorker("translate");
+    available = true;
+    config.next_service = "hybrid-free";
+    await helper.processWorker("translate");
+    config.next_service = "openailiked";
+    await helper.processWorker("compare");
+    pair.port = 8891;
+    await helper.processWorker("translate");
+    pair.port = 8890;
+    assert.deepEqual(requests, []);
+    assert.deepEqual(uploads, [
+        "openailiked",
+        "openailiked",
+        "hybrid-free",
+        "openailiked",
+        "openailiked",
+    ]);
+    const plainCount = uploads.length;
+    config.ocr = "true";
+    await helper.processWorker("translate");
+    config.ocr = "false";
+    config.skipLastPages = "2";
+    await helper.processWorker("translate");
+    config.skipLastPages = "0";
+    const originalField = parent.getField;
+    parent.getField = (key) =>
+        key === "url" ? "https://arxiv.org/abs/2401.01234" : originalField(key);
+    await helper.processWorker("translate");
+    parent.getField = originalField;
+    assert.deepEqual(requests, []);
+    assert.equal(uploads.length, plainCount + 3);
+    for (mode of ["pdf", "timeout", "no-source", "roots"]) {
+        requests.length = 0;
+        const before = uploads.length;
+        await helper.processWorker("translate");
+        assert.deepEqual(requests, ["session", "preview"]);
+        assert.equal(uploads.length, before + 1);
+    }
+    requests.length = 0;
+    mode = "success";
+    selectedItems.push({
+        id: 12,
+        isAttachment: () => true,
+        getField: () => "",
+    } as any);
+    const before = calls.files;
+    await helper.processWorker("translate");
+    assert.deepEqual(requests, [
+        "session",
+        "preview",
+        "translate",
+        "result",
+        "translated.pdf",
+    ]);
+    assert.equal(calls.files, before + 1);
+    assert.equal(imports[0].item, parent);
+    assert.equal(imports[0].fileName, "arXiv-1706.03762v3.zh-CN.bilingual.pdf");
+    assert.equal(prefs.engine, "pdf2zh_next");
+    assert.deepEqual(alerts, []);
+    selectedItems.pop();
+    mode = "rejected";
+    requests.length = 0;
+    await assert.rejects(helper.processWorker("translate"));
+    assert.deepEqual(requests, ["session", "preview", "translate", "result"]);
+    assert.equal(alerts.length, 1);
+    assert.equal(calls.files, before + 1);
+});

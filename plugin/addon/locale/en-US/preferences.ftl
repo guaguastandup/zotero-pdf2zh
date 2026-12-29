@@ -65,6 +65,7 @@ pref-ocr             = Force OCR workaround (experimental)
 pref-autoOcr         = Automatically use the OCR workaround for scanned documents
 pref-transFirst      = Put translation first in Dual output (left side in side-by-side mode)
 pref-next-output = Layout and output files
+pref-prefer-omni-paper = Prefer OmniPaper for arXiv papers with LaTeX source
 pref-next-content = Tables, formulas and references
 pref-next-glossary = Glossaries
 pref-next-scans = Scanned pages and OCR

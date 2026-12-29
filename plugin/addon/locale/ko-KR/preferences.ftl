@@ -65,6 +65,7 @@ pref-ocr = OCR 호환 모드 강제 사용 (권장하지 않음)
 pref-autoOcr = OCR 호환 모드 자동 사용
 pref-transFirst = 대역 파일에서 번역 먼저 표시 (나란히 볼 때 왼쪽)
 pref-next-output = 레이아웃 및 출력 파일
+pref-prefer-omni-paper = LaTeX 소스가 있는 arXiv 논문은 OmniPaper 우선 사용
 pref-next-content = 표, 수식 및 참고 문헌
 pref-next-glossary = 용어집
 pref-next-scans = 스캔 문서 및 OCR

@@ -743,6 +743,16 @@
     <!-- pdf2zh 2.x专用配置 -->
     <vbox class="pdf2x-config" style="display: none" flex="1">
         <html:h4 data-l10n-id="pref-pdf2x-config-title" />
+        <hbox align="center">
+            <checkbox
+                id="zotero-prefpane-__addonRef__-preferOmniPaper"
+                preference="extensions.zotero.__addonRef__.preferOmniPaper"
+            />
+            <html:label
+                data-l10n-id="pref-prefer-omni-paper"
+                for="zotero-prefpane-__addonRef__-preferOmniPaper"
+            />
+        </hbox>
         <html:h5
             class="pdf2zh-setting-heading"
             data-l10n-id="pref-next-output"
