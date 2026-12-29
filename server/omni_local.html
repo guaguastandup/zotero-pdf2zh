@@ -1197,9 +1197,23 @@
           (errors[v.reason] || v.reason) +
           (v.uncertain ? tr(" · 计费未知", " · Billing unknown") : ""),
       );
-      if (r.error) lines.unshift(errors[r.error] || r.error);
-      if (r.missingFile)
-        lines.unshift(tr("本地 TeX 缺少文件 ", "Local TeX is missing ") + r.missingFile);
+      if (r.missingFile) {
+        lines.unshift(tr("论文排版缺少文件 ", "Missing TeX file for this paper: ") + r.missingFile);
+        if (s === "failed" && r.done === 0)
+          lines.push(tr("原稿试排未通过，本次未调用模型。", "Source check failed before any model requests."));
+        const hints = {
+          unknown: tr("自动补包索引中未找到此文件。请检查作者提供的源码或手动安装对应宏包。",
+            "No known package for this file. Check the author's source or install the package manually."),
+          disabled: tr("自动补包已关闭（OMNI_TEX_AUTO=0）。", "Automatic package installation is disabled (OMNI_TEX_AUTO=0)."),
+          install_failed: tr("宏包下载、校验或安装失败。请检查网络和 Server 日志后重试。",
+            "Package download, verification or installation failed. Check your connection and Server log, then retry."),
+          unresolved: tr("文件已下载，但编译器仍找不到它。请检查 TeX 搜索路径。",
+            "The file is installed but still unavailable. Check the TeX search path."),
+          limit: tr("本轮补包已达上限，重试会保留已安装的宏包。",
+            "Package limit reached. Retry to continue with the installed packages."),
+        };
+        if (hints[r.packageIssue]) lines.push(hints[r.packageIssue]);
+      } else if (r.error) lines.unshift(errors[r.error] || r.error);
       if (s === "compile_failed")
         lines.push(
           tr(

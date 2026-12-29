@@ -12,3 +12,5 @@
 /server/Prepare-Omni-Paper-Linux.sh text eol=lf
 /server/Prepare-Omni-Paper-macOS.command text eol=lf
 /server/omni_paper/*.ttf.xz binary
+
+/server/utils/texlive_catalog.py text eol=lf linguist-generated=true

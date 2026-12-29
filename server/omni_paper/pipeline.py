@@ -23,6 +23,7 @@ from .paper_native import (
     LAYOUT_SKIP,
     NativeReply,
     compile_project,
+    package_for,
     prepare_missing,
     project,
     project_zip,
@@ -78,12 +79,20 @@ def _repair_pdf_asset(files: dict[str, bytes], rel_path: str) -> bool:
 def _compile_with_packages(main, files, check, job_tag, *, engine="xelatex"):
     attempted = set()
     repaired_pdfs = set()
+    numeric = b"\\PassOptionsToPackage{numbers}{natbib}\n"
     kw = {"engine": engine} if engine != "xelatex" else {}
     while True:
         try:
             return compile_project(main, files, check, defer_missing=True, **kw)
         except RuntimeError as failure:
             detail = getattr(failure, "detail", "")
+            # natbib explicitly asks to continue in numeric mode when a
+            # supplied numeric .bbl cannot support author-year citations.
+            if detail.endswith("reason=natbib_numeric") and not files[main].startswith(numeric):
+                files[main] = numeric + files[main]
+                log.info("task=%s retrying incompatible natbib bibliography with numeric citations", job_tag)
+                check()
+                continue
             bad_pdf = re.search(r"reason=badpdf ([A-Za-z0-9_./+-]{1,160}\.pdf)$", detail, re.I)
             if bad_pdf and bad_pdf[1] not in repaired_pdfs and len(repaired_pdfs) < 16:
                 repaired_pdfs.add(bad_pdf[1])
@@ -92,15 +101,30 @@ def _compile_with_packages(main, files, check, job_tag, *, engine="xelatex"):
                     check()
                     continue
             missing = missing_file(failure)
-            if (
-                not missing
-                or missing in attempted
-                or len(attempted) >= 32
-                or not prepare_missing(missing, check)
-            ):
+            if not missing:
+                raise
+            if missing in attempted:
+                reason = "unresolved"
+            elif len(attempted) >= 32:
+                reason = "limit"
+            elif os.getenv("OMNI_TEX_AUTO") == "0":
+                reason = "disabled"
+            elif not package_for(missing):
+                reason = "unknown"
+            elif not prepare_missing(missing, check):
+                reason = "install_failed"
+            else:
+                reason = None
+            if reason:
+                failure.package_issue = reason
                 if getattr(failure, "deferred_container", False):
                     check()
-                    return compile_project(main, files, check, **kw)
+                    try:
+                        return compile_project(main, files, check, **kw)
+                    except RuntimeError as fallback:
+                        if missing_file(fallback) == missing:
+                            fallback.package_issue = reason
+                        raise
                 raise
             attempted.add(missing)
             log.info("task=%s prepared %s, retrying compilation", job_tag, missing)
@@ -391,6 +415,7 @@ class Engine:
                 }
             state.update(
                 missingFile=None,
+                packageIssue=None,
                 revision=revision + 1,
                 font=(cfg or {}).get("font", state.get("font", "sans")),
                 bilingual=(cfg or {}).get("bilingual", state.get("bilingual", False)),
@@ -447,7 +472,8 @@ class Engine:
                         code,
                         getattr(exc, "detail", ""),
                     )
-                    state.update(state="failed", error=code, missingFile=missing_file(exc))
+                    state.update(state="failed", error=code, missingFile=missing_file(exc),
+                                 packageIssue=getattr(exc, "package_issue", None))
                     return state
                 finally:
                     state["preflight"] = False
@@ -506,6 +532,7 @@ class Engine:
                         getattr(exc, "detail", ""),
                     )
                     state["missingFile"] = missing_file(exc)
+                    state["packageIssue"] = getattr(exc, "package_issue", None)
                     state["error"] = (
                         code if code.startswith("native_") else "native_compile_failed"
                     )

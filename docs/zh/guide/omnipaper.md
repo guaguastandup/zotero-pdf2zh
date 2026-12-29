@@ -28,19 +28,23 @@ OmniPaper 从 arXiv 获取 LaTeX 源码，按作者模板重新排版。只有 P
 
 TinyTeX 优先从 GitHub 官方下载，失败后可通过 gh-proxy.com 获取同一公开安装包。设置 `OMNI_TEX_OFFICIAL_ONLY=1` 可关闭这一第三方中转。宏包优先使用清华、中科大 CTAN 镜像。下载请求不包含论文、译文或模型密钥。
 
+整篇翻译会先试排原稿。缺少宏包时，Server 根据编译器报告的文件名查找随附的 TeX Live 索引，下载并校验对应宏包，再继续试排。间接依赖也按需补齐。已安装的文件保存在 `server/.cache/omni-texmf`，后续论文可以复用。设置 `OMNI_TEX_AUTO=0` 可关闭自动补包。
+
 优先使用本地 XeLaTeX；当原稿因强绑定 pdfTeX 底层原语或图形驱动在 XeLaTeX 下试排失败时，会在具备文件系统沙箱隔离的环境（macOS `sandbox-exec`、Linux / WSL `bubblewrap` 或本地 Docker，且源码不含 `\directlua` 等原始脚本调用）下自动降级至 `LuaLaTeX + luatex85 + luatexja-fontspec` 重试。在编译环境不具备隔离条件时，OmniPaper 不会直接在宿主机执行下载的论文工程。
 
 | 系统 | 本地方案 |
 | --- | --- |
-| macOS | 直接复用 BasicTeX、TinyTeX 或 MacTeX（使用 `sandbox-exec` 隔离网络与宿主机私有路径）。整篇试排时可按需下载清单内校验过的 CTAN 宏包，放入 `server/.cache/omni-texmf`。可用 `OMNI_TEX_AUTO=0` 关闭，或运行 `Prepare-Omni-Paper-macOS.command`。EPS 插图在隔离沙箱内通过 Ghostscript 预转换为 PDF 并缓存。 |
-| Linux | 直接复用本地 TeX Live / TinyTeX、xeCJK 和 `bubblewrap`（`--unshare-all` 无网络隔离，需允许非特权用户命名空间；Ubuntu 24.04+ 若受 AppArmor 限制会有明确提示）。同样支持按需自动下载清单内缺失 CTAN 宏包；Debian / Ubuntu / Fedora / Arch 可运行 `Prepare-Omni-Paper-Linux.sh` 检查或安装依赖。 |
+| macOS | 直接复用 BasicTeX、TinyTeX 或 MacTeX（使用 `sandbox-exec` 隔离网络与宿主机私有路径）。可运行 `Prepare-Omni-Paper-macOS.command`。EPS 插图在隔离沙箱内通过 Ghostscript 预转换为 PDF 并缓存。 |
+| Linux | 直接复用本地 TeX Live / TinyTeX、xeCJK 和 `bubblewrap`（`--unshare-all` 无网络隔离，需允许非特权用户命名空间；Ubuntu 24.04+ 若受 AppArmor 限制会有明确提示）。Debian / Ubuntu / Fedora / Arch 可运行 `Prepare-Omni-Paper-Linux.sh` 检查或安装依赖。 |
 | Windows | 优先直接复用本机已安装的 Windows 原生 TeX Live、TinyTeX 或 MiKTeX：通过 64 位 Win32 Job Object 内存/进程数硬限制、无窗口清洁环境变量、`openin_any=p` / `openout_any=p`、禁用 `write18` 与 MiKTeX 运行期自安装器进行多层隔离；自动维护隔离的持久化字体与配置缓存（`server/.cache/omni-win-profile`，避免每次编译重复扫描 `C:\Windows\Fonts` 耗时 30–90 秒），支持非 ASCII 路径 8.3 短路径兼容、按需拉取校验过的 CTAN 宏包与 Ghostscript EPS 预转换。若未安装原生 TeX，自动回退至已有的 WSL `bubblewrap` 环境，最后才回退至可选的本机 Docker 镜像。可运行 `Prepare-Omni-Paper-Windows.cmd` 一键自检并预热字体缓存。 |
 
 Docker 可选。本地工具不可用时可使用已准备的本机镜像。Linux 和 Windows 脚本在用户确认后才会构建镜像。安装 TeX 或构建镜像可能需要数 GB 空间。
 
 ## 失败后继续
 
-- 整篇翻译先试排原稿。试排失败时本次不会发出模型请求。缺少宏包时请按工作台给出的文件名检查本地环境。试译 3 或 9 段只生成文字预览，不能代替整篇试排。
+- 原稿试排失败时，本次不会发出模型请求。宏包下载中断可点「继续」。每轮最多补齐 32 个文件对应的宏包。镜像版本变更导致校验失败时不会安装。若作者自定义的模板或图片没有随源码提交，请补全工程后重新上传，或改用 pdf2zh_next 翻译 PDF。
+- 试译 3 或 9 段只生成文字预览，不能代替整篇试排。
+- 若 `natbib` 明确报告参考文献与作者年份引用格式不兼容，OmniPaper 会在排版副本中尝试数字引用，原始工程保持不变。
 - 翻译中断后，在工作台继续原任务。请保留原服务与模型设置。未收到回复的请求可能已经计费，重新提交前请核对。
 - 如果译文排版失败（`compile_failed`），已完成译文、双语 Markdown 和 LaTeX 工程均已保存在本机并可直接下载。修复本地 TeX 环境后，在 Zotero 任务面板点「仅重试排版」，成功后自动挂回附件。也可在 `/paper` 点击「重试 PDF 排版」，**仅重新编译 PDF，不会再次请求模型或消耗 Token，也无需重新输入 API Key**。
 - 原稿、分段缓存、译文和任务记录保存在本机。请勿公开上传 `server/.omni-data` 或私人论文工程。

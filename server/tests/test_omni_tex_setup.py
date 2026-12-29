@@ -67,6 +67,113 @@ class TeXSetup(unittest.TestCase):
             tex.setup(True)
             worker.return_value.start.assert_called_once()
 
+    def test_mlsys_missing_packages_have_verified_sources(self):
+        from omni_paper.paper_native import prepare_missing
+
+        with TemporaryDirectory() as folder, patch.dict(
+            "os.environ", OMNI_TEXMF=folder, OMNI_TEX_AUTO="1"
+        ), patch.object(tex, "fetch_verified", side_effect=ValueError("checksum")) as fetch:
+            for name in ("outlines", "paralist", "fnpct", "translations"):
+                with self.subTest(package=name):
+                    fetch.reset_mock()
+                    self.assertFalse(prepare_missing(name + ".sty", lambda: None))
+                    fetch.assert_called_once()
+                    _, urls, digest = fetch.call_args.args
+                    self.assertTrue(all(u.endswith("/" + name + ".tar.xz") for u in urls))
+                    self.assertRegex(digest, r"^[a-f0-9]{128}$")
+                    self.assertFalse(list(Path(folder).rglob("*.sty")))
+
+    def test_lookup_is_local_exact_and_does_not_request_private_files(self):
+        from omni_paper.paper_native import package_for, prepare_missing
+
+        with patch.object(tex, "fetch_verified") as fetch:
+            for name in ("section.tex", "my-private-style-56789.sty", "../outlines.sty",
+                         "figure.pdf", "/tmp/course.cls", "python.exe", ""):
+                self.assertIsNone(package_for(name))
+                self.assertFalse(prepare_missing(name, lambda: None))
+            with patch.dict("os.environ", OMNI_TEX_AUTO="0"):
+                self.assertFalse(prepare_missing("outlines.sty", lambda: None))
+            fetch.assert_not_called()
+        self.assertEqual(package_for("tikzfill.image.sty")[0], "tikzfill")
+        self.assertEqual(package_for("helvet.sty")[0], "psnfss")
+
+    def test_indirect_packages_and_cache_reuse(self):
+        import lzma
+        import tarfile
+        from omni_paper import paper_native
+        from omni_paper.pipeline import _compile_with_packages
+
+        archives = {}
+        catalog = {}
+        for pkg in ("outer", "inner"):
+            source = io.BytesIO()
+            with tarfile.open(fileobj=source, mode="w") as tar:
+                item = tarfile.TarInfo(f"tex/latex/{pkg}/{pkg}.sty")
+                item.size = 3
+                tar.addfile(item, io.BytesIO(b"tex"))
+            payload = lzma.compress(source.getvalue())
+            digest = hashlib.sha512(payload).hexdigest()
+            archives[digest] = payload
+            catalog[pkg + ".sty"] = (pkg, digest)
+
+        def fetch(folder, urls, digest, **kwargs):
+            folder.mkdir(exist_ok=True)
+            path = folder / "archive"
+            path.write_bytes(archives[digest])
+            return path
+
+        def compile_paper(*args, **kwargs):
+            for filename in catalog:
+                if not list(root.rglob(filename)):
+                    exc = RuntimeError("native_compile_failed")
+                    exc.detail = "reason=missing " + filename
+                    raise exc
+            return b"pdf"
+
+        with (
+            TemporaryDirectory() as tmp,
+            patch.dict("os.environ", OMNI_TEXMF=str(Path(tmp) / "local"), OMNI_TEX_AUTO="1"),
+            patch.object(paper_native, "_catalog", return_value=catalog),
+            patch.object(tex, "fetch_verified", side_effect=fetch) as download,
+            patch("omni_paper.pipeline.compile_project", side_effect=compile_paper),
+        ):
+            root = Path(tmp) / "local"
+            self.assertEqual(_compile_with_packages("p.tex", {}, lambda: None, "test"), b"pdf")
+            self.assertTrue(paper_native.prepare_missing("inner.sty", lambda: None))
+            self.assertEqual(download.call_count, 2)
+
+    def test_missing_source_has_no_network_request(self):
+        from omni_paper.pipeline import _compile_with_packages
+        exc = RuntimeError("native_compile_failed")
+        exc.detail = "reason=missing privatechapter.tex"
+        with (
+            patch.dict("os.environ", OMNI_TEX_AUTO="1"),
+            patch("omni_paper.pipeline.compile_project", side_effect=exc),
+            patch.object(tex, "fetch_verified") as fetch,
+            self.assertRaises(RuntimeError) as caught,
+        ):
+            _compile_with_packages("main.tex", {}, lambda: None, "test")
+        self.assertEqual(caught.exception.package_issue, "unknown")
+        fetch.assert_not_called()
+
+    def test_natbib_retries_only_explicit_incompatibility_once(self):
+        from omni_paper.pipeline import _compile_with_packages
+        from omni_paper.runtime import parse_compile_failure
+        failure = parse_compile_failure(
+            b"! Package natbib Error: Bibliography not compatible with author-year citations.",
+            "xelatex", 1,
+        )
+        files = {"main.tex": b"original"}
+        with patch("omni_paper.pipeline.compile_project", side_effect=failure) as build:
+            with self.assertRaises(RuntimeError):
+                _compile_with_packages("main.tex", files, lambda: None, "test")
+            self.assertEqual(build.call_count, 2)
+            self.assertEqual(files["main.tex"], b"\\PassOptionsToPackage{numbers}{natbib}\noriginal")
+        files = {"main.tex": b"original"}
+        with patch("omni_paper.pipeline.compile_project", return_value=b"pdf"):
+            _compile_with_packages("main.tex", files, lambda: None, "test")
+        self.assertEqual(files["main.tex"], b"original")
+
     def test_local_package_repair_precedes_docker(self):
         from omni_paper.pipeline import _compile_with_packages
 

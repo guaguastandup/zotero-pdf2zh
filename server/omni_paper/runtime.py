@@ -57,6 +57,8 @@ for pass in 1 2 3 4; do
             miss=$(sed -n "s/.*File \`\([A-Za-z0-9_.-]*\.[A-Za-z0-9]*\)' not found.*/\1/p" "$job.log" | head -n 1)
             if [ -n "$miss" ]; then
                 printf 'tool=%s exit=1 line=- reason=missing %s\n' "$engine" "$miss" >&2
+            elif grep -Fq 'Package natbib Error: Bibliography not compatible with author-year citations' "$job.log"; then
+                printf 'tool=%s exit=1 line=- reason=natbib_numeric\n' "$engine" >&2
             elif grep -Eq 'fontspec error: "font-not-found"|Package fontspec Error:|The font .* cannot be|Font .* not loadable' "$job.log"; then
                 printf 'tool=%s exit=1 line=- reason=font_not_found\n' "$engine" >&2
                 exit 21
@@ -149,6 +151,8 @@ def parse_compile_failure(details: bytes, tool_name: str, returncode: int, *, bi
     bad_pdf = re.search(rb"Unable to load picture or PDF file ['`]([A-Za-z0-9_./+-]{1,160}\.pdf)['`]", details, re.I)
     if missing:
         category = "missing " + missing[1].decode("ascii")
+    elif b"Package natbib Error: Bibliography not compatible with author-year citations" in details:
+        category = "natbib_numeric"
     elif bad_pdf:
         category = "badpdf " + bad_pdf[1].decode("ascii", "ignore")
     error = RuntimeError("native_bibliography_failed" if bibliography else "native_compile_failed")

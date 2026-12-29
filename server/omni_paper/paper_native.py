@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import lru_cache
 import hashlib
+import logging
 import io
 import lzma
 import os
@@ -16,6 +18,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 import http.client
 import zipfile
@@ -50,7 +53,7 @@ from .paper_source import (
     tex_files,
 )
 from .repair import pieces
-from .runtime import cache_eps_get, cache_eps_put, has_missing_cjk_glyph, parse_compile_failure
+from .runtime import _is_windows_reserved_relpath, cache_eps_get, cache_eps_put, has_missing_cjk_glyph, parse_compile_failure
 
 _BREAK = re.compile(
     r"\n[ \t]*\n(?:\s*\n)*|\\(?:begin|end)\{[^{}]+\}(?:\[[^\]]*\])?"
@@ -1295,11 +1298,8 @@ _FILE_TO_PACKAGE: dict[str, str] = {
     "wrapfig.sty": "wrapfig",
     "subfigure.sty": "subfigure",
     "todonotes.sty": "todonotes",
-    "helvet.sty": "helvetic",
     "phvb.tfm": "helvetic",
-    "times.sty": "times",
     "ptmr.tfm": "times",
-    "courier.sty": "courier",
     "pcrr8r.tfm": "courier",
     "tabulary.sty": "tabulary",
     "comment.sty": "comment",
@@ -1389,6 +1389,7 @@ _FILE_TO_PACKAGE: dict[str, str] = {
 _CTAN_MIRRORS = (
     "https://mirrors.tuna.tsinghua.edu.cn/CTAN",
     "https://mirrors.ustc.edu.cn/CTAN",
+    "https://ctan.math.illinois.edu",
     "https://mirrors.mit.edu/CTAN",
     "https://mirrors.ctan.org",
 )
@@ -1412,6 +1413,9 @@ _SAFE_TEX_EXTS = {
     ".cbx",
     ".lbx",
     ".ltx",
+    ".ldf",
+    ".trsl",
+    ".dict",
     ".mkii",
     ".mkiv",
 }
@@ -1427,17 +1431,22 @@ def _ssl_context() -> ssl.SSLContext:
 
 
 def _extract_ctan_archive(raw_xz: bytes, dest_root: Path, target_filename: str) -> bool:
-    raw_tar = lzma.decompress(raw_xz)
-    if len(raw_tar) > 48 * 1024**2:
+    decoder = lzma.LZMADecompressor(memlimit=128 * 1024**2)
+    raw_tar = decoder.decompress(raw_xz, max_length=48 * 1024**2 + 1)
+    if not decoder.eof or decoder.unused_data or len(raw_tar) > 48 * 1024**2:
         return False
     dest_root.mkdir(parents=True, exist_ok=True)
     resolved_root = dest_root.resolve()
-    wrote_target = False
+    files = {}
     with tarfile.open(fileobj=io.BytesIO(raw_tar), mode="r:") as archive:
         for member in archive.getmembers():
             if not member.isfile():
                 continue
-            rel = member.name.lstrip("./")
+            rel = member.name.removeprefix("./")
+            if "\\" in rel or ":" in rel or member.issparse():
+                continue
+            if os.name == "nt" and _is_windows_reserved_relpath(rel):
+                continue
             if rel.startswith("tlpkg/"):
                 continue
             if rel.startswith("texmf-dist/"):
@@ -1450,52 +1459,90 @@ def _extract_ctan_archive(raw_xz: bytes, dest_root: Path, target_filename: str) 
             target = (resolved_root / rel).resolve()
             if not target.is_relative_to(resolved_root):
                 continue
-            stream = archive.extractfile(member)
-            if stream is None:
+            if member.size > 16 * 1024**2 or member.size <= 0:
                 continue
-            data = stream.read(16 * 1024**2 + 1)
-            if len(data) > 16 * 1024**2:
-                continue
+            files[target] = member
+        # A missing target must not leave an unrelated package installed.
+        if not any(path.name == target_filename for path in files):
+            return False
+        # Publish the requested file last. A stopped download or partial write
+        # must never pass the cache check on the next run.
+        for target in sorted(files, key=lambda path: path.name == target_filename):
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-            if os.name != "nt":
-                target.chmod(0o644)
-            if target.name == target_filename:
-                wrote_target = True
-    return wrote_target or any(resolved_root.rglob(target_filename))
+            with tempfile.TemporaryDirectory(dir=target.parent) as temp:
+                pending = Path(temp) / "part"
+                with archive.extractfile(files[target]) as stream, pending.open("wb") as tmp:
+                    shutil.copyfileobj(stream, tmp)
+                pending.replace(target)
+    return True
+
+
+@lru_cache(maxsize=1)
+def _catalog():
+    # Ship the index in utils: 4.4.x updaters require an exact OmniPaper
+    # resource set, but already verify and install new utils/*.py modules.
+    from utils.texlive_catalog import ROWS
+
+    index = {}
+    for line in ROWS.splitlines():
+        if line.startswith(" "):
+            index[line[1:]] = package
+        elif line:
+            name, checksum = line.split()
+            package = (name, checksum)
+    return index
+
+
+def package_for(filename):
+    if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,90}", filename):
+        return None
+    # Keep explicit exceptions (e.g. font metrics). Never turn a file name
+    # supplied by the paper into a network location or a package command.
+    pkg = _FILE_TO_PACKAGE.get(filename)
+    if pkg and pkg in _CTAN_ARCHIVES:
+        return pkg, _CTAN_ARCHIVES[pkg]
+    return _catalog().get(filename)
+
+
+_PACKAGE_LOCK = threading.Lock()
 
 
 def prepare_missing(filename, check_cancel):
-    """Fetch only a checksum-verified CTAN package into user-space OMNI_TEXMF on macOS, Linux, and Windows."""
+    """Install one pinned TeX Live package in the private tree, then recompile."""
     if os.getenv("OMNI_TEX_AUTO") == "0":
         return False
-    if not isinstance(filename, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,90}", filename):
+    info = package_for(filename)
+    if not info:
         return False
-    pkg = _FILE_TO_PACKAGE.get(filename)
-    expected = _CTAN_ARCHIVES.get(pkg or "")
-    if not pkg or not expected:
-        return False
+    pkg, expected = info
+    from .tex_setup import fetch_verified
+
     packages = Path(
         os.environ.get("OMNI_TEXMF", Path(__file__).resolve().parents[1] / ".cache" / "omni-texmf")
     ).resolve()
-    if any(packages.rglob(filename)):
-        return True
-
-    check_cancel()
-    from .tex_setup import fetch_verified
-
+    cache = packages.parent / (packages.name + ".downloads")
     urls = [f"{mirror}/systems/texlive/tlnet/archive/{pkg}.tar.xz" for mirror in _CTAN_MIRRORS]
-    try:
-        cache = packages.parent / (packages.name + ".downloads")
-        archive = fetch_verified(cache, urls, expected, limit=8 * 1024**2, check=check_cancel)
-        payload = archive.read_bytes()
-        algo = hashlib.sha512 if len(expected) == 128 else hashlib.sha256
-        if algo(payload).hexdigest() == expected and _extract_ctan_archive(payload, packages, filename):
+    log = logging.getLogger(__package__ + ".local")
+    check_cancel()
+    with _PACKAGE_LOCK:
+        check_cancel()
+        try:
+            if any(path.is_file() and path.stat().st_size for path in packages.rglob(filename)):
+                return True
+            log.info("TeX: preparing %s for %s", pkg, filename)
+            archive = fetch_verified(cache, urls, expected, limit=8 * 1024**2, check=check_cancel)
+            check_cancel()
+            payload = archive.read_bytes()
+            algo = hashlib.sha512 if len(expected) == 128 else hashlib.sha256
+            if algo(payload).hexdigest() != expected:
+                raise ValueError("checksum")
+            if not _extract_ctan_archive(payload, packages, filename):
+                raise ValueError("missing or unsupported package contents")
             archive.unlink(missing_ok=True)
             return True
-    except (OSError, EOFError, ValueError, http.client.HTTPException, lzma.LZMAError, tarfile.TarError):
-        pass
-    return False
+        except (OSError, EOFError, ValueError, http.client.HTTPException, lzma.LZMAError, tarfile.TarError) as exc:
+            log.warning("TeX: could not prepare %s (%s)", pkg, type(exc).__name__)
+            return False
 
 
 # Native compilation is optional. Never run downloaded TeX with an unrestricted
@@ -1734,7 +1781,7 @@ def compile_project(root, files, check_cancel, *, engine="xelatex", defer_missin
             raise exc
 
 
-_LUATEX_CACHE_LOCK = __import__("threading").Lock()
+_LUATEX_CACHE_LOCK = threading.Lock()
 
 
 def _ensure_macos_luatex_cache(sandbox: str, lua_engine: Path, tex_root: Path, packages: Path, check_cancel) -> Path | None:
