@@ -65,6 +65,7 @@ pref-ocr = Forcer le mode de compatibilité OCR (déconseillé)
 pref-autoOcr = Activer automatiquement le mode OCR
 pref-transFirst = Placer la traduction en premier (à gauche en mode côte à côte)
 pref-next-output = Mise en page et fichiers de sortie
+pref-prefer-omni-paper = Privilégier OmniPaper pour les articles arXiv avec source LaTeX
 pref-next-content = Tableaux, formules et bibliographie
 pref-next-glossary = Glossaires
 pref-next-scans = Numérisation et OCR
@@ -80,6 +81,7 @@ pref-dualMode-tb =
     .label = Pages alternées
 pref-saveGlossary = Enregistrer le glossaire généré
 pref-disableGlossary = Désactiver l’extraction des termes
+pref-glossary-auto-help = L’extraction automatique est désactivée par défaut. Les glossaires CSV importés restent actifs. Décocher cette case active l’extraction et peut augmenter les appels à l’API et les frais.
 
 pref-glossary-file-choose = Choisir le CSV
 pref-glossary-file-template = Modèle
@@ -137,3 +139,51 @@ pref-notice-docs-label = 🌷 Documentation
 pref-notice-free = 🌷 Cette extension est gratuite et open source. Retrouvez les liens de la communauté sur la page du projet.
 
 pref-ocrConflict = L’OCR forcée suspend les tableaux avancés et le mode mathématique sans modifier vos préférences. La traduction native des tableaux reste disponible.
+
+pref-openai-compatible =
+    .label = Compatible OpenAI
+pref-load-error = Certains paramètres PDF2zh n’ont pas pu être chargés. Fermez puis rouvrez les paramètres. Si le problème persiste, consultez le rapport d’erreurs dans le menu Aide.
+
+pref-hymt-local =
+    .label = Tencent Hy-MT3 (local)
+pref-hymt-local-note = La première traduction télécharge environ 1,93 Go dans server/hymt-local/ sur la machine du Server. Les fichiers sont réutilisés. Ni clé API ni Ollama requis. Glossaires CSV acceptés, sans extraction automatique ni bascule vers le cloud.
+pref-hybrid-free-note = Ordre : Bilibili, GLM et Hy-MT3 activés, puis Bing. Pour travailler hors ligne, sélectionnez Hy-MT3 seul.
+pref-index-translate-note = Expérimental. Le texte extrait est envoyé à Bilibili sans clé ni raisonnement. Essayez 3 à 5 QPS. Si le QPS ou la taille du pool dépasse 5, les deux prennent la plus petite valeur entre 5 et les réglages positifs. À 0, la taille du pool suit le QPS.
+
+pref-opencode-go-note = Expérimental. Go cible les agents de programmation. Vérifiez que votre abonnement autorise la traduction. Clé Go requise, quota consommé.
+
+pref-pool-local =
+    .label = Inclure Hy-MT3 en local (téléchargement initial d’environ 1,9 Go)
+pref-pool-flash =
+    .label = Inclure GLM-4.7-Flash (utilise automatiquement la clé Zhipu active)
+pref-hymt-rate-note = QPS par défaut 10. Pour Pool Size, indiquez 0 pour le réglage automatique ou un entier positif pour fixer la limite. Les PDF partagent un modèle. La mémoire et le matériel limitent le parallélisme. Hybrid Free accepte jusqu’à 3 tâches. Le modèle est déchargé après 3 minutes d’inactivité.
+
+pref-changelog = Notes de version et mise à jour du serveur
+pref-update-both = La mise à jour de l’extension ne met pas à jour le serveur. Mettez les deux à jour après les traductions.
+pref-changes-442 = 4.4.2 · Nouveaux services gratuits et langues supplémentaires. Police chinoise avec empattement par défaut. Amélioration de TeX et du diagnostic Windows.
+pref-changes-441 = 4.4.1 · pdf2zh_next peut privilégier OmniPaper pour les articles arXiv avec sources LaTeX. Option désactivée par défaut.
+pref-changes-440 = 4.4.0 · OmniPaper ajoute la composition arXiv et les paragraphes bilingues. Mettez aussi à jour le Server.
+pref-changes-436 = 4.3.6 · Renforcement du basculement Hybrid Free et des reprises de préchauffage BabelDOC, correction du chevauchement et de la préservation des tableaux, et amélioration de DeepSeek Flash.
+pref-changes-435 = 4.3.5 · Correction de la détection de Python sous Windows et amélioration de la gestion mémoire de Hy-MT3 et des contrôles de configuration.
+pref-changes-434 = 4.3.4 · Traduction locale avec Hy-MT3 et ajout facultatif de Hy-MT3 et GLM-4.7-Flash à Hybrid Free.
+pref-changes-433 = 4.3.3 · Ajout de Hybrid Free et correction des barres de progression répétées sous Windows.
+pref-upgrade-guide = Guide de mise à jour
+pref-all-releases = Toutes les versions
+
+pref-omni-service = Service de traduction OmniPaper
+
+pref-omni-workbench = Requêtes, tâches et cache
+pref-quick-shortcut-label = Raccourci de configuration rapide
+pref-quick-shortcut-reset = Réinitialiser
+pref-quick-shortcut-clear = Désactiver
+pref-open-quick-config = Ouvrir la configuration rapide
+pref-quick-shortcut-note = Raccourci à 2 touches Alt+P par défaut (Option+P sur macOS). Cliquez sur le champ puis appuyez sur une combinaison de touches pour modifier, ou sur Retour arrière / Désactiver.
+pref-omni-bilingual =
+    .label = Paragraphes bilingues
+pref-omni-font = Police chinoise
+pref-omni-sans =
+    .label = Sans empattement
+pref-omni-serif =
+    .label = Avec empattement (par défaut)
+pref-omni-kai =
+    .label = LXGW WenKai

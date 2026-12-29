@@ -161,6 +161,7 @@ const KNOWN_ATTACHMENT_TYPE_SUFFIXES = [
     "compare",
     "dual",
     "mono",
+    "bilingual",
 ] as const;
 
 const KNOWN_HYPHENATED_SERVICES = ["azure-openai", "qwen-mt"] as const;

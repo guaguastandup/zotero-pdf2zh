@@ -243,7 +243,7 @@ class WenyiTests(unittest.TestCase):
                     self.adapter.translate(source, config, task_id, lambda _: None)
                 self.assertFalse(self.adapter.output_root.exists())
 
-    def test_native_options_reach_all_model_tiers_and_pipeline(self):
+    def test_native_options_reach_preset_model_and_pipeline(self):
         self.config = self.make_config(
             wenyi={
                 "pipeline": {
@@ -262,11 +262,16 @@ class WenyiTests(unittest.TestCase):
         self.assertIs(settings["pipeline"]["review"], False)
         self.assertIs(settings["pipeline"]["book_understanding"], False)
         self.assertNotIn("providers", settings["llm"])
-        for tier in ("strong", "cheap", "fast"):
-            model = settings["llm"]["models"][f"default_{tier}"]
-            self.assertEqual(model["model"], "deepseek-flash")
-            self.assertEqual(model["provider"], "default")
-            self.assertEqual(model["options"], {"thinking": False, "reasoning_effort": "max"})
+        self.assertNotIn("routes", settings["llm"])
+        self.assertEqual(settings["llm"]["preset"], "deepseek")
+        self.assertEqual(
+            settings["llm"]["models"],
+            {
+                "deepseek/deepseek-flash": {
+                    "options": {"thinking": False, "reasoning_effort": "max"}
+                }
+            },
+        )
 
     def test_managed_runtime_supplies_command_environment_and_bridge_url(self):
         self.adapter.runtime = Mock()
@@ -509,7 +514,9 @@ class WenyiTests(unittest.TestCase):
             settings["output"],
             {"mono": True, "bilingual": True, "bilingual_order": "source_first"},
         )
-        self.assertIs(settings["llm"]["models"]["default_strong"]["options"]["thinking"], False)
+        self.assertIs(
+            settings["llm"]["models"]["deepseek/deepseek-flash"]["options"]["thinking"], False
+        )
         genre_index = self.command.index("--prompt-genre")
         self.assertEqual(self.command[genre_index + 1], "literary")
         self.assertLess(genre_index, self.command.index("translate"))

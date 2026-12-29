@@ -5,6 +5,7 @@ spawn children install their own set. Order matters when both policies are on.
 """
 
 from functools import partial
+import os
 
 from utils.table_runtime import (
     install_table_policy,
@@ -24,9 +25,19 @@ _native_worker = None
 _parent_restore = None
 
 
-def _install_policies(mode, reference_skip, flash_patch=False, math_compat=False):
+def _install_policies(mode, reference_skip, flash_patch=False, math_compat=False, edge=False, provider=None):
     restores = []
     try:
+        if provider:
+            from utils.chat_providers import install_provider
+            from utils import free_routes
+            if isinstance(provider, str) and provider in free_routes.ROUTES:
+                restores.append(free_routes.install(provider))
+            else:
+                restores.append(install_provider(provider))
+        if edge:
+            from utils.bing_edge import install_bing_edge
+            restores.append(install_bing_edge())
         if math_compat:
             restores.append(install_math_policy())
         # This must run in the child too: DeepSeekSettings.transform() executes
@@ -51,21 +62,23 @@ def _install_policies(mode, reference_skip, flash_patch=False, math_compat=False
 
 
 def _run_table_worker(
-    mode, *args, reference_skip=False, flash_patch=False, math_compat=False, **kwargs
+    mode, *args, reference_skip=False, flash_patch=False, math_compat=False, edge=False, provider=None, **kwargs
 ):
     from pdf2zh_next import high_level
 
     native = _native_worker or high_level._translate_wrapper
     if _parent_restore is not None:
         _parent_restore()
-    restore = _install_policies(mode, reference_skip, flash_patch, math_compat)
+    restore = _install_policies(mode, reference_skip, flash_patch, math_compat, edge, provider)
     try:
-        return native(*args, **kwargs)
+        from utils.startup_diagnostics import worker_trace
+        with worker_trace(high_level):
+            return native(*args, **kwargs)
     finally:
         restore()
 
 
-def install_table_process_policy(mode, reference_skip=False, flash_patch=False, math_compat=False):
+def install_table_process_policy(mode, reference_skip=False, flash_patch=False, math_compat=False, edge=False, provider=None):
     parse_table_mode(mode)
     if mode and not table_policy_supported():
         warn_native_table_fallback()
@@ -73,7 +86,7 @@ def install_table_process_policy(mode, reference_skip=False, flash_patch=False, 
     if reference_skip and not reference_policy_supported():
         warn_reference_fallback()
         reference_skip = False
-    if not mode and not reference_skip and not flash_patch and not math_compat:
+    if not (mode or reference_skip or flash_patch or math_compat or edge or provider or os.environ.get("ZOTERO_NEXT_MANAGED")):
         return lambda: None
 
     from pdf2zh_next import high_level
@@ -81,12 +94,12 @@ def install_table_process_policy(mode, reference_skip=False, flash_patch=False, 
     global _native_worker, _parent_restore
     if _native_worker is not None:
         raise RuntimeError("BabelDOC process policy is already installed")
-    restore_policy = _install_policies(mode, reference_skip, flash_patch, math_compat)
+    restore_policy = _install_policies(mode, reference_skip, flash_patch, math_compat, edge, provider)
     native = high_level._translate_wrapper
     _native_worker, _parent_restore = native, restore_policy
     high_level._translate_wrapper = partial(
         _run_table_worker, mode,
-        reference_skip=reference_skip, flash_patch=flash_patch, math_compat=math_compat,
+        reference_skip=reference_skip, flash_patch=flash_patch, math_compat=math_compat, edge=edge, provider=provider,
     )
 
     def restore():

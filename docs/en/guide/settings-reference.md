@@ -63,8 +63,8 @@ Other fields include `{title}` (full title), `{shortTitle}`, `{author}` or `{fir
 
 | Control | Effect |
 | --- | --- |
-| Save automatically extracted glossary | Off. Saves terms extracted by the engine. |
-| Disable automatic term extraction | Off. Enabling it still allows an imported glossary. |
+| Save automatically extracted glossary | Off. Available only when automatic extraction is enabled. |
+| Disable automatic glossary extraction | Checked by default. Imported CSV glossaries still work. Clearing this option enables extraction and may increase API usage and cost. |
 | Download template | Save an example CSV and follow its column structure. |
 | Select glossary CSV | Import the contents into plugin settings. Reimport edits. Moving the original CSV has no effect. |
 | Remove | Clear the imported copy while keeping the original file. |

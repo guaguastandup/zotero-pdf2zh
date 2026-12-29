@@ -2,6 +2,7 @@
 import contextlib
 import io
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -40,6 +41,17 @@ class InstallSourcesTests(unittest.TestCase):
                         self.assertEqual(command[command.index("--index-url") + 1], url)
                         self.assertNotIn("capture_output", call.kwargs)
                         self.assertEqual(call.kwargs["timeout"], 1200)
+
+    def test_install_error_reaches_server_output_before_fallback(self):
+        script = ("import sys; print('resolving'); "
+                  "sys.stderr.write('dependency failed https://user:secret@example.com/simple'); sys.exit(1)")
+        with patch.object(lifecycle, "_build_install_command", return_value=[sys.executable, "-c", script]), \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertFalse(lifecycle._run_install("uv", Path("python"), [], ["test"]))
+        text = output.getvalue()
+        self.assertIn("resolving", text)
+        self.assertLess(text.index("dependency failed"), text.index("安装失败"))
+        self.assertNotIn("user:secret", text)
 
     def test_no_reachable_source_does_not_try_install(self):
         with patch.object(lifecycle, "probe_indexes", return_value=[]), \

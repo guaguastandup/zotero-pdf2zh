@@ -9,8 +9,12 @@ from typing import Any
 
 import toml
 
+from utils.error_catalog import EngineSetupError
+from utils.next_runtime import NEXT_MODULES
+
 THINKING_MODE_FIELD = "deepseek_thinking_mode"
 REASONING_EFFORT_FIELD = "deepseek_reasoning_effort"
+JSON_MODE_FIELD = "deepseek_enable_json_mode"
 THINKING_MODE_FLAG = "--deepseek-thinking-mode"
 REASONING_EFFORT_FLAG = "--deepseek-reasoning-effort"
 FLASH_PATCH_FLAG = "--zotero-deepseek-flash-patch"
@@ -31,6 +35,27 @@ def is_deepseek_v4_model(model: Any) -> bool:
 def is_deepseek_flash_model(model: Any) -> bool:
     """Only the officially documented new model, never a wildcard prefix."""
     return str(model or "").strip() == "deepseek-flash"
+
+
+# Plugin prefs default to 10. The server fallback, used when that field is
+# missing, is 4. Either value means the user has not chosen a rate.
+FLASH_STOCK_QPS = frozenset({4, 10})
+# Official account concurrency for deepseek-flash is 2500 in-flight requests.
+# 16 is the largest concurrency already measured here with zero HTTP 429s.
+FLASH_CONCURRENCY = 16
+
+
+def flash_concurrency(qps: int, pool_size: int, model: Any) -> tuple[int, int]:
+    """Use more parallel requests for untouched deepseek-flash defaults.
+
+    A non-zero pool size or any QPS other than the stock 4/10 is an explicit
+    choice and is left alone. deepseek-v4-flash and deepseek-v4-pro are not
+    this model: the former is a legacy alias, and Pro's documented ceiling is
+    500 rather than 2500.
+    """
+    if not is_deepseek_flash_model(model) or pool_size != 0 or qps not in FLASH_STOCK_QPS:
+        return qps, pool_size
+    return FLASH_CONCURRENCY, pool_size
 
 
 def is_deepseek_thinking_model(model: Any) -> bool:
@@ -102,6 +127,14 @@ def normalize_deepseek_extra_data(llm_api: dict, old_config: dict) -> str:
 
     mode = resolved_thinking_mode(extra_data.get(THINKING_MODE_FIELD))
     extra_data[THINKING_MODE_FIELD] = mode
+    # BabelDOC asks for JSON on batched paragraphs. Without this flag the
+    # provider call omits response_format, a parse failure keeps the English
+    # source, and the HTTP job still returns success. Official DeepSeek accepts
+    # json_object; an explicit false still opts out. OpenAI-compatible proxies
+    # are a different service and are not changed here.
+    raw_json_mode = extra_data.get(JSON_MODE_FIELD)
+    if raw_json_mode is None or str(raw_json_mode).strip() == "":
+        extra_data[JSON_MODE_FIELD] = True
 
     if mode == "enabled":
         effort = str(extra_data.get(REASONING_EFFORT_FIELD) or "high").strip().lower()
@@ -175,20 +208,15 @@ def _remove_option(cmd: list[str], flag: str) -> list[str]:
 def _invocation_prefix(final_cmd: list[str]) -> list[str]:
     """Return the exact executable prefix used for this pdf2zh_next process."""
     for index, value in enumerate(final_cmd):
-        if value == "-m" and index + 1 < len(final_cmd) and final_cmd[index + 1] == "pdf2zh_next":
+        if value == "-m" and index + 1 < len(final_cmd) and final_cmd[index + 1] in NEXT_MODULES:
             return final_cmd[: index + 2]
     return final_cmd[:1]
 
 
 def _python_for_invocation_prefix(invocation_prefix: list[str]) -> Path | None:
     """Resolve the Python interpreter behind a normal pdf2zh_next launcher."""
-    if (
-        len(invocation_prefix) >= 3
-        and invocation_prefix[1] == "-m"
-        and invocation_prefix[2] == "pdf2zh_next"
-    ):
-        candidate = Path(invocation_prefix[0])
-        return candidate if candidate.exists() else None
+    if len(invocation_prefix) >= 3 and invocation_prefix[-2] == "-m" and invocation_prefix[-1] in NEXT_MODULES:
+        return Path(invocation_prefix[0])
 
     raw = invocation_prefix[0] if invocation_prefix else ""
     resolved = shutil.which(raw) or raw
@@ -230,6 +258,7 @@ def _runtime_supports_thinking(
             python_path,
             env=env,
             isolated=isolated,
+            strict=True,
         )
     else:
         # Opaque standalone executables (notably the optional Windows bundle)
@@ -253,25 +282,9 @@ def _runtime_supports_thinking(
         except Exception:
             supported = False
 
-    _RUNTIME_CAPABILITY_CACHE[cache_key] = supported
+    if supported and isolated:
+        _RUNTIME_CAPABILITY_CACHE[cache_key] = True
     return supported
-
-
-def _unsupported_runtime_message(*, winexe: bool = False) -> str:
-    if winexe:
-        return (
-            "当前实际使用的 Windows pdf2zh_next.exe 不支持 DeepSeek V4 思考控制。"
-            "无法保证开启或关闭思考的设置生效，本次翻译已在 API 调用前停止。"
-            "请更新到支持 --deepseek-thinking-mode 的新版 exe，或关闭 --enable_winexe "
-            "后在 server 目录运行 `python update_packages.py`。"
-        )
-    return (
-        "当前实际使用的 pdf2zh_next 不支持 DeepSeek V4 思考控制。"
-        "无法保证开启或关闭思考的设置生效，本次翻译已在 API 调用前停止。"
-        "请在 server 目录运行 `python update_packages.py`，完成后重启 Server。"
-        "若使用 --enable_venv=False，请更新实际执行 pdf2zh_next 的 Python 环境，"
-        "或重新启用虚拟环境。"
-    )
 
 
 def prepare_deepseek_runtime_command(
@@ -322,17 +335,9 @@ def prepare_deepseek_runtime_command(
 
     invocation_prefix = _invocation_prefix(final_cmd)
     supported = _runtime_supports_thinking(invocation_prefix, env=final_env)
-    # deepseek-flash defaults to thinking ON; never strip flags and proceed.
-    if is_deepseek_flash_model(model) and not supported:
-        raise ValueError(
-            "当前 pdf2zh_next 无法验证 deepseek-flash 思考控制。"
-            "为避免默认思考导致额外费用，本次在调用 API 前停止。"
-            "请使用支持 Python 运行时补丁的 PDF2ZH Next 2.9.0 环境。"
-        )
-    policy = thinking_runtime_policy(mode, supported)
-    if policy == "block":
-        strip_thinking_fields_from_config(config_path)
-        raise ValueError(_unsupported_runtime_message())
+    # Do not continue without the requested mode, even when disabling thinking.
+    if thinking_runtime_policy(mode, supported) == "block":
+        raise EngineSetupError("DEEPSEEK_THINKING_UNSUPPORTED")
 
     updated = _remove_option(list(final_cmd), THINKING_MODE_FLAG)
     updated = _remove_option(updated, REASONING_EFFORT_FLAG)
@@ -416,5 +421,10 @@ def validate_winexe_runtime_if_selected(
     policy = thinking_runtime_policy(thinking_mode, supported)
     if policy == "block":
         strip_thinking_fields_from_config(config_file)
-        raise ValueError(_unsupported_runtime_message(winexe=True))
+        raise ValueError(
+            "当前实际使用的 Windows pdf2zh_next.exe 不支持 DeepSeek V4 思考控制。"
+            "无法保证开启或关闭思考的设置生效，本次翻译已在 API 调用前停止。"
+            "请更新到支持 --deepseek-thinking-mode 的新版 exe，或关闭 --enable_winexe "
+            "后在 server 目录运行 `python update_packages.py`。"
+        )
     return policy == "pass-flags"

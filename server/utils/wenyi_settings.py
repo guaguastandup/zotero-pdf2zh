@@ -83,12 +83,8 @@ def llm_config(options: dict[str, Any]) -> dict[str, Any]:
     """Override only the fixed DeepSeek preset; never accept client connection details."""
     result: dict[str, Any] = {"preset": "deepseek"}
     if options.get("model"):
-        result["models"] = {
-            f"default_{tier}": {
-                "provider": "default",
-                "model": WENYI_MODEL,
-                "options": dict(options["model"]),
-            }
-            for tier in ("strong", "cheap", "fast")
-        }
+        # The preset registers this connection/model profile and routes every
+        # operation to it; replacing its options keeps the routes unchanged.
+        # Wenyi 1.7.1+ discards unknown profile shapes and falls back to preset defaults.
+        result["models"] = {f"deepseek/{WENYI_MODEL}": {"options": dict(options["model"])}}
     return result

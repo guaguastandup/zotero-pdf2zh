@@ -8,22 +8,29 @@ import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
-from utils.table_mode import parse_table_mode, validate_table_runtime
+from utils.chat_providers import BASE, GO, INDEX, provider_config, provider_argument, generation_options
+from utils.table_mode import (
+    resolve_table_mode,
+    runnable_table_mode,
+    validate_table_runtime,
+)
 
 from utils.config_map import (
     pdf2zh_config_map,
     pdf2zh_next_config_map,
     pdf2zh_next_service_aliases,
 )
-from utils.openai_reasoning import validate_openai_none
+from utils.openai_reasoning import apply_luna_temperature_policy, validate_openai_none
 from utils.deepseek_thinking import (
+    flash_concurrency,
     is_deepseek_thinking_model,
     normalize_deepseek_extra_data,
     remove_stale_thinking_fields,
     validate_winexe_runtime_if_selected,
 )
 from utils.wenyi_settings import WENYI_MODEL, normalize_wenyi_options, wenyi_api_key
-from utils.logging_setup import get_logger
+from utils.logging_setup import get_logger, console_text
+from utils.error_catalog import EngineSetupError
 
 logger = get_logger("config")
 
@@ -63,6 +70,18 @@ def _safe_log_value(key, value):
         except ValueError:
             return '[invalid URL]'
     return value
+
+
+def _hymt_limits(settings):
+    # Each model slot owns an 8192-token context, independent of CPU threads.
+    def positive(key, default):
+        try:
+            value = int(settings.get(key, default))
+        except (TypeError, ValueError, OverflowError):
+            return default
+        return value if value > 0 else default
+
+    return positive("qps", 10), 0 if str(settings.get("poolSize")) == "0" else min(1000, positive("poolSize", 1))
 
 
 def stringToBoolean(value):
@@ -194,6 +213,25 @@ def coerce_pdf2zh_next_extra_value(key, value):
     return value
 
 
+def _apply_siliconflow_thinking(detail, extra, prefix=''):
+    """Send an explicit false unless the user selected another mode."""
+    enable = prefix + 'siliconflow_enable_thinking'
+    send = prefix + 'siliconflow_send_enable_thinking_param'
+    # Older templates set both fields to false. That omitted enable_thinking
+    # entirely, leaving the model free to use (potentially paid) reasoning.
+    # Only a per-request opt-out should select the provider's own default.
+    requested_send = coerce_pdf2zh_next_extra_value(send, extra.get(send))
+    requested_enable = coerce_pdf2zh_next_extra_value(enable, extra.get(enable))
+    if requested_enable is None and requested_send is None:
+        # Preserve explicit opt-in for installations configured via TOML only.
+        requested_enable = (
+            coerce_pdf2zh_next_extra_value(enable, detail.get(enable)) is True
+            and coerce_pdf2zh_next_extra_value(send, detail.get(send)) is True
+        )
+    detail[send] = requested_send is not False
+    detail[enable] = requested_enable is True and detail[send]
+
+
 class Config:
     def __init__(self, request_data):
         self.engine = request_data.get('engine', 'pdf2zh')
@@ -288,8 +326,14 @@ class Config:
             request_data.get('autoOcr', '')
         ).lower() in ('false', '0')
         self.no_watermark = stringToBoolean(request_data.get('noWatermark', True))
-        self.save_auto_extracted_glossary = stringToBoolean(request_data.get('saveGlossary', False))
-        self.disable_glossary = stringToBoolean(request_data.get('disableGlossary', False))
+        # Only an explicit opt-in should trigger extra term extraction requests.
+        self.disable_glossary = (
+            self.engine == pdf2zh_next
+            and str(request_data.get('disableGlossary')).strip().lower() not in _FALSE_VALUES
+        )
+        self.save_auto_extracted_glossary = (
+            not self.disable_glossary and stringToBoolean(request_data.get('saveGlossary', False))
+        )
         self.no_dual = stringToBoolean(request_data.get('noDual', False))
         self.no_mono = stringToBoolean(request_data.get('noMono', False))
         self.skip_clean = stringToBoolean(request_data.get('skipClean', False))
@@ -297,10 +341,15 @@ class Config:
         self.disable_rich_text_translate = stringToBoolean(request_data.get('disableRichTextTranslate', False))
         self.translate_table_text = stringToBoolean(request_data.get('translateTableText', False))
         self.skip_references = stringToBoolean(request_data.get('skipReferences', False)) and self.engine == pdf2zh_next
-        extra = (request_data.get('llm_api') or {}).get('extraData') or {}
+        local = self.engine == pdf2zh_next and self.service == "hymt-local"
+        extra = {} if local else (request_data.get('llm_api') or {}).get('extraData') or {}
         requested_math = request_data.get('mathCompatibility', extra.get('mathCompatibility', False) if isinstance(extra, dict) else False)
         self.math_compatibility = stringToBoolean(requested_math) and self.engine == pdf2zh_next
-        self.table_mode = parse_table_mode(request_data.get('tableMode'))
+        self.table_mode, self.table_mode_inferred = resolve_table_mode(
+            request_data.get('tableMode'),
+            translate_table_text=self.translate_table_text,
+            engine=self.engine,
+        )
         validate_table_runtime(self.table_mode, engine=self.engine)
         # Older clients can request both. Keep native table text translation
         # and never pass incompatible geometry hooks to a forced OCR run.
@@ -309,6 +358,13 @@ class Config:
             self.ocr_fallbacks.append("tables")
             self.table_mode = None
             self.translate_table_text = True
+        elif self.ocr and self.table_mode == "preserve":
+            self.ocr_fallbacks.append("tables")
+            self.table_mode, self.translate_table_text = runnable_table_mode(
+                self.table_mode,
+                translate_table_text=self.translate_table_text,
+                adapter_available=False,
+            )
         if self.ocr and self.math_compatibility:
             self.ocr_fallbacks.append("math")
             self.math_compatibility = False
@@ -317,15 +373,65 @@ class Config:
         self.ignore_cache = stringToBoolean(request_data.get('ignoreCache', False))
         self.only_include_translated_page = stringToBoolean(request_data.get('onlyIncludeTranslatedPage', False))
 
-        raw_api = request_data.get('llm_api') or {}
+        raw_api = {} if local else (request_data.get('llm_api') or {})
         if not isinstance(raw_api, dict):
             raise ValueError("LLM API 配置必须是对象。")
         raw_api = dict(raw_api)
+        if self.engine == pdf2zh and self.service == "bing-edge" and raw_api.get("apiType") != "openai-compatible":
+            self.service = "bing"
         for field in (() if self.engine == wenyi else ('apiKey', 'apiUrl', 'model')):
             if raw_api.get(field) is None:
                 raw_api[field] = ''
             if not isinstance(raw_api[field], str):
                 raise ValueError(f"LLM API 的 {field} 必须是文本。")
+        pool_key = ""
+        self.pool_local = False
+        if self.engine == pdf2zh_next and self.service == "hybrid-free" and not raw_api.get("apiType"):
+            pool = request_data.get("hybridPool", {})
+            if not isinstance(pool, dict):
+                raise ValueError("Invalid Hybrid Free settings")
+            self.pool_local = pool.get("hymt") is True
+            if pool.get("glmFlash") is True:
+                key = pool.get("apiKey")
+                if not isinstance(key, str) or not key.strip() or not key.strip().isprintable() or not key.isascii():
+                    raise ValueError("GLM-4.7-Flash requires a Zhipu API Key")
+                pool_key = key.strip()
+            names = ["Bilibili"]
+            if pool_key:
+                names.append("GLM-4.7-Flash")
+            if self.pool_local:
+                names.append("Hy-MT3")
+            raw_api = dict(configMode="replace", model=" → ".join([*names, "Bing"]))
+            self.qps = min(3, self.qps)
+            self.pool_size = min(self.pool_size or self.qps, self.qps)
+            if self.pool_local:
+                self.hy_auto = str(pool.get("poolSize")) == "0"
+                local_qps, local_workers = _hymt_limits(pool)
+                self.hy_qps = min(local_qps, self.qps)
+                self.hy_workers = self.pool_size = min(local_workers or self.pool_size, self.pool_size)
+            elif pool_key:
+                self.pool_size = 1
+            self.disable_glossary = True
+            self.save_auto_extracted_glossary = False
+        if self.engine == pdf2zh_next and self.service in BASE and not raw_api.get("apiType"):
+            if self.service == GO:
+                self.go_generation = generation_options(raw_api.get('extraData') or {})
+            self.chat_provider = provider_argument(self.service, raw_api)
+            raw_api = provider_config(self.service, raw_api)
+            if self.service == INDEX:
+                # Zero workers means "follow QPS", never a zero rate.
+                if max(self.qps, self.pool_size) > 5:
+                    self.qps = self.pool_size = min(5, self.qps, self.pool_size or self.qps)
+                self.thread_num = self.pool_size or self.qps
+            else:
+                self.qps = self.pool_size = self.thread_num = 1
+        if local:
+            raw_api = dict(configMode="replace", model="Hy-MT3-1.8B-Q8_0")
+            self.hy_auto = str(request_data.get("poolSize")) == "0"
+            self.qps, self.hy_workers = _hymt_limits(request_data)
+            self.pool_size = self.thread_num = self.hy_workers
+            self.disable_glossary = True
+            self.save_auto_extracted_glossary = False
         self.api_type = raw_api.get('apiType')
         if self.api_type not in (None, '', 'openai-compatible'):
             raise ValueError("不支持的 LLM API 接口类型。")
@@ -333,7 +439,7 @@ class Config:
         self.engine_service = (
             resolve_pdf2zh_service(self.service, self.api_type)
             if self.engine == pdf2zh else
-            resolve_pdf2zh_next_service(self.service, self.api_type)
+            'openai' if local else resolve_pdf2zh_next_service(self.service, self.api_type)
         )
         if self.api_type == 'openai-compatible':
             if self.engine == wenyi:
@@ -343,12 +449,16 @@ class Config:
             url = urlsplit(str(raw_api.get('apiUrl') or '').strip())
             if url.scheme not in ('http', 'https') or not url.hostname or url.username or url.password:
                 raise ValueError("请为自定义服务填写有效的 HTTP(S) API URL。")
-            if not str(raw_api.get('model') or '').strip():
-                raise ValueError("请为自定义服务填写模型名称。")
+        # Replacement configurations may not borrow a model from a saved
+        # profile. Legacy partial requests still merge the on-disk defaults.
+        if (self.replace_api_config and self.engine_service in ("openailiked", "openaicompatible")
+                and _is_cleared_value(raw_api.get("model"))):
+            raise EngineSetupError("API_MODEL_REQUIRED")
         known = pdf2zh_config_map if self.engine == pdf2zh else pdf2zh_next_config_map
         if self.engine != wenyi and self.engine_service not in {*known, 'bing', 'google', 'argos'}:
             raise ValueError("未知的翻译服务，请在插件中将自定义服务保存为 OpenAI-compatible 接口。")
         logger.info("🔍 Config without llm_api: %s", self.__dict__)
+        self.pool_key = pool_key
 
         if self.engine == wenyi:
             # Keep the key in request memory only; ignore all provider overrides.
@@ -366,6 +476,26 @@ class Config:
             }
         # 面向用户的提示（会随任务信息返回给插件展示）
         self.warnings = []
+        if self.engine == pdf2zh_next and self.service == "deepseek":
+            tuned_qps, tuned_pool = flash_concurrency(
+                self.qps, self.pool_size, self.llm_api.get("model")
+            )
+            if (tuned_qps, tuned_pool) != (self.qps, self.pool_size):
+                logger.info(
+                    "⚡ DeepSeek Flash 专用并发：QPS %s -> %s（未改动自定义 QPS 或 Pool Size）",
+                    self.qps,
+                    tuned_qps,
+                )
+                self.qps, self.pool_size = tuned_qps, tuned_pool
+        # Advisory only: providers have different quotas. Use effective QPS
+        # after provider-specific limits and exclude the local runtime.
+        if self.engine == pdf2zh_next and not local and self.qps >= 100:
+            warning = console_text(
+                f"QPS={self.qps}（每秒请求上限）较高，可能触发限流。请核对服务商配额，不确定时先试 1–3。",
+                f"High QPS ({self.qps} requests/s) may trigger rate limits. Check your quota or start at 1–3.",
+            )
+            logger.warning("%s", warning)
+            self.warnings.append(warning)
 
     def detect_saved_credential_reuse(self, config_file):
         """插件没有下发 API Key、但磁盘上仍保存着该服务的 Key 时给出警告。
@@ -429,6 +559,23 @@ class Config:
         logger.warning("⚠️ %s", warning)
         return warning
 
+    def _configure_next_glossary(self, settings):
+        # A missing CLI flag alone cannot override an older TOML in either direction.
+        translation = settings.setdefault('translation', {})
+        translation['no_auto_extract_glossary'] = self.disable_glossary
+        translation['save_auto_extracted_glossary'] = self.save_auto_extracted_glossary
+        if settings.get('term_siliconflow') is True:
+            _apply_siliconflow_thinking(
+                settings.setdefault('term_siliconflow_detail', {}), {}, 'term_'
+            )
+        if self.disable_glossary:
+            # Next initializes and probes a separate term translator before
+            # checking this flag. Reuse the main translator for this job.
+            for key, value in settings.items():
+                if key.startswith('term_') and value is True:
+                    settings[key] = False
+            translation['term_qps'] = self.qps
+
     @contextmanager
     def runtime_config_file(self, source_file):
         # Each subprocess reads its own immutable settings until it exits.
@@ -438,7 +585,34 @@ class Config:
             if self.engine == pdf2zh_next:
                 # Send the legacy watermark preference in the child environment.
                 # A runtime which dropped that field must not see it in its TOML.
-                settings = toml.load(str(source_file))
+                if self.service == "hymt-local":
+                    # Never copy credentials or term providers into a local task.
+                    # Next needs a CLI adapter. Leave it unusable outside our
+                    # worker factory and keep dummy fields out of logs and UI.
+                    settings = {
+                        "translation": {"glossaries": "null", "qps": self.qps, "pool_max_workers": self.hy_workers or 1},
+                        "pdf": {"only_include_translated_page": self.only_include_translated_page,
+                                "translate_table_text": self.translate_table_text},
+                        "openai_detail": {"openai_model": self.llm_api["model"],
+                                          "openai_base_url": "http://127.0.0.1:1/v1",
+                                          "openai_api_key": "local-only"},
+                    }
+                else:
+                    settings = toml.load(str(source_file))
+                # This also covers keyless services without an API config map.
+                self._configure_next_glossary(settings)
+                if self.service == "hybrid-free" and self.engine_service == "bing":
+                    settings["translation"].update(glossaries="null", qps=self.qps)
+                if getattr(self, 'chat_provider', None) == INDEX:
+                    # Keep the temporary file consistent with --qps, even with
+                    # an old config that specifies separate glossary workers.
+                    translation = settings['translation']
+                    translation['qps'] = self.qps
+                    for field, bound in (('term_qps', self.qps),
+                                         ('term_pool_max_workers', self.pool_size or self.qps)):
+                        value = translation.get(field)
+                        if str(value).isdigit() and int(value) > bound:
+                            translation[field] = bound
                 pdf_settings = settings.setdefault('pdf', {})
                 pdf_settings.pop('watermark_output_mode', None)
                 if self.ocr or self.auto_ocr or self.skip_scanned_detection:
@@ -450,10 +624,16 @@ class Config:
                     toml.dump(settings, stream)
             else:
                 shutil.copyfile(source_file, path)
-            self.update_config_file(str(path))
+            if self.engine == pdf2zh_next and self.service == "hymt-local":
+                self.pool_size = 0  # Already set in the TOML, skip legacy CLI flag.
+                logger.info("Hy-MT3 local · %s · QPS=%d, workers=%s", self.llm_api["model"], self.qps, self.hy_workers or "auto")
+            else:
+                self.update_config_file(str(path), runtime=True)
+            if getattr(self, 'go_generation', None):
+                path.with_suffix('.go.json').write_text(json.dumps(self.go_generation), encoding='utf-8')
             yield str(path)
 
-    def update_config_file(self, config_file):
+    def update_config_file(self, config_file, *, runtime=False):
         service = self.engine_service
         engine = self.engine
         if engine == pdf2zh:
@@ -538,7 +718,7 @@ class Config:
         elif engine == pdf2zh_next: # toml文件, 格式参考server/config/config.toml.example
             service = resolve_pdf2zh_next_service(service)
             config_map = pdf2zh_next_config_map.get(service, {})
-            if not config_map:
+            if not config_map and service not in ("bing", "google"):
                 logger.warning("✏️ No config_map found for service: %s, 如果是新的服务, 请联系开发者更新config_map", service)
                 return
 
@@ -651,11 +831,18 @@ class Config:
                     else:
                         logger.info("✏️ 跳过 extraData: %s = %s (empty or null)", key, value)
 
+            if service == 'siliconflow':
+                extra = self.llm_api.get('extraData')
+                _apply_siliconflow_thinking(translator, extra if isinstance(extra, dict) else {})
+
             # 将translator中, 所有不在translator_keys中的key删除
             for key in list(translator.keys()):
                 if key not in translator_keys: 
                     del translator[key]
                     logger.info("✏️ 删除旧 %s", key)
+
+            if runtime:
+                apply_luna_temperature_policy(new_config)
 
             with open(config_file, 'w', encoding='utf-8') as f:
                 toml.dump(new_config, f)

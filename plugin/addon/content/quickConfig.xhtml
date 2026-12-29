@@ -1,0 +1,586 @@
+<?xml version="1.0"?>
+<?xml-stylesheet href="chrome://global/skin/" type="text/css"?> <?xml-stylesheet
+href="chrome://zotero/skin/zotero.css" type="text/css"?>
+<!DOCTYPE html>
+<html
+    id="zotero-pdf2zh-quickConfig"
+    lang="en-US"
+    xmlns="http://www.w3.org/1999/xhtml"
+    xmlns:html="http://www.w3.org/1999/xhtml"
+    windowtype="zotero-pdf2zh-quickConfig"
+    sizemode="normal"
+    scrolling="true"
+>
+    <head>
+        <meta charset="utf-8" />
+        <title id="qc-window-title">PDF2zh</title>
+        <style>
+            :root {
+                color-scheme: light dark;
+                --qc-bg: #f8fafc;
+                --qc-card: #ffffff;
+                --qc-border: #dbe2ea;
+                --qc-text: #1e293b;
+                --qc-muted: #64748b;
+                --qc-accent: #2563eb;
+                --qc-accent-hover: #1d4ed8;
+                --qc-accent-text: #ffffff;
+                --qc-badge-bg: #eff6ff;
+                --qc-badge-text: #1d4ed8;
+                --qc-ok-bg: #ecfdf5;
+                --qc-ok-text: #047857;
+                --qc-warn-bg: #fffbeb;
+                --qc-warn-text: #b45309;
+                --qc-input-bg: #ffffff;
+                --qc-btn-hover: #f1f5f9;
+                --qc-border-strong: #cbd5e1;
+                --qc-focus-ring: rgba(37, 99, 235, 0.28);
+                --qc-focus-outline: #2563eb;
+            }
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --qc-bg: #1e1f22;
+                    --qc-card: #282a2e;
+                    --qc-border: #3c3f45;
+                    --qc-text: #e5e7eb;
+                    --qc-muted: #9ca3af;
+                    --qc-accent: #3b82f6;
+                    --qc-accent-hover: #2563eb;
+                    --qc-accent-text: #ffffff;
+                    --qc-badge-bg: #1e3a5f;
+                    --qc-badge-text: #93c5fd;
+                    --qc-ok-bg: #064e3b;
+                    --qc-ok-text: #6ee7b7;
+                    --qc-warn-bg: #451a03;
+                    --qc-warn-text: #fcd34d;
+                    --qc-input-bg: #1f2024;
+                    --qc-btn-hover: #32353b;
+                    --qc-border-strong: #525760;
+                    --qc-focus-ring: rgba(96, 165, 250, 0.36);
+                    --qc-focus-outline: #60a5fa;
+                }
+            }
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                overflow-y: auto;
+                background: var(--qc-bg);
+                color: var(--qc-text);
+                font-family:
+                    -apple-system, BlinkMacSystemFont, "Segoe UI",
+                    "PingFang SC", "Microsoft YaHei", sans-serif;
+                font-size: 13px;
+                user-select: none;
+            }
+            .qc-wrap {
+                padding: 16px 18px 14px;
+                display: flex;
+                flex-direction: column;
+                gap: 11px;
+                box-sizing: border-box;
+                min-width: 480px;
+            }
+            .qc-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+            }
+            .qc-title {
+                margin: 0;
+                font-size: 16px;
+                font-weight: 700;
+                letter-spacing: 0.1px;
+            }
+            .qc-kbd-badge {
+                padding: 2px 8px;
+                border-radius: 999px;
+                background: var(--qc-badge-bg);
+                color: var(--qc-badge-text);
+                font-size: 11.5px;
+                font-weight: 600;
+                border: 1px solid var(--qc-border);
+                white-space: nowrap;
+            }
+            .qc-target-bar {
+                padding: 7px 10px;
+                border-radius: 6px;
+                background: var(--qc-card);
+                border: 1px solid var(--qc-border);
+                color: var(--qc-muted);
+                font-size: 12px;
+                white-space: nowrap;
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+            .qc-target-bar[data-has-items="true"] {
+                color: var(--qc-text);
+                font-weight: 500;
+            }
+            .qc-card {
+                background: var(--qc-card);
+                border: 1px solid var(--qc-border);
+                border-radius: 8px;
+                padding: 12px 13px;
+                display: flex;
+                flex-direction: column;
+                gap: 10px;
+            }
+            .qc-grid-2 {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 10px;
+            }
+            .qc-field {
+                display: flex;
+                flex-direction: column;
+                gap: 4px;
+                min-width: 0;
+            }
+            .qc-field > label {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--qc-muted);
+            }
+            select,
+            input[type="text"] {
+                width: 100%;
+                height: 30px;
+                padding: 0 8px;
+                border-radius: 5px;
+                border: 1px solid var(--qc-border);
+                background: var(--qc-input-bg);
+                color: var(--qc-text);
+                font-size: 13px;
+                box-sizing: border-box;
+                outline: none;
+            }
+            select:hover:not(:disabled),
+            input[type="text"]:hover:not(:disabled) {
+                border-color: var(--qc-border-strong);
+            }
+            select:focus,
+            select:focus-visible,
+            input[type="text"]:focus,
+            input[type="text"]:focus-visible {
+                border-color: var(--qc-accent);
+                box-shadow: 0 0 0 2px var(--qc-focus-ring);
+            }
+            select:disabled {
+                opacity: 0.65;
+                cursor: not-allowed;
+            }
+            .qc-status-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding: 5px 9px;
+                border-radius: 5px;
+                font-size: 12px;
+                background: var(--qc-ok-bg);
+                color: var(--qc-ok-text);
+            }
+            .qc-status-row[data-state="warn"] {
+                background: var(--qc-warn-bg);
+                color: var(--qc-warn-text);
+            }
+            .qc-link-btn {
+                border: none;
+                background: transparent;
+                color: inherit;
+                text-decoration: underline;
+                font-size: 12px;
+                font-weight: 600;
+                cursor: pointer;
+                padding: 0;
+                white-space: nowrap;
+                border-radius: 3px;
+            }
+            .qc-link-btn:hover {
+                opacity: 0.85;
+            }
+            .qc-link-btn:focus,
+            .qc-link-btn:focus-visible {
+                outline: 2px solid currentColor;
+                outline-offset: 2px;
+            }
+            .qc-section-title {
+                font-size: 12px;
+                font-weight: 600;
+                color: var(--qc-muted);
+                margin: 0;
+            }
+            .qc-checks {
+                display: flex;
+                flex-direction: column;
+                gap: 7px;
+            }
+            .qc-check-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 10px;
+                flex-wrap: wrap;
+            }
+            .qc-check-group {
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                flex-wrap: wrap;
+            }
+            label.qc-chk {
+                display: inline-flex;
+                align-items: center;
+                gap: 5px;
+                cursor: pointer;
+                font-size: 12.5px;
+            }
+            label.qc-chk:has(input:disabled) {
+                opacity: 0.65;
+                cursor: not-allowed;
+            }
+            input[type="checkbox"]:focus-visible {
+                outline: 2px solid var(--qc-focus-outline);
+                outline-offset: 2px;
+            }
+            .qc-note {
+                margin: 0;
+                font-size: 12px;
+                line-height: 1.45;
+                color: var(--qc-muted);
+            }
+            .qc-shortcut-bar {
+                display: flex;
+                align-items: center;
+                gap: 6px;
+            }
+            .qc-shortcut-bar > label {
+                font-size: 12px;
+                color: var(--qc-muted);
+                white-space: nowrap;
+                font-weight: 600;
+            }
+            #qc-shortcut-input {
+                flex: 1;
+                height: 27px;
+                font-size: 12px;
+                text-align: center;
+                cursor: pointer;
+                font-weight: 600;
+            }
+            .qc-mini-btn {
+                height: 27px;
+                padding: 0 9px;
+                border-radius: 5px;
+                border: 1px solid var(--qc-border);
+                background: var(--qc-card);
+                color: var(--qc-text);
+                font-size: 12px;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            .qc-footer {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+                padding-top: 2px;
+            }
+            .qc-footer-right {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+            .qc-btn {
+                height: 31px;
+                padding: 0 13px;
+                border-radius: 6px;
+                border: 1px solid var(--qc-border);
+                background: var(--qc-card);
+                color: var(--qc-text);
+                font-size: 12.5px;
+                font-weight: 500;
+                cursor: pointer;
+                white-space: nowrap;
+            }
+            .qc-mini-btn:hover:not(:disabled),
+            .qc-btn:hover:not(:disabled) {
+                background: var(--qc-btn-hover);
+                border-color: var(--qc-border-strong);
+            }
+            .qc-btn-primary {
+                background: var(--qc-accent);
+                border-color: var(--qc-accent);
+                color: var(--qc-accent-text);
+                font-weight: 600;
+            }
+            .qc-btn-primary:hover:not(:disabled) {
+                background: var(--qc-accent-hover);
+                border-color: var(--qc-accent-hover);
+            }
+            .qc-mini-btn:focus,
+            .qc-mini-btn:focus-visible,
+            .qc-btn:focus,
+            .qc-btn:focus-visible {
+                outline: 2px solid var(--qc-focus-outline);
+                outline-offset: 2px;
+                box-shadow: 0 0 0 4px var(--qc-focus-ring);
+            }
+            .qc-mini-btn:disabled,
+            .qc-btn:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+            [hidden] {
+                display: none !important;
+            }
+        </style>
+    </head>
+    <body>
+        <div class="qc-wrap">
+            <div class="qc-header">
+                <h2 class="qc-title" id="qc-heading">PDF2zh</h2>
+                <span class="qc-kbd-badge" id="qc-shortcut-badge">Alt+P</span>
+            </div>
+
+            <div
+                class="qc-target-bar"
+                id="qc-target-summary"
+                role="status"
+            ></div>
+
+            <div class="qc-card">
+                <div class="qc-grid-2">
+                    <div class="qc-field">
+                        <label for="qc-engine" id="lbl-engine"></label>
+                        <select id="qc-engine">
+                            <option value="pdf2zh_next">
+                                pdf2zh_next (2.x)
+                            </option>
+                            <option value="omni_paper">
+                                OmniPaper (arXiv LaTeX)
+                            </option>
+                            <option value="wenyi">Wenyi (DeepSeek)</option>
+                            <option value="pdf2zh">pdf2zh (1.x)</option>
+                        </select>
+                    </div>
+                    <div class="qc-field">
+                        <label for="qc-service" id="lbl-service"></label>
+                        <select id="qc-service"></select>
+                    </div>
+                </div>
+
+                <div
+                    class="qc-status-row"
+                    id="qc-api-status"
+                    role="status"
+                    aria-live="polite"
+                >
+                    <span id="qc-api-status-text"></span>
+                    <button
+                        type="button"
+                        class="qc-link-btn"
+                        id="qc-manage-api"
+                    ></button>
+                </div>
+
+                <div class="qc-grid-2">
+                    <div class="qc-field">
+                        <label
+                            for="qc-source-lang"
+                            id="lbl-source-lang"
+                        ></label>
+                        <select id="qc-source-lang"></select>
+                    </div>
+                    <div class="qc-field">
+                        <label
+                            for="qc-target-lang"
+                            id="lbl-target-lang"
+                        ></label>
+                        <select id="qc-target-lang"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="qc-card" id="qc-options-pdf">
+                <p class="qc-section-title" id="lbl-output-pdf"></p>
+                <div class="qc-checks">
+                    <div class="qc-check-row">
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-mono" />
+                            <span id="lbl-mono"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-mono-open" />
+                            <span id="lbl-mono-open"></span>
+                        </label>
+                    </div>
+                    <div class="qc-check-row">
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-dual" />
+                            <span id="lbl-dual"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-dual-open" />
+                            <span id="lbl-dual-open"></span>
+                        </label>
+                    </div>
+                    <div class="qc-check-row">
+                        <label
+                            for="qc-dual-mode"
+                            id="lbl-dual-mode"
+                            style="font-size: 12.5px"
+                        ></label>
+                        <select
+                            id="qc-dual-mode"
+                            style="width: 220px; height: 27px"
+                        >
+                            <option value="LR" id="opt-dual-lr"></option>
+                            <option value="TB" id="opt-dual-tb"></option>
+                        </select>
+                    </div>
+                    <div class="qc-check-group" id="qc-next-extras">
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-skip-refs" />
+                            <span id="lbl-skip-refs"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-table-text" />
+                            <span id="lbl-table-text"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-ignore-cache" />
+                            <span id="lbl-ignore-cache"></span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="qc-card" id="qc-options-omni" hidden="hidden">
+                <p class="qc-note" id="lbl-omni-desc"></p>
+                <div class="qc-check-group">
+                    <label class="qc-chk">
+                        <input type="checkbox" id="qc-omni-bilingual" />
+                        <span id="lbl-omni-bilingual"></span>
+                    </label>
+                    <label class="qc-chk">
+                        <input type="checkbox" id="qc-omni-open" />
+                        <span id="lbl-omni-open"></span>
+                    </label>
+                    <label class="qc-chk">
+                        <input type="checkbox" id="qc-omni-ignore-cache" />
+                        <span id="lbl-omni-ignore-cache"></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="qc-card" id="qc-options-wenyi" hidden="hidden">
+                <div class="qc-check-row">
+                    <label
+                        for="qc-wenyi-genre"
+                        id="lbl-wenyi-genre"
+                        style="font-size: 12.5px"
+                    ></label>
+                    <select
+                        id="qc-wenyi-genre"
+                        style="width: 180px; height: 27px"
+                    >
+                        <option
+                            value="academic"
+                            id="opt-wenyi-academic"
+                        ></option>
+                        <option
+                            value="literary"
+                            id="opt-wenyi-literary"
+                        ></option>
+                    </select>
+                </div>
+                <div class="qc-checks">
+                    <div class="qc-check-row">
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-wenyi-mono" />
+                            <span id="lbl-wenyi-mono"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-wenyi-mono-open" />
+                            <span id="lbl-wenyi-mono-open"></span>
+                        </label>
+                    </div>
+                    <div class="qc-check-row">
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-wenyi-dual" />
+                            <span id="lbl-wenyi-dual"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-wenyi-dual-open" />
+                            <span id="lbl-wenyi-dual-open"></span>
+                        </label>
+                    </div>
+                    <div class="qc-check-group">
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-wenyi-book" />
+                            <span id="lbl-wenyi-book"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-wenyi-three" />
+                            <span id="lbl-wenyi-three"></span>
+                        </label>
+                        <label class="qc-chk">
+                            <input type="checkbox" id="qc-wenyi-polish" />
+                            <span id="lbl-wenyi-polish"></span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="qc-shortcut-bar">
+                <label for="qc-shortcut-input" id="lbl-shortcut"></label>
+                <input type="text" id="qc-shortcut-input" readonly="readonly" />
+                <button
+                    type="button"
+                    class="qc-mini-btn"
+                    id="qc-shortcut-reset"
+                ></button>
+                <button
+                    type="button"
+                    class="qc-mini-btn"
+                    id="qc-shortcut-clear"
+                ></button>
+            </div>
+
+            <div class="qc-footer">
+                <button
+                    type="button"
+                    class="qc-btn"
+                    id="qc-open-prefs"
+                ></button>
+                <div class="qc-footer-right">
+                    <button
+                        type="button"
+                        class="qc-btn"
+                        id="qc-cancel"
+                    ></button>
+                    <button type="button" class="qc-btn" id="qc-save"></button>
+                    <button
+                        type="button"
+                        class="qc-btn qc-btn-primary"
+                        id="qc-save-translate"
+                    ></button>
+                </div>
+            </div>
+        </div>
+
+        <script>
+            // <![CDATA[
+            window.addEventListener("DOMContentLoaded", function () {
+                const args = window.arguments && window.arguments[0];
+                if (args && typeof args.mount === "function") {
+                    args.mount(window);
+                }
+            });
+            // ]]>
+        </script>
+    </body>
+</html>

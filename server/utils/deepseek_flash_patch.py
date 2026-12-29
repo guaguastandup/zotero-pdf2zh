@@ -27,6 +27,7 @@ from __future__ import annotations
 import logging
 from importlib.metadata import PackageNotFoundError, version
 
+from utils.deepseek_echo import install_source_echo_policy
 from utils.deepseek_thinking import DEEPSEEK_EFFORT_VALUES
 from utils.deepseek_thinking import resolved_thinking_mode
 
@@ -136,12 +137,17 @@ def install_deepseek_flash_patch():
             deepseek_thinking_mode="enabled",
             deepseek_reasoning_effort="low",
         ).validate_settings()
+        echo_restore = install_source_echo_policy()
     except Exception:
         restore()
         raise
+
+    def restore_all():
+        echo_restore()
+        restore()
 
     logger.info(
         "DeepSeek compatibility enabled (flash thinking + effort tiers, pdf2zh-next %s)",
         installed,
     )
-    return restore
+    return restore_all

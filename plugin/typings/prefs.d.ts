@@ -20,6 +20,10 @@ declare namespace _ZoteroTypes {
       "next_serviceSelect": string;
       "skipLastPages": number;
       "threadNum": number;
+      "poolEnableLocal": boolean;
+      "hymtQps": number;
+      "hymtPoolSize": number;
+      "poolEnableFlash": boolean;
       "qps": number;
       "poolSize": number;
       "rename": boolean;
@@ -47,6 +51,7 @@ declare namespace _ZoteroTypes {
       "enhanceCompatibility": boolean;
       "translateTableText": boolean;
       "prettierTables": boolean;
+      "preferOmniPaper": boolean;
       "skipReferences": boolean;
       "ignoreCache": boolean;
       "onlyIncludeTranslatedPage": boolean;
@@ -71,6 +76,10 @@ declare namespace _ZoteroTypes {
       "dual-cut-open": boolean;
       "crop-compare-open": boolean;
       "compare-open": boolean;
+      "omniService": string;
+      "omniFont": string;
+      "omniBilingual": boolean;
+      "quickConfigShortcut": string;
       "dialog-service": string;
       "dialog-serviceSelect": string;
       "mathCompatibility": boolean;

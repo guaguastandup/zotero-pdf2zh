@@ -15,8 +15,17 @@ export interface ServerHealthResult {
     serverUrl: string;
     version: string;
     message?: string;
+    omniPaper?: boolean;
+    omniPaperStatus?: string;
     supportsGlossaryUpload?: true;
     engines?: string[];
+    tableModes?: string[];
+    chatProviders?: string[];
+    nextRuntime?: {
+        state: string;
+        pdf2zhNext?: string;
+        babeldoc?: string;
+    };
 }
 
 export interface DiscoveredServerHealthResult extends ServerHealthResult {
@@ -142,6 +151,11 @@ export async function withServerTransport<T>(
     }
 }
 
+const versionField = (value: unknown) =>
+    typeof value === "string" && /^[a-zA-Z0-9.+_-]{1,48}$/.test(value)
+        ? value
+        : undefined;
+
 // A short GET probe is safe to repeat. Translation POSTs are never retried here.
 // The transport is injected so this module works with Zotero's existing Axios
 // adapter, without requiring AbortController in the plugin sandbox.
@@ -164,10 +178,15 @@ export async function probeServerHealth(
     }
     const data = response.data as {
         status?: unknown;
+        omniPaper?: unknown;
+        omniPaperStatus?: unknown;
         version?: unknown;
         message?: unknown;
         supportsGlossaryUpload?: unknown;
         engines?: unknown;
+        tableModes?: unknown;
+        chatProviders?: unknown;
+        nextRuntime?: Record<string, unknown>;
     } | null;
     if (
         !data ||
@@ -186,15 +205,45 @@ export async function probeServerHealth(
             "Unexpected health response",
         );
     }
+    const runtime = data.nextRuntime;
     return {
         serverUrl,
         version: data.version,
+        ...(typeof data.omniPaper === "boolean"
+            ? { omniPaper: data.omniPaper }
+            : {}),
+        ...(typeof data.omniPaperStatus === "string"
+            ? { omniPaperStatus: data.omniPaperStatus }
+            : {}),
+        ...(Array.isArray(data.chatProviders)
+            ? {
+                  chatProviders: data.chatProviders.filter(
+                      (e) => typeof e === "string",
+                  ),
+              }
+            : {}),
+        ...(typeof runtime?.state === "string"
+            ? {
+                  nextRuntime: {
+                      state: runtime.state,
+                      pdf2zhNext: versionField(runtime.pdf2zhNext),
+                      babeldoc: versionField(runtime.babeldoc),
+                  },
+              }
+            : {}),
         ...(typeof data.message === "string" ? { message: data.message } : {}),
         ...(data.supportsGlossaryUpload === true
             ? { supportsGlossaryUpload: true as const }
             : {}),
         ...(Array.isArray(data.engines)
             ? { engines: data.engines.filter((e) => typeof e === "string") }
+            : {}),
+        ...(Array.isArray(data.tableModes)
+            ? {
+                  tableModes: data.tableModes.filter(
+                      (e) => typeof e === "string",
+                  ),
+              }
             : {}),
     };
 }
@@ -346,6 +395,8 @@ export interface ActionableErrorDialogOptions {
     title?: string;
     message: string;
     serverUrl?: string;
+    webUrl?: string;
+    openWebLabel?: string;
     copyText?: string;
     text: (key: string) => string;
     promptService?: {
@@ -380,6 +431,22 @@ function validWebDoctorUrl(serverUrl?: string): string | null {
     if (!serverUrl || !serverUrl.trim()) return null;
     try {
         return `${normalizeServerAddress(serverUrl)}/#doctor`;
+    } catch {
+        return null;
+    }
+}
+
+function validCustomWebUrl(webUrl?: string): string | null {
+    const trimmed = String(webUrl || "").trim();
+    if (!trimmed) return null;
+    const match =
+        /^(https?:\/\/[^/?#\s]+)(\/[^\s#?]*)?(#[a-zA-Z0-9_-]+)?$/i.exec(
+            trimmed,
+        );
+    if (!match) return null;
+    try {
+        const origin = normalizeServerAddress(match[1]);
+        return `${origin}${match[2] || "/"}${match[3] || ""}`;
     } catch {
         return null;
     }
@@ -445,7 +512,9 @@ export function showActionableErrorDialog(
     options: ActionableErrorDialogOptions,
 ): ActionableErrorDialogAction {
     const title = options.title || "Zotero PDF2zh";
-    const doctorUrl = validWebDoctorUrl(options.serverUrl);
+    const doctorUrl = options.webUrl
+        ? validCustomWebUrl(options.webUrl)
+        : validWebDoctorUrl(options.serverUrl);
     const copyPayload = options.copyText ?? options.message;
 
     const promptService =
@@ -461,7 +530,7 @@ export function showActionableErrorDialog(
 
     const closeLabel = options.text("dialog-close");
     const copyLabel = options.text("dialog-copy");
-    const openWebLabel = options.text("dialog-open");
+    const openWebLabel = options.openWebLabel || options.text("dialog-open");
 
     try {
         const parent =
@@ -525,34 +594,174 @@ export function showActionableErrorDialog(
     }
 }
 
+export function resolveUserHomeCandidates(explicit?: unknown): string[] {
+    const out: string[] = [];
+    const push = (val: unknown) => {
+        const s = typeof val === "string" ? val.trim() : "";
+        if (s && !out.includes(s)) out.push(s);
+    };
+    push(explicit);
+    const services = (globalThis as any).Services;
+    const env = services?.env;
+    const isWin = services?.appinfo?.OS === "WINNT";
+    if (isWin) {
+        push(env?.get?.("USERPROFILE"));
+        try {
+            const ci = (globalThis as any).Components?.interfaces?.nsIFile;
+            if (ci) push(services?.dirsvc?.get?.("Home", ci)?.path);
+        } catch {
+            // Optional XPCOM directory lookup
+        }
+        push(env?.get?.("HOME"));
+    } else {
+        push(env?.get?.("HOME"));
+        push(env?.get?.("USERPROFILE"));
+    }
+    return out;
+}
+
 /**
  * Best-effort reader for ~/.zotero-pdf2zh/server-port.json in Zotero's runtime.
  * Returns null if the file does not exist or cannot be parsed.
  */
 export async function readLocalPortDiscoveryFile(): Promise<number | null> {
     try {
-        const env = (globalThis as any).Services?.env;
-        const home = env?.get?.("HOME") || env?.get?.("USERPROFILE") || "";
+        const homes = resolveUserHomeCandidates();
         if (
-            !home ||
+            !homes.length ||
             typeof PathUtils === "undefined" ||
             typeof IOUtils === "undefined"
         ) {
             return null;
         }
-        const path = PathUtils.join(home, ".zotero-pdf2zh", "server-port.json");
-        if (!(await IOUtils.exists(path))) {
-            return null;
-        }
-        const data = (await IOUtils.readJSON(path)) as {
-            port?: unknown;
-        } | null;
-        const port = Number(data?.port);
-        if (Number.isInteger(port) && port >= 1 && port <= 65535) {
-            return port;
+        for (const home of homes) {
+            const path = PathUtils.join(
+                home,
+                ".zotero-pdf2zh",
+                "server-port.json",
+            );
+            if (!(await IOUtils.exists(path))) {
+                continue;
+            }
+            const data = (await IOUtils.readJSON(path)) as {
+                port?: unknown;
+            } | null;
+            const port = Number(data?.port);
+            if (Number.isInteger(port) && port >= 1 && port <= 65535) {
+                return port;
+            }
         }
     } catch {
         // Silently ignore missing/unreadable discovery file.
     }
     return null;
+}
+
+/** Display version mismatches separately from per-feature compatibility checks. */
+// Older Servers publish installed versions in /api/doctor, not /health.
+// Read only the named engine. Never retain reports, logs, paths or keys.
+export async function readLegacyComponents(
+    health: ServerHealthResult,
+    get: (url: string) => Promise<{ status: number; data: unknown }>,
+): Promise<ServerHealthResult> {
+    if (health.nextRuntime) return health;
+    try {
+        const response = await get(health.serverUrl + "/api/doctor");
+        const data = response.data as {
+            status?: string;
+            system?: {
+                serverVersion?: string;
+                enableVenv?: boolean;
+                enableWinexe?: boolean;
+            };
+            engines?: { engine?: string; versions?: Record<string, unknown> }[];
+        } | null;
+        if (
+            response.status !== 200 ||
+            data?.status !== "success" ||
+            data.system?.serverVersion !== health.version
+        )
+            return health;
+        if (data.system.enableWinexe || data.system.enableVenv === false)
+            return { ...health, nextRuntime: { state: "external" } };
+        if (!Array.isArray(data.engines)) return health;
+        const info = data.engines.find((row) => row?.engine === "pdf2zh_next");
+        const versions = info?.versions;
+        const pdf2zhNext = versionField(versions?.["pdf2zh-next"]);
+        const babeldoc = versionField(versions?.BabelDOC);
+        if (pdf2zhNext || babeldoc)
+            return {
+                ...health,
+                nextRuntime: { state: "detected", pdf2zhNext, babeldoc },
+            };
+    } catch {
+        // The optional report can be slow or absent. /health already succeeded.
+    }
+    return health;
+}
+
+// Only advise upgrades between identifiable stable releases. A development
+// build or missing version is not evidence that the Server is out of date.
+export function serverUpdateHint(url: string, server: unknown, plugin: string) {
+    const parse = (value: unknown) =>
+        typeof value === "string" && /^v?\d+\.\d+\.\d+$/.test(value)
+            ? value.replace(/^v/, "").split(".").map(Number)
+            : null;
+    const installed = parse(server);
+    const target = parse(plugin);
+    if (!installed || !target) return "";
+    const compare = (other: number[]) =>
+        installed[0] - other[0] ||
+        installed[1] - other[1] ||
+        installed[2] - other[2];
+    if (compare(target) >= 0) return "";
+    if (!isLocalServerUrl(url)) return "components-update-remote";
+    return compare([4, 3, 3]) >= 0
+        ? "components-prompt-upgrade"
+        : "components-transition";
+}
+
+export function componentStatus(
+    health: ServerHealthResult,
+    plugin: string,
+    service: string,
+) {
+    const runtime = health.nextRuntime;
+    const states: Record<string, string> = {
+        "environment-error": "components-dependency",
+        "warmup-error": "components-assets",
+        "layout-error": "components-layout-error",
+        assets: "components-preparing",
+        layout: "components-layout",
+        checking: "components-checking",
+        external: "components-external",
+        ready: "components-ready",
+        detected: "components-detected",
+        reading: "components-reading",
+    };
+    const state =
+        runtime && Object.prototype.hasOwnProperty.call(states, runtime.state)
+            ? states[runtime.state]
+            : "components-unknown";
+    const unavailable =
+        [
+            "hymt-local",
+            "hybrid-free",
+            "index-translate",
+            "opencode-go",
+        ].includes(service) && !health.chatProviders?.includes(service);
+    return {
+        versions: {
+            plugin,
+            server: health.version,
+            next: runtime?.pdf2zhNext || "—",
+            babel: runtime?.babeldoc || "—",
+        },
+        state,
+        hint: unavailable
+            ? "components-unsupported"
+            : health.version !== plugin
+              ? "components-mismatch"
+              : "",
+    };
 }

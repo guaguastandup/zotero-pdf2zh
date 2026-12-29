@@ -42,6 +42,20 @@ class DependencyCompatTests(unittest.TestCase):
         ]:
             self.assertFalse(known_metadata_exception(parent, parent_version, dependency, installed))
 
+    def test_forced_repair_does_not_force_shared_wheels_twice(self):
+        for tool, flag in (("uv", "--reinstall"), ("conda", "--force-reinstall")):
+            with patch.object(lifecycle.shutil, "which", return_value="uv"), \
+                    patch.object(lifecycle.subprocess, "run") as run:
+                self.assertTrue(lifecycle._run_install(tool, Path("/tmp/env/python"),
+                    ["pdf2zh_next==2.10.2", "BabelDOC==0.8.2", "PyMuPDF==1.28.2"],
+                    ["https://first.test/simple"], reinstall=True))
+                first, final, check = [call.args[0] for call in run.call_args_list]
+                self.assertIn(flag, first)
+                self.assertNotIn(flag, final)
+                self.assertIn("PyMuPDF==1.28.2", final)
+                self.assertIn("BabelDOC==0.8.2", final)
+                self.assertEqual(check[-1], "check")
+
     def test_final_dependency_failure_is_not_reported_as_install_success(self):
         for tool in ('uv', 'conda'):
             with self.subTest(tool=tool), patch.object(lifecycle.shutil, 'which', return_value='uv'), \

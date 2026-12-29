@@ -31,6 +31,12 @@
     onload="Zotero.__addonInstance__.hooks.onPrefsEvent('load', { window });"
 >
     <vbox>
+        <html:p
+            id="zotero-prefpane-__addonRef__-load-error"
+            data-l10n-id="pref-load-error"
+            hidden="hidden"
+            role="alert"
+        />
         <html:h3 data-l10n-id="pref-config-basic" />
         <!-- 设置服务器的IP地址 -->
         <hbox align="center" flex="1" style="flex-wrap: wrap">
@@ -59,6 +65,94 @@
                 Open web monitor
             </html:button>
         </hbox>
+        <html:div
+            id="zotero-prefpane-__addonRef__-components"
+            class="pref-note"
+            style="
+                white-space: pre-line;
+                margin: 6px 0 10px;
+                overflow-wrap: anywhere;
+            "
+            role="status"
+        />
+        <!-- 快速配置弹窗快捷键 -->
+        <hbox
+            align="center"
+            flex="1"
+            style="flex-wrap: wrap; margin: 2px 0 2px"
+        >
+            <html:label
+                for="zotero-prefpane-__addonRef__-quickConfigShortcut"
+                data-l10n-id="pref-quick-shortcut-label"
+            />
+            <html:input
+                id="zotero-prefpane-__addonRef__-quickConfigShortcut"
+                type="text"
+                readonly="readonly"
+                style="
+                    width: 140px;
+                    text-align: center;
+                    cursor: pointer;
+                    font-weight: 600;
+                    margin-left: 8px;
+                "
+            />
+            <html:button
+                id="zotero-prefpane-__addonRef__-quickConfigShortcut-reset"
+                type="button"
+                data-l10n-id="pref-quick-shortcut-reset"
+                style="margin-left: 8px"
+            />
+            <html:button
+                id="zotero-prefpane-__addonRef__-quickConfigShortcut-clear"
+                type="button"
+                data-l10n-id="pref-quick-shortcut-clear"
+                style="margin-left: 6px"
+            />
+            <html:button
+                id="zotero-prefpane-__addonRef__-openQuickConfig"
+                type="button"
+                data-l10n-id="pref-open-quick-config"
+                style="margin-left: 8px"
+            />
+        </hbox>
+        <html:p
+            class="pref-note"
+            style="margin-left: 0"
+            data-l10n-id="pref-quick-shortcut-note"
+        />
+        <html:details
+            class="pdf2zh-advanced-details"
+            id="zotero-prefpane-__addonRef__-changelog"
+        >
+            <html:summary data-l10n-id="pref-changelog" />
+            <html:p class="pref-notice" data-l10n-id="pref-update-both" />
+            <html:ul
+                style="
+                    margin: 6px 0;
+                    padding-inline-start: 20px;
+                    line-height: 1.6;
+                "
+            >
+                <html:li data-l10n-id="pref-changes-442" />
+                <html:li data-l10n-id="pref-changes-441" />
+                <html:li data-l10n-id="pref-changes-440" />
+                <html:li data-l10n-id="pref-changes-436" />
+                <html:li data-l10n-id="pref-changes-435" />
+                <html:li data-l10n-id="pref-changes-434" />
+            </html:ul>
+            <html:a
+                class="pdf2zh-notice-link"
+                href="https://github.com/guaguastandup/zotero-pdf2zh#update"
+                data-l10n-id="pref-upgrade-guide"
+            />
+            <html:a
+                class="pdf2zh-notice-link"
+                style="margin-inline-start: 12px"
+                href="https://github.com/guaguastandup/zotero-pdf2zh/releases"
+                data-l10n-id="pref-all-releases"
+            />
+        </html:details>
         <!-- 设置翻译的目标语言和源语言 -->
         <hbox align="center" flex="1">
             <html:label
@@ -127,10 +221,74 @@
                         <menuitem value="pdf2zh" label="pdf2zh" />
                         <menuitem value="pdf2zh_next" label="pdf2zh_next" />
                         <menuitem value="wenyi" label="Wenyi" />
+                        <menuitem value="omni_paper" label="OmniPaper" />
                     </menupopup>
                 </menulist>
             </hbox>
         </hbox>
+        <vbox class="omni-config" style="display: none" flex="1">
+            <html:label for="omni-service" data-l10n-id="pref-omni-service" />
+            <html:select id="omni-service" style="max-width: 100%" />
+            <hbox align="center">
+                <html:label
+                    data-l10n-id="pref-omni-font"
+                    id="zotero-prefpane-__addonRef__-omniFont-label"
+                />
+                <menulist
+                    id="zotero-prefpane-__addonRef__-omniFont"
+                    aria-labelledby="zotero-prefpane-__addonRef__-omniFont-label"
+                    preference="extensions.zotero.__addonRef__.omniFont"
+                >
+                    <menupopup>
+                        <menuitem
+                            value="serif"
+                            label="Omni Paper Serif SC"
+                            data-l10n-id="pref-omni-serif"
+                        />
+                        <menuitem
+                            value="sans"
+                            label="Omni Paper Sans SC"
+                            data-l10n-id="pref-omni-sans"
+                        />
+                        <menuitem
+                            value="kai"
+                            label="LXGW WenKai"
+                            data-l10n-id="pref-omni-kai"
+                        />
+                    </menupopup>
+                </menulist>
+            </hbox>
+            <checkbox
+                id="zotero-prefpane-__addonRef__-omniBilingual"
+                preference="extensions.zotero.__addonRef__.omniBilingual"
+                data-l10n-id="pref-omni-bilingual"
+            />
+            <hbox align="center" flex="1" style="margin: 4px 0">
+                <checkbox
+                    id="zotero-prefpane-__addonRef__-omni-mono-open"
+                    preference="extensions.zotero.__addonRef__.mono-open"
+                />
+                <html:label
+                    for="zotero-prefpane-__addonRef__-omni-mono-open"
+                    data-l10n-id="pref-open"
+                />
+            </hbox>
+            <hbox align="center" flex="1" style="margin: 4px 0 8px">
+                <checkbox
+                    id="zotero-prefpane-__addonRef__-omni-ignoreCache"
+                    preference="extensions.zotero.__addonRef__.ignoreCache"
+                />
+                <html:label
+                    for="zotero-prefpane-__addonRef__-omni-ignoreCache"
+                    data-l10n-id="pref-ignoreCache"
+                />
+            </hbox>
+            <html:button
+                id="omni-workbench"
+                type="button"
+                data-l10n-id="pref-omni-workbench"
+            />
+        </vbox>
         <!-- 设置翻译服务 -->
         <hbox
             class="pdf1x-config"
@@ -155,13 +313,17 @@
                     id="zotero-prefpane-__addonRef__-serviceSelect"
                     aria-labelledby="zotero-prefpane-__addonRef__-service-label"
                     preference="extensions.zotero.__addonRef__.service"
-                    style="width: 130px; text-align: center"
+                    style="width: 180px; text-align: center"
                 >
                     <menupopup>
                         <menuitem value="bing" label="Bing" />
                         <menuitem value="google" label="Google" />
 
-                        <menuitem value="openailiked" label="OpenAILiked" />
+                        <menuitem
+                            value="openailiked"
+                            label="OpenAI-compatible"
+                            data-l10n-id="pref-openai-compatible"
+                        />
                         <menuitem value="deepseek" label="DeepSeek" />
                         <menuitem value="openai" label="OpenAI" />
                         <menuitem value="gemini" label="Gemini" />
@@ -212,17 +374,32 @@
                     id="zotero-prefpane-__addonRef__-next_serviceSelect"
                     aria-labelledby="zotero-prefpane-__addonRef__-next_service-label"
                     preference="extensions.zotero.__addonRef__.next_service"
-                    style="width: 130px; text-align: center"
+                    style="width: 225px; text-align: center"
                 >
                     <menupopup>
                         <menuitem
                             value="siliconflowfree"
                             label="SiliconFlow Free"
                         />
+                        <menuitem
+                            value="hymt-local"
+                            label="Hy-MT3 Local"
+                            data-l10n-id="pref-hymt-local"
+                        />
+                        <menuitem value="hybrid-free" label="Hybrid Free" />
+                        <menuitem
+                            value="index-translate"
+                            label="Bilibili Index-Translate"
+                        />
+                        <menuitem value="opencode-go" label="OpenCode Go" />
                         <menuitem value="bing" label="Bing" />
                         <menuitem value="google" label="Google" />
 
-                        <menuitem value="openailiked" label="OpenAILiked" />
+                        <menuitem
+                            value="openailiked"
+                            label="OpenAI-compatible"
+                            data-l10n-id="pref-openai-compatible"
+                        />
                         <menuitem
                             value="AliyunDashScope"
                             label="AliyunDashScope"
@@ -255,6 +432,67 @@
         </hbox>
 
         <html:p
+            id="zotero-prefpane-__addonRef__-hymt-local-note"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-hymt-local-note"
+        />
+        <vbox
+            id="zotero-prefpane-__addonRef__-hybrid-free-note"
+            style="display: none"
+        >
+            <html:p class="pref-note" data-l10n-id="pref-hybrid-free-note" />
+            <checkbox
+                id="zotero-prefpane-__addonRef__-poolEnableLocal"
+                preference="extensions.zotero.__addonRef__.poolEnableLocal"
+                data-l10n-id="pref-pool-local"
+            />
+            <checkbox
+                id="zotero-prefpane-__addonRef__-poolEnableFlash"
+                preference="extensions.zotero.__addonRef__.poolEnableFlash"
+                data-l10n-id="pref-pool-flash"
+            />
+        </vbox>
+        <vbox id="zotero-prefpane-__addonRef__-hymt-rate" style="display: none">
+            <hbox align="center">
+                <html:label for="zotero-prefpane-__addonRef__-hymtQps"
+                    >Hy-MT3 QPS</html:label
+                >
+                <html:input
+                    id="zotero-prefpane-__addonRef__-hymtQps"
+                    preference="extensions.zotero.__addonRef__.hymtQps"
+                    type="number"
+                    min="1"
+                    step="1"
+                    style="width: 64px; margin-right: 16px"
+                />
+                <html:label for="zotero-prefpane-__addonRef__-hymtPoolSize"
+                    >Pool Size</html:label
+                >
+                <html:input
+                    id="zotero-prefpane-__addonRef__-hymtPoolSize"
+                    preference="extensions.zotero.__addonRef__.hymtPoolSize"
+                    type="number"
+                    min="0"
+                    step="1"
+                    style="width: 64px"
+                />
+            </hbox>
+            <html:p class="pref-note" data-l10n-id="pref-hymt-rate-note" />
+        </vbox>
+        <html:p
+            id="zotero-prefpane-__addonRef__-index-translate-note"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-index-translate-note"
+        />
+        <html:p
+            id="zotero-prefpane-__addonRef__-opencode-go-note"
+            class="pref-note"
+            style="display: none"
+            data-l10n-id="pref-opencode-go-note"
+        />
+        <html:p
             id="zotero-prefpane-__addonRef__-serviceConfigHint"
             class="pref-note"
             style="display: none"
@@ -268,7 +506,11 @@
 
         <!-- 设置翻译线程数、跳过最后几页、重命名 -->
         <vbox align="left" flex="1">
-            <hbox align="left" flex="1">
+            <hbox
+                id="zotero-prefpane-__addonRef__-next-rate-row"
+                align="left"
+                flex="1"
+            >
                 <hbox align="center" class="pdf1x-config" style="display: none">
                     <html:label
                         for="zotero-prefpane-__addonRef__-threadNum"
@@ -508,6 +750,16 @@
     <!-- pdf2zh 2.x专用配置 -->
     <vbox class="pdf2x-config" style="display: none" flex="1">
         <html:h4 data-l10n-id="pref-pdf2x-config-title" />
+        <hbox align="center">
+            <checkbox
+                id="zotero-prefpane-__addonRef__-preferOmniPaper"
+                preference="extensions.zotero.__addonRef__.preferOmniPaper"
+            />
+            <html:label
+                data-l10n-id="pref-prefer-omni-paper"
+                for="zotero-prefpane-__addonRef__-preferOmniPaper"
+            />
+        </hbox>
         <html:h5
             class="pdf2zh-setting-heading"
             data-l10n-id="pref-next-output"
@@ -615,60 +867,6 @@
         </hbox>
         <html:h5
             class="pdf2zh-setting-heading"
-            data-l10n-id="pref-next-glossary"
-        />
-        <hbox align="left" flex="1">
-            <hbox align="center" flex="1">
-                <checkbox
-                    id="zotero-prefpane-__addonRef__-saveGlossary"
-                    preference="extensions.zotero.__addonRef__.saveGlossary"
-                />
-                <html:label
-                    data-l10n-id="pref-saveGlossary"
-                    for="zotero-prefpane-__addonRef__-saveGlossary"
-                />
-            </hbox>
-            <hbox align="center" flex="1">
-                <checkbox
-                    id="zotero-prefpane-__addonRef__-disableGlossary"
-                    preference="extensions.zotero.__addonRef__.disableGlossary"
-                />
-                <html:label
-                    data-l10n-id="pref-disableGlossary"
-                    for="zotero-prefpane-__addonRef__-disableGlossary"
-                />
-            </hbox>
-        </hbox>
-        <vbox>
-            <hbox class="glossary-file-row" align="center">
-                <html:span
-                    id="zotero-prefpane-__addonRef__-glossaryFile-name"
-                    class="glossary-file-name"
-                />
-                <button
-                    id="zotero-prefpane-__addonRef__-glossaryFile"
-                    class="glossary-action"
-                    data-l10n-id="pref-glossary-file-choose"
-                />
-                <button
-                    id="zotero-prefpane-__addonRef__-glossaryFile-template"
-                    class="glossary-action"
-                    data-l10n-id="pref-glossary-file-template"
-                />
-                <button
-                    id="zotero-prefpane-__addonRef__-glossaryFile-clear"
-                    class="glossary-action"
-                    data-l10n-id="pref-glossary-file-clear"
-                />
-            </hbox>
-            <html:p
-                data-l10n-id="pref-glossary-file-help"
-                class="pref-note"
-                style="margin-left: 0"
-            />
-        </vbox>
-        <html:h5
-            class="pdf2zh-setting-heading"
             data-l10n-id="pref-next-scans"
         />
         <hbox align="center" flex="1">
@@ -755,6 +953,75 @@
                 </hbox>
             </vbox>
         </html:details>
+    </vbox>
+
+    <!-- 术语表（pdf2zh_next 与 OmniPaper 共用 CSV 术语表） -->
+    <vbox class="glossary-csv-config" style="display: none" flex="1">
+        <html:h5
+            class="pdf2zh-setting-heading"
+            data-l10n-id="pref-next-glossary"
+        />
+        <hbox
+            id="zotero-prefpane-__addonRef__-next-auto-terms"
+            class="pdf2x-config"
+            align="left"
+            flex="1"
+        >
+            <hbox align="center" flex="1">
+                <checkbox
+                    id="zotero-prefpane-__addonRef__-disableGlossary"
+                    preference="extensions.zotero.__addonRef__.disableGlossary"
+                />
+                <html:label
+                    data-l10n-id="pref-disableGlossary"
+                    for="zotero-prefpane-__addonRef__-disableGlossary"
+                />
+            </hbox>
+            <hbox align="center" flex="1">
+                <checkbox
+                    id="zotero-prefpane-__addonRef__-saveGlossary"
+                    preference="extensions.zotero.__addonRef__.saveGlossary"
+                />
+                <html:label
+                    data-l10n-id="pref-saveGlossary"
+                    for="zotero-prefpane-__addonRef__-saveGlossary"
+                />
+            </hbox>
+        </hbox>
+        <html:p
+            id="zotero-prefpane-__addonRef__-next-auto-terms-note"
+            class="pref-note pdf2x-config"
+            data-l10n-id="pref-glossary-auto-help"
+            style="margin-left: 0"
+        />
+        <vbox>
+            <hbox class="glossary-file-row" align="center">
+                <html:span
+                    id="zotero-prefpane-__addonRef__-glossaryFile-name"
+                    class="glossary-file-name"
+                />
+                <button
+                    id="zotero-prefpane-__addonRef__-glossaryFile"
+                    class="glossary-action"
+                    data-l10n-id="pref-glossary-file-choose"
+                />
+                <button
+                    id="zotero-prefpane-__addonRef__-glossaryFile-template"
+                    class="glossary-action"
+                    data-l10n-id="pref-glossary-file-template"
+                />
+                <button
+                    id="zotero-prefpane-__addonRef__-glossaryFile-clear"
+                    class="glossary-action"
+                    data-l10n-id="pref-glossary-file-clear"
+                />
+            </hbox>
+            <html:p
+                data-l10n-id="pref-glossary-file-help"
+                class="pref-note"
+                style="margin-left: 0"
+            />
+        </vbox>
     </vbox>
 
     <!-- Wenyi settings use native names and never edit stored PDF2zh credentials. -->

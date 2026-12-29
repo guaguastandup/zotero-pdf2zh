@@ -38,8 +38,24 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
          * and all child variables assigned to it is globally accessible.
          * See `src/index.ts` for details.
          */
+        const isWin = Services.appinfo?.OS === "WINNT";
+        let dirsvcHome = "";
+        try {
+            dirsvcHome =
+                Services.dirsvc?.get("Home", Components.interfaces.nsIFile)
+                    ?.path || "";
+        } catch {
+            // Optional XPCOM home directory lookup
+        }
         const ctx = {
             rootURI,
+            omniHome: isWin
+                ? Services.env?.get("USERPROFILE") ||
+                  dirsvcHome ||
+                  Services.env?.get("HOME")
+                : Services.env?.get("HOME") ||
+                  dirsvcHome ||
+                  Services.env?.get("USERPROFILE"),
         };
         // Gecko 128+ removed JSM imports. Zotero can still expose a legacy
         // `import` shim, which misleads the toolkit's feature detection.
@@ -72,7 +88,9 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
 }
 
 async function onMainWindowLoad({ window }, reason) {
+    const generation = startupGeneration;
     await startupPromise;
+    if (generation !== startupGeneration) return;
     await Zotero.__addonInstance__?.hooks.onMainWindowLoad(window);
 }
 
@@ -91,7 +109,11 @@ function shutdown({ id, version, resourceURI, rootURI }, reason) {
             Components.interfaces.nsISupports,
         ).wrappedJSObject;
     }
-    Zotero.__addonInstance__?.hooks.onShutdown();
+    try {
+        Zotero.__addonInstance__?.hooks.onShutdown();
+    } catch (error) {
+        Zotero.logError(error);
+    }
 
     Cc["@mozilla.org/intl/stringbundle;1"]
         .getService(Components.interfaces.nsIStringBundleService)

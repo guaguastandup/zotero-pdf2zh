@@ -66,7 +66,7 @@ save_auto_extracted_glossary = false
 pool_max_workers = "null"
 term_qps = "null"
 term_pool_max_workers = "null"
-no_auto_extract_glossary = false
+no_auto_extract_glossary = true
 primary_font_family = "null"
 
 [pdf]
@@ -113,7 +113,7 @@ siliconflow_free_enable_json_mode = false
 [openai_detail]
 translate_engine_type = "OpenAI"
 support_llm = "yes"
-openai_model = "gpt-4o-mini"
+openai_model = "gpt-6-luna"
 openai_base_url = "null"
 openai_api_key = "null"
 openai_timeout = "null"
@@ -190,7 +190,8 @@ siliconflow_base_url = "https://api.siliconflow.cn/v1"
 siliconflow_model = "Qwen/Qwen2.5-7B-Instruct"
 siliconflow_api_key = "null"
 siliconflow_enable_thinking = false
-siliconflow_send_enable_thinking_param = false
+# Send an explicit false. Omitting the field can enable provider-side thinking.
+siliconflow_send_enable_thinking_param = true
 siliconflow_enable_json_mode = false
 
 [tencentmechinetranslation_detail]
@@ -275,7 +276,7 @@ term_siliconflow_free_enable_json_mode = false
 [term_openai_detail]
 translate_engine_type = "OpenAI"
 support_llm = "yes"
-term_openai_model = "gpt-4o-mini"
+term_openai_model = "gpt-6-luna"
 term_openai_base_url = "null"
 term_openai_api_key = "null"
 term_openai_timeout = "null"
@@ -347,7 +348,7 @@ term_siliconflow_base_url = "https://api.siliconflow.cn/v1"
 term_siliconflow_model = "Qwen/Qwen2.5-7B-Instruct"
 term_siliconflow_api_key = "null"
 term_siliconflow_enable_thinking = false
-term_siliconflow_send_enable_thinking_param = false
+term_siliconflow_send_enable_thinking_param = true
 term_siliconflow_enable_json_mode = false
 
 [term_gemini_detail]

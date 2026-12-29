@@ -1,0 +1,1558 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <title>OmniPaper · PDF2zh</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: auto;
+      max-width: 1110px;
+      padding: 24px;
+      color: #19322f;
+      background: #f5f7f5;
+      font:
+        14px/1.6 system-ui,
+        sans-serif;
+    }
+    nav,
+    .row,
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    nav {
+      padding-bottom: 18px;
+      border-bottom: 1px solid #d5dfda;
+      justify-content: space-between;
+    }
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 20px;
+    }
+    main > div {
+      min-width: 0;
+    }
+    aside {
+      min-width: 0;
+    }
+    article {
+      background: white;
+      border: 1px solid #dde5df;
+      border-radius: 15px;
+      margin-bottom: 16px;
+      padding: 20px;
+    }
+    h1 {
+      font-size: 30px;
+      letter-spacing: -0.8px;
+      margin: 24px 0 0;
+    }
+    h2 {
+      font-size: 17px;
+      margin: 0 0 13px;
+    }
+    small,
+    p,
+    summary {
+      color: #516960;
+    }
+    p {
+      margin: 0 0 16px;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      padding: 8px 0;
+    }
+    details {
+      margin: 8px 0;
+    }
+    label {
+      display: block;
+      flex: 1 1 125px;
+      min-width: 0;
+      font-size: 13px;
+      font-weight: 550;
+    }
+    input,
+    select,
+    button,
+    a {
+      font: inherit;
+      border-radius: 8px;
+    }
+    input:not([type="checkbox"]),
+    select {
+      width: 100%;
+      margin: 4px 0 12px;
+      padding: 9px 10px;
+      border: 1px solid #cbd8d2;
+      background: #fcfdfc;
+      color: inherit;
+    }
+    button,
+    a {
+      border: 0;
+      background: #e7f2ed;
+      color: #075b4a;
+      display: inline-block;
+      padding: 9px 14px;
+      text-decoration: none;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:hover:not(:disabled),
+    a:hover {
+      filter: brightness(0.94);
+    }
+    input:focus-visible,
+    select:focus-visible,
+    button:focus-visible,
+    a:focus-visible,
+    summary:focus-visible {
+      outline: 2px solid #08785f;
+      outline-offset: 2px;
+    }
+    button:disabled {
+      cursor: default;
+      opacity: 0.45;
+    }
+    #go,
+    #resume {
+      background: #05614d;
+      color: white;
+    }
+    #stop,
+    #clear {
+      background: #fff1eb;
+      color: #963d1b;
+    }
+    pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      max-height: 320px;
+      overflow: auto;
+      background: #f4f7f5;
+      padding: 14px;
+    }
+    progress {
+      accent-color: #08785f;
+      width: 100%;
+      height: 14px;
+    }
+    #stage {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 650;
+      font-size: 16px;
+    }
+    #metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    #metrics div {
+      background: #f4f7f5;
+      padding: 12px;
+      border-radius: 9px;
+    }
+    #metrics b {
+      display: block;
+      font: 600 18px system-ui;
+      font-variant-numeric: tabular-nums;
+    }
+    #note,
+    #issues,
+    #status,
+    #info {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      margin: 10px 0;
+    }
+    .bad {
+      color: #9a391e;
+      font-weight: 550;
+    }
+    #issues {
+      background: #fff5f0;
+      border: 1px solid #f2cfc2;
+      border-left: 4px solid #c44d27;
+      border-radius: 10px;
+      color: #8c3116;
+      padding: 11px 13px;
+      font-size: 13.5px;
+      line-height: 1.55;
+    }
+    #issues.warn {
+      background: #fdf8eb;
+      border-color: #ead59b;
+      border-left-color: #b7791f;
+      color: #6b440a;
+    }
+    #issues:empty {
+      display: none;
+    }
+    #pageInfo {
+      color: #516960;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    #files {
+      margin-top: 12px;
+    }
+    #history {
+      max-width: 100%;
+    }
+    #note {
+      font-size: 13px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 800px) {
+      main {
+        display: block;
+      }
+      body {
+        padding: 14px;
+      }
+      article {
+        padding: 15px;
+      }
+    }
+  </style>
+  <nav>
+    <strong>PDF2zh　/　OmniPaper</strong
+    ><span class="nav-right"
+      ><span id="version"></span><a href="/" id="monitorLink">任务监控</a
+      ><button id="language" type="button">English</button></span
+    >
+  </nav>
+  <h1>原生排版翻译</h1>
+  <p>从 arXiv 或本地 LaTeX 工程生成译文，沿用作者的论文模板。自动复用本机 TeX 环境并按需准备常用宏包。</p>
+  <main>
+    <div>
+      <article>
+        <h2>选择论文</h2>
+        <label
+          >arXiv 编号或链接<input id="arxiv" placeholder="1706.03762 或 https://arxiv.org/abs/…"
+        /></label>
+        <label
+          >或上传本地工程 · ZIP / TAR.GZ / TEX<input
+            type="file"
+            id="source"
+            accept=".tex,.zip,.tar,.tgz,.gz"
+        /></label>
+        <button id="read">解析并预览</button>
+        <label id="chooser" hidden>选择主文件<select id="roots"></select></label>
+        <details id="preview" hidden>
+          <summary id="meta"></summary>
+          <pre id="text"></pre>
+        </details>
+      </article>
+      <article>
+        <h2>翻译设置</h2>
+        <label><input type="checkbox" id="hyLocal" /> <span id="hyLabel"></span></label>
+        <div class="row">
+          <label
+            >接口预设<select id="preset">
+              <option value="deepseek">DeepSeek</option>
+              <optgroup label="Free">
+                <option value="hybrid-free">Hybrid Free</option>
+                <option value="index-translate">Bilibili Index-Translate</option>
+                <option value="bing">Bing Edge</option>
+              </optgroup>
+              <option value="deepl">DeepL</option>
+              <option value="tencent">Tencent</option>
+              <option value="azure">Azure Translator</option>
+              <option value="azure-openai">Azure OpenAI</option>
+              <option value="anythingllm">AnythingLLM</option>
+              <option value="dify">Dify</option>
+              <option value="claudecode">Claude Code</option>
+              <option value="opencode-go">OpenCode Go</option>
+              <option value="qwen-mt">Qwen-MT</option>
+              <option value="openai">OpenAI</option>
+              <option value="gemini">Google Gemini</option>
+              <option value="siliconflow">SiliconFlow · 硅基流动</option>
+              <option value="zhipu">智谱 GLM</option>
+              <option value="dashscope">阿里云百炼 · DashScope</option>
+              <option value="modelscope">ModelScope · 魔搭</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="grok">xAI Grok</option>
+              <option value="groq">Groq</option>
+              <option value="ollama">Ollama · 本机免密钥</option>
+              <option value="xinference">Xinference · 本机免密钥</option>
+              <option value="custom">自定义兼容接口</option>
+            </select></label
+          >
+          <label
+            ><span id="urlLabel">OpenAI 兼容接口</span><input id="url" value="https://api.deepseek.com/v1" spellcheck="false"
+          /></label>
+        </div>
+        <div class="row">
+          <label><span id="modelLabel">模型</span><input id="model" value="deepseek-v4-flash" spellcheck="false" /></label
+          ><label
+            >API Key<input id="key" type="password" autocomplete="off" placeholder="仅本次使用"
+          /></label>
+        </div>
+        <div class="row">
+          <label
+            >英语译为<select id="target">
+              <option value="zh-CN">简体中文</option>
+              <option value="zh-TW">繁體中文</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="es">Español</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="it">Italiano</option>
+              <option value="pt">Português</option>
+              <option value="pt-BR">Português (Brasil)</option>
+              <option value="nl">Nederlands</option>
+              <option value="sv">Svenska</option>
+              <option value="en">English</option>
+            </select></label
+          >
+          <label>中文字体<select id="omniFont">
+              <option value="serif">宋体 · Omni Paper Serif SC</option>
+              <option value="sans">黑体 · Omni Paper Sans SC</option>
+              <option value="kai">霞鹜文楷 · LXGW WenKai</option>
+            </select></label>
+          <label><input type="checkbox" id="omniBilingual" /> 双语对照（原文在上，译文在下）</label>
+          <label
+            >翻译范围<select id="limit">
+              <option value="3">试译前 3 段</option>
+              <option value="9">试译前 9 段</option>
+              <option value="0">全文 · 生成 PDF</option>
+            </select></label
+          >
+        </div>
+        <details>
+          <summary>思考模式与输出长度</summary>
+          <div class="row">
+            <label
+              >思考参数<select id="thinking">
+                <option value="default">服务默认</option>
+                <option value="enabled">DeepSeek · 开启</option>
+                <option value="disabled">DeepSeek · 关闭</option>
+                <option value="yes">enable_thinking · true</option>
+                <option value="no">enable_thinking · false</option>
+                <option value="effort">仅 reasoning_effort</option>
+              </select></label
+            >
+            <label
+              >思考强度<select id="effort">
+                <option value="">默认</option>
+                <option>none</option>
+                <option>minimal</option>
+                <option>low</option>
+                <option>medium</option>
+                <option>high</option>
+                <option>xhigh</option>
+                <option>max</option>
+              </select></label
+            >
+          </div>
+          <div class="row">
+            <label
+              >输出长度参数<select id="lengthField">
+                <option>max_tokens</option>
+                <option>max_completion_tokens</option>
+              </select></label
+            >
+            <label
+              >最大输出 Token<input
+                id="length"
+                type="number"
+                min="1"
+                step="1"
+                placeholder="服务默认"
+            /></label>
+          </div>
+          <div class="row">
+            <label
+              >Temperature<input
+                type="number"
+                id="temperature"
+                min="0"
+                max="2"
+                step="any"
+                value="0.2" /></label
+            ><label
+              >Top P<input
+                type="number"
+                id="top_p"
+                min="0"
+                max="1"
+                step="any"
+                placeholder="服务默认"
+            /></label>
+          </div>
+          <small>请按模型支持的参数选择。更改模型或思考模式需要新建任务。</small>
+        </details>
+        <details open>
+          <summary>请求与限速</summary>
+          <div class="row">
+            <label>每秒请求 QPS<input id="qps" type="number" min="1" max="20" required /></label>
+            <label
+              >并发段落<input id="concurrency" type="number" min="1" max="20" required
+            /></label>
+            <label
+              >等待秒数<input id="timeoutSec" type="number" min="30" max="1800" required
+            /></label>
+          </div>
+          <div class="row">
+            <label>每分钟请求 RPM<input id="rpm" type="number" min="0" required /></label>
+            <label>每分钟 Token<input id="tpm" type="number" min="0" required /></label>
+            <label>安全重试次数<input id="retries" type="number" min="0" max="6" required /></label>
+          </div>
+          <p>
+            RPM、TPM 填 0 表示不限。TPM 按估算预留，收到用量后修正。超时或结果未知时不会自动重发。
+          </p>
+          <div class="row">
+            <label><input type="checkbox" id="stream" /> 流式接收</label
+            ><button id="apply">保存请求设置供 Zotero 共用</button>
+          </div>
+          <small id="settingsStatus"></small>
+        </details>
+        <p>所选文本将发送给模型。试译只预览段落，所有段落收到译文后生成 PDF。</p>
+        <div class="row">
+          <label><input id="skip" type="checkbox" /> 强制重译并更新缓存</label
+          ><button id="go" disabled>开始翻译</button>
+        </div>
+        <div id="status" role="status">请先解析论文。</div>
+      </article>
+    </div>
+    <aside>
+      <article>
+        <h2>翻译任务</h2>
+        <label>最近任务<select id="history"></select></label>
+        <div id="stage"><span id="state">等待开始</span><span id="fraction"></span></div>
+        <progress value="0" max="1" id="bar"></progress>
+        <div id="info"></div>
+        <div class="actions">
+          <button id="recheck" hidden></button><button id="setupTex" hidden></button><button id="pause" hidden>暂停</button><button id="resume" hidden>继续</button
+          ><button id="stop" hidden>立即停止</button>
+          <button id="refresh">刷新</button>
+        </div>
+        <div id="issues" role="alert"></div>
+        <div id="files" class="actions"></div>
+        <details id="segments" hidden>
+          <summary>查看段落</summary>
+          <pre id="excerpt"></pre>
+          <div class="actions">
+            <button id="prev">上一页</button><button id="next">下一页</button
+            ><span id="pageInfo"></span>
+          </div>
+        </details>
+      </article>
+      <article>
+        <h2>用量统计</h2>
+        <select id="period">
+          <option value="usage">整篇任务累计</option>
+          <option value="run">本次运行</option>
+        </select>
+        <div id="metrics"></div>
+        <div id="note"></div>
+        <small
+          >只合计已上报的
+          Token。推理通常已计入输出，服务商缓存命中已计入输入。节省量按历史请求估算。</small
+        >
+      </article>
+      <article>
+        <h2>本地译文缓存</h2>
+        <p id="cache"></p>
+        <p>译文长期保留。自动清理临时文件，保留导出结果和未完成任务的恢复数据。</p>
+        <button id="clear" hidden>清除此任务关联的译文缓存</button>
+      </article>
+      <small
+        >结果保存在 server/translated/omni-paper/ 。下载的工程含原文资源，仅编译可信工程。</small
+      >
+    </aside>
+  </main>
+  <script nonce="__SESSION__">
+    const english =
+      (localStorage.getItem("omni.language") || navigator.language)
+        .toLowerCase()
+        .startsWith("zh") === false;
+    const tr = (zh, en) => (english ? en : zh);
+    if (english) {
+      document.documentElement.lang = "en";
+      const translations = {
+        原生排版翻译: "Translate in the original layout",
+        任务监控: "Server monitor",
+        "从 arXiv 或本地 LaTeX 工程生成译文，沿用作者的论文模板。自动复用本机 TeX 环境并按需准备常用宏包。":
+          "Use an arXiv source or a local LaTeX project to typeset a translation with the author’s template. Reuses local TeX and prepares common missing packages automatically.",
+        选择论文: "Choose a paper",
+        "arXiv 编号或链接": "arXiv ID or URL",
+        "或上传本地工程 · ZIP / TAR.GZ / TEX": "Or upload a project · ZIP / TAR.GZ / TEX",
+        解析并预览: "Parse and preview",
+        选择主文件: "Main file",
+        翻译设置: "Translation settings",
+        接口预设: "Provider preset",
+        "SiliconFlow · 硅基流动": "SiliconFlow",
+        "智谱 GLM": "Zhipu GLM",
+        "阿里云百炼 · DashScope": "Aliyun DashScope (Qwen)",
+        "ModelScope · 魔搭": "ModelScope",
+        "Ollama · 本机免密钥": "Ollama · Local (no key)",
+        "Xinference · 本机免密钥": "Xinference · Local (no key)",
+        自定义兼容接口: "Custom endpoint",
+        "OpenAI 兼容接口": "OpenAI-compatible endpoint",
+        模型: "Model",
+        中文字体: "Chinese font",
+        "双语对照（原文在上，译文在下）": "Bilingual paragraphs (original above translation)",
+        英语译为: "Translate English into",
+        简体中文: "Simplified Chinese",
+        日本語: "Japanese",
+        한국어: "Korean",
+        "宋体 · Omni Paper Serif SC": "Serif · Omni Paper Serif SC",
+        "黑体 · Omni Paper Sans SC": "Sans · Omni Paper Sans SC",
+        "霞鹜文楷 · LXGW WenKai": "LXGW WenKai",
+        繁體中文: "Traditional Chinese",
+        翻译范围: "Scope",
+        "试译前 3 段": "Preview 3 passages",
+        "试译前 9 段": "Preview 9 passages",
+        "全文 · 生成 PDF": "Full paper · Generate PDF",
+        思考模式与输出长度: "Reasoning and output limits",
+        思考参数: "Reasoning mode",
+        服务默认: "Provider default",
+        "DeepSeek · 开启": "DeepSeek · On",
+        "DeepSeek · 关闭": "DeepSeek · Off",
+        "仅 reasoning_effort": "reasoning_effort only",
+        思考强度: "Reasoning effort",
+        默认: "Default",
+        输出长度参数: "Output limit field",
+        "最大输出 Token": "Max output tokens",
+        "请按模型支持的参数选择。更改模型或思考模式需要新建任务。":
+          "Use options supported by your model. Changing the model or reasoning mode requires a new task.",
+        请求与限速: "Requests and limits",
+        "每秒请求 QPS": "Requests per second",
+        并发段落: "Concurrency",
+        等待秒数: "Timeout (seconds)",
+        "每分钟请求 RPM": "Requests per minute",
+        "每分钟 Token": "Tokens per minute",
+        安全重试次数: "Safe retries",
+        "RPM、TPM 填 0 表示不限。TPM 按估算预留，收到用量后修正。超时或结果未知时不会自动重发。":
+          "Set RPM or TPM to 0 for no limit. Estimated tokens are adjusted when usage is reported. Timeouts and uncertain requests are never retried automatically.",
+        流式接收: "Stream responses",
+        "保存请求设置供 Zotero 共用": "Save request settings for Zotero",
+        "所选文本将发送给模型。试译只预览段落，所有段落收到译文后生成 PDF。":
+          "Selected text goes to your model. Samples only preview passages. PDFs are generated once all passages have received a translation.",
+        强制重译并更新缓存: "Translate again and update cache",
+        开始翻译: "Start translation",
+        "请先解析论文。": "Parse a paper first.",
+        翻译任务: "Translation tasks",
+        最近任务: "Recent tasks",
+        等待开始: "Idle",
+        暂停: "Pause",
+        继续: "Resume",
+        立即停止: "Stop now",
+        刷新: "Refresh",
+        查看段落: "View passages",
+        上一页: "Previous",
+        下一页: "Next",
+        用量统计: "Usage",
+        整篇任务累计: "Task total",
+        本次运行: "Current run",
+        "只合计已上报的 Token。推理通常已计入输出，服务商缓存命中已计入输入。节省量按历史请求估算。":
+          "Only reported tokens are counted. Reasoning usually counts toward output, and cached input toward input. Savings use historical usage.",
+        本地译文缓存: "Local translation cache",
+        "译文长期保留。自动清理临时文件，保留导出结果和未完成任务的恢复数据。":
+          "Translations are retained until you clear them. Temporary files are cleaned up automatically. Exports and unfinished tasks are preserved.",
+        清除此任务关联的译文缓存: "Clear cached translations for this task",
+        "结果保存在 server/translated/omni-paper/ 。下载的工程含原文资源，仅编译可信工程。":
+          "Results are in server/translated/omni-paper/. Projects include source files. Compile only trusted projects.",
+        仅本次使用: "For this session only",
+        "1706.03762 或 https://arxiv.org/abs/…": "1706.03762 or https://arxiv.org/abs/…",
+      };
+      const tree = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (tree.nextNode()) {
+        const node = tree.currentNode;
+        if (node.parentElement.closest("script,style")) continue;
+        const label = node.data.trim().replace(/\s+/g, " ");
+        if (Object.hasOwn(translations, label)) node.data = translations[label];
+      }
+      for (const el of document.querySelectorAll("input[placeholder]"))
+        el.placeholder = translations[el.placeholder] || el.placeholder;
+    }
+    const lang = document.getElementById("language");
+    lang.textContent = tr("English", "简体中文");
+    lang.onclick = () => {
+      if (
+        document.getElementById("key").value &&
+        !confirm(
+          tr(
+            "切换语言将刷新页面，需重新输入密钥。",
+            "Switch language and reload? You will need to re-enter your key.",
+          ),
+        )
+      )
+        return;
+      localStorage.setItem("omni.language", english ? "zh" : "en");
+      location.reload();
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const keys = ["qps", "concurrency", "timeoutSec", "rpm", "tpm", "retries"];
+    const errors = {
+      paper_bad_id: tr("请检查 arXiv 编号。", "Check the arXiv ID."),
+      paper_root: tr(
+        "请选择包含主文件的完整工程。",
+        "Choose the complete project including its main file.",
+      ),
+      paper_include: tr("找不到 LaTeX 子文件。", "A LaTeX include is missing."),
+      paper_import_path: tr(
+        "LaTeX 子文件或插图路径无法解析，请检查 \\import / \\input 路径结构。",
+        "Cannot resolve a LaTeX import or include path. Check the project directory layout.",
+      ),
+      paper_pdf_only: tr("该工程只有嵌入的 PDF，请改用 pdf2zh_next 翻译 PDF。", "This project only embeds a PDF. Use pdf2zh_next for the PDF."),
+      paper_plain_tex: tr("该早期论文使用 Plain TeX（非 LaTeX），请改用 pdf2zh_next 直接翻译 PDF。", "This legacy paper uses Plain TeX rather than LaTeX. Use pdf2zh_next to translate its PDF."),
+      paper_invalid: tr(
+        "工程无法解析，请检查编码和结构。",
+        "Check the project encoding and structure.",
+      ),
+      paper_limit: tr("请使用 64 MB 以内的工程。", "Use a project under 64 MB."),
+      paper_download_error: tr(
+        "无法下载 arXiv 源码。请稍后重试或上传本地工程。",
+        "Unable to download the arXiv source. Retry later or upload a project.",
+      ),
+      paper_wait: tr(
+        "另一个任务正在运行，请稍后重试。",
+        "Another task is active. Wait for it to finish.",
+      ),
+      expired: tr("请重新解析论文。", "Parse the paper again."),
+      api: tr("请检查模型、接口地址和 API Key。", "Check the model, endpoint and API key."),
+      settings: tr(
+        "请检查请求参数范围及模型设置。",
+        "Check the request limits and model settings.",
+      ),
+      profile: tr(
+        "请使用原服务、模型和思考设置继续，或新建任务。",
+        "Restore the original provider, model and reasoning settings, or start a new task.",
+      ),
+      missing: tr("未找到本机任务。", "Local task not found."),
+      stale: tr("任务已发生变化，请刷新。", "Task changed. Refresh to continue."),
+      inactive: tr("任务已结束，请刷新。", "Task ended. Refresh to continue."),
+      active: tr(
+        "任务尚未完成，完成后才可清理关联缓存。",
+        "Finish the task before clearing its cached translations.",
+      ),
+      glossary: tr(
+        "CSV 术语表格式无效，请确认包含 source 与 target 列且为 UTF-8 编码。",
+        "Invalid glossary CSV. Ensure UTF-8 encoding with source and target columns.",
+      ),
+      storage: tr(
+        "存储失败，请检查磁盘空间和写入权限。",
+        "Storage failed. Check disk space and permissions.",
+      ),
+      restart: tr("上次运行中断，已保留可恢复进度。", "Previous run interrupted. Progress saved."),
+      budget: tr(
+        "单段预估 Token 超过 TPM，请调整预算或输出上限。",
+        "One passage exceeds TPM. Adjust the budget or output limit.",
+      ),
+      rate: tr(
+        "服务限流，请降低请求速率再继续。",
+        "Rate limited. Lower request rates before resuming.",
+      ),
+      tls_eof: tr(
+        "TLS 握手被中断，模型尚未收到正文。请检查网络、代理及服务可用性。",
+        "TLS handshake interrupted before sending text. Check your network, proxy and provider.",
+      ),
+      certificate: tr(
+        "无法验证模型服务证书，请检查系统时间和证书链。",
+        "Certificate verification failed. Check the system clock and certificate chain.",
+      ),
+      dns: tr("无法解析模型服务域名。", "Cannot resolve the model hostname."),
+      connect_timeout: tr("建立模型连接超时。", "Model connection timed out."),
+      proxy: tr("代理连接失败。", "Proxy connection failed."),
+      refused: tr("模型端口拒绝连接。", "Endpoint refused the connection."),
+      tls: tr("模型服务 TLS 握手失败。", "TLS handshake failed."),
+      connect: tr(
+        "无法连接服务，请检查地址和代理。",
+        "Cannot connect. Check the endpoint and proxy.",
+      ),
+      http: tr(
+        "模型请求被拒绝，请核对模型名称、接口地址或参数设置。",
+        "Request rejected. Check model name, endpoint and parameters.",
+      ),
+      auth: tr(
+        "API Key 无效或未获授权（HTTP 401/403），请检查密钥配置。",
+        "Invalid or unauthorized API key (HTTP 401/403). Check your credentials.",
+      ),
+      quota: tr(
+        "API 账户余额或可用配额不足，已完成译文已保存，请充值或更换服务后继续。",
+        "Insufficient API balance or quota. Completed passages are saved; top up or switch service to resume.",
+      ),
+      empty: tr(
+        "模型返回了空内容，未生成有效译文。",
+        "The model returned an empty response.",
+      ),
+      content_filter: tr(
+        "内容被模型服务安全策略拦截，请更换模型后重试。",
+        "Blocked by provider content filter. Try another model.",
+      ),
+      network: tr("模型连接中断", "Model connection interrupted"),
+      timeout: tr("等待超过时限", "Request timed out"),
+      stream: tr("流式回复不完整", "Incomplete stream"),
+      protected: tr("译文中的保护标记未通过校验", "Translation markers failed validation"),
+      format: tr("译文格式不完整或含异常标记", "Incomplete translation or invalid formatting"),
+      length: tr("输出被截断，请提高输出上限", "Output truncated. Increase the output limit."),
+      model: tr("缺少有效译文", "No valid translation"),
+      unknown: tr("未收到完整结果", "No complete response"),
+      source: tr("回填失败，请核对源文件", "Check the original source files"),
+      internal: tr("请查看本机日志", "Check the local log"),
+      transport_missing: tr("缺少 httpx。请使用新版 Start-Server 重启后继续任务。", "Missing httpx. Restart via the updated Start-Server and resume."),
+      native_eps_unavailable: tr("原稿使用 EPS 插图，需安装本地 Ghostscript 或将插图转为 PDF。", "Install Ghostscript or convert EPS figures to PDF."),
+      native_eps_failed: tr("无法转换 EPS 插图，请检查插图或改用 PDF。", "Failed to convert an EPS figure. Check the file or use PDF."),
+      next_environment: tr("请检查 Server 的 pdf2zh_next 环境及所选服务依赖。","Check the Server pdf2zh_next environment and provider dependencies."),
+      next_config: tr("请检查所选服务的参数或本地客户端。","Check provider settings or the local client."),
+      hymt_memory: tr("本地混元内存不足。请释放内存后继续任务。", "Free memory and resume Hy-MT3."),
+      hymt_unavailable: tr("本地混元未启用，请使用配套 Server。", "Local Hy-MT3 needs the matching Server."),
+      hymt_runtime: tr("本地混元 llama.cpp 运行包下载失败，请检查网络连接后重试。", "Failed to download the local Hy-MT3 runtime. Check network access and retry."),
+      hymt_dependency: tr("本地混元缺少系统内存检查依赖，请通过启动器重启 Server。", "Missing psutil dependency for Hy-MT3. Restart via Start-Server."),
+      hymt_download: tr("本地混元模型或运行包下载失败，已下载部分会保留，请检查网络后继续。", "Failed to download local Hy-MT3 assets. Partial downloads are kept; check network and resume."),
+      hymt_verify: tr("本地混元模型文件校验失败，请检查下载源和磁盘后重试。", "Local Hy-MT3 file verification failed. Check disk and retry."),
+      hymt_storage: tr("无法写入 server/hymt-local，首次使用请预留至少 2.2 GB 磁盘空间。", "Cannot write to server/hymt-local. Reserve at least 2.2 GB of disk space."),
+      hymt_start: tr("本地混元推理服务启动失败，请检查可用内存与任务日志。", "Local Hy-MT3 service failed to start. Check free memory and task logs."),
+      hymt_inference: tr("本地混元推理失败或输出不完整，请释放内存后继续。", "Local Hy-MT3 inference failed or returned incomplete text. Free memory and resume."),
+      hymt_language: tr("本地混元暂不支持所选目标语言。", "Local Hy-MT3 does not support the selected target language."),
+      hymt_stopped: tr("本地混元任务已停止，已完成段落已保留。", "Local Hy-MT3 stopped. Completed passages are saved."),
+      native_lualatex_unsafe: tr("源码含非安全 Lua 脚本调用，已拒绝降级执行。", "Source contains unsafe Lua directives; compilation blocked."),
+      native_cjk_missing: tr("缺少 xeCJK 中文宏包。可运行目录下的 Prepare-Omni-Paper 脚本补齐。", "Missing xeCJK. Run the Prepare-Omni-Paper script in the Server folder."),
+      native_bwrap_userns: tr("Linux bubblewrap 非特权用户命名空间受系统限制（如 Ubuntu 24.04 AppArmor），请运行 Prepare-Omni-Paper-Linux.sh 查看说明或启用本地 Docker 后备。", "Linux bubblewrap user namespaces are restricted by the kernel/AppArmor. Run Prepare-Omni-Paper-Linux.sh or use local Docker."),
+      native_runtime_missing: tr("未检测到可用的本机 TeX 环境。请先安装 TeX Live / MiKTeX / BasicTeX（Linux 需安装 bubblewrap），或用 Prepare-Omni-Paper 脚本准备可选 Docker 镜像。", "Install local TeX Live / MiKTeX / BasicTeX (plus bubblewrap on Linux), or prepare the optional Docker image."),
+      native_runtime_unavailable: tr("未检测到本机 TeX 环境。请安装 TeX Live / MiKTeX / BasicTeX（Linux 需 bubblewrap），Docker 仅作可选后备。", "Local TeX not found. Install TeX Live / MiKTeX / BasicTeX (with bubblewrap on Linux). Docker is optional."),
+      native_runtime_remote: tr("仅支持本机 Docker，请切换到本地连接。", "Select a local Docker context."),
+      native_runtime_limit: tr("编译进程超出内存限制被终止，请检查可用内存。", "Compiler stopped due to memory limits."),
+      native_pdf_invalid: tr("编译未生成有效 PDF。", "No valid PDF produced."),
+      native_compiler_unavailable: tr("未检测到本机 XeLaTeX。可使用自动安装或自行安装 TeX Live。Linux 还需 bubblewrap。", "Local XeLaTeX not found. Install TeX Live, MiKTeX, or BasicTeX/MacTeX."),
+      native_biber_missing: tr("请通过 TeX Live 安装 Biber 后继续原任务。", "Install Biber with TeX Live, then resume this job."),
+      native_bibtex_missing: tr("请通过 TeX Live 安装 BibTeX 后继续原任务。", "Install BibTeX with TeX Live, then resume this job."),
+      native_bibliography_failed: tr("参考文献构建失败", "Bibliography failed"),
+      native_references_unresolved: tr("存在未解析的引用", "Unresolved citations"),
+      native_font_missing: tr("缺少字体", "Missing fonts"),
+      native_compile_failed: tr(
+        "排版失败，请检查 LaTeX 环境。",
+        "Typesetting failed. Check LaTeX.",
+      ),
+      native_setup_failed: tr("TinyTeX 安装未完成，请检查网络与可用空间后重试。", "TinyTeX installation failed. Check network and available space."),
+      native_timeout: tr("排版超时", "Typesetting timed out"),
+    };
+    const labels = {
+      queued: tr("排队中", "Queued"),
+      pdf_fallback: tr("已选择 pdf2zh_next", "Switched to pdf2zh_next"),
+      running: tr("翻译中", "Translating"),
+      pausing: tr("正在暂停", "Pausing"),
+      paused: tr("已暂停", "Paused"),
+      stopping: tr("正在停止", "Stopping"),
+      stopped: tr("已停止", "Stopped"),
+      review: tr("请求未完成", "Request incomplete"),
+      interrupted: tr("上次运行中断", "Interrupted"),
+      compiling: tr("译文已就绪 · 正在编译 PDF", "Translations ready · Compiling PDF"),
+      complete: tr("翻译完成", "Complete"),
+      sample: tr("试译完成", "Sample complete"),
+      compile_failed: tr("译文已保存 · 编译失败", "Translations saved · Compilation failed"),
+      failed: tr("需要处理", "Action required"),
+    };
+    const presets = {
+      deepseek: ["https://api.deepseek.com/v1", "deepseek-v4-flash"],
+      openai: ["https://api.openai.com/v1", "gpt-5.4-mini"],
+      gemini: ["https://generativelanguage.googleapis.com/v1beta/openai", "gemini-2.5-flash"],
+      siliconflow: ["https://api.siliconflow.cn/v1", "deepseek-ai/DeepSeek-V3"],
+      zhipu: ["https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"],
+      dashscope: ["https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"],
+      modelscope: ["https://api-inference.modelscope.cn/v1", "Qwen/Qwen3-8B"],
+      openrouter: ["https://openrouter.ai/api/v1", "deepseek/deepseek-chat"],
+      grok: ["https://api.x.ai/v1", "grok-3-mini"],
+      groq: ["https://api.groq.com/openai/v1", "llama-3.3-70b-versatile"],
+      ollama: ["http://127.0.0.1:11434/v1", "qwen2.5:7b"],
+      xinference: ["http://127.0.0.1:9997/v1", "qwen2.5-instruct"],
+    };
+    const presetModels = new Set(Object.values(presets).map(([, m]) => m));
+    let generation = 0;
+    let ticket = "",
+      job = "",
+      syncedJob = "",
+      state = null,
+      timer,
+      offset = 0,
+      locked = false;
+    const say = (msg, bad = false) => {
+      $("status").textContent = msg;
+      $("status").className = bad ? "bad" : "";
+    };
+    async function api(action, data) {
+      const res = await fetch("/api/omni-paper/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Paper": "__SESSION__" },
+        body: JSON.stringify(data),
+        signal: AbortSignal.timeout(45000),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok)
+        throw Error(
+          errors[j.error] || tr("操作失败，请刷新页面。", "Action failed. Refresh the page."),
+        );
+      return j;
+    }
+    function busy(fn) {
+      return async () => {
+        if (locked) return;
+        locked = true;
+        try {
+          await fn();
+        } catch (e) {
+          say(e.message, true);
+          $("issues").textContent = e.message;
+        } finally {
+          locked = false;
+        }
+      };
+    }
+    function number(id) {
+      if (!$(id).reportValidity()) throw Error(tr("请检查数值范围。", "Check the numeric limits."));
+      return $(id).valueAsNumber;
+    }
+    function options() {
+      return {
+        ...Object.fromEntries(keys.map((k) => [k, number(k)])),
+        stream: $("stream").checked,
+      };
+    }
+    function settings(cfg) {
+      for (const k of keys) $(k).value = cfg[k];
+      $("stream").checked = cfg.stream;
+    }
+    function syncKeyHint() {
+      const raw = $("url").value.trim().toLowerCase();
+      const isLocalHttp = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/.test(raw);
+      $("key").placeholder = isLocalHttp
+        ? tr("本机接口可留空", "Optional for local HTTP")
+        : tr("仅本次使用", "For this session only");
+    }
+    function syncPresetFromUrl() {
+      const normalized = $("url").value.trim().replace(/\/+$/, "");
+      const found = Object.entries(presets).find(([, [u]]) => u.replace(/\/+$/, "") === normalized);
+      $("preset").value = found ? found[0] : "custom";
+      syncKeyHint();
+    }
+    const freeServices = new Set(["hybrid-free","bing","index-translate"]);
+    const nextServices = new Set([...freeServices,"deepl","tencent","azure","azure-openai","anythingllm","dify","claudecode","opencode-go","qwen-mt"]);
+    function serviceFields() {
+      const id = $("preset").value;
+      const native = nextServices.has(id);
+      const free = freeServices.has(id);
+      $("url").parentElement.hidden = free || ["deepl","tencent","claudecode"].includes(id);
+      $("key").parentElement.hidden = free || id === "claudecode";
+      $("model").parentElement.hidden = free || ["deepl","azure","dify","anythingllm"].includes(id);
+      $("model").type = id === "tencent" ? "password" : "text";
+      $("model").autocomplete = "off";
+      $("modelLabel").textContent = id === "tencent" ? "Secret ID" : tr("模型","Model");
+      $("urlLabel").textContent = native ? "API URL" : tr("OpenAI 兼容接口","OpenAI-compatible endpoint");
+      $("thinking").closest("details").hidden = native;
+    }
+    $("preset").onchange = () => {
+      $("key").value = "";
+      const id = $("preset").value;
+      if ($("model").type === "password") $("model").value = "";
+      serviceFields();
+      if (nextServices.has(id)) {
+        $("model").value = id==="claudecode"?"sonnet":id==="qwen-mt"?"qwen-mt-plus":"";
+        $("url").value = id==="opencode-go"?"https://opencode.ai/inference/go/openai/v1":id==="qwen-mt"?presets.dashscope[0]:"";
+        syncKeyHint();
+        return;
+      }
+      if ($("preset").value === "custom") {
+        $("model").value = "";
+        $("url").value = "";
+      }
+      const entry = presets[$("preset").value];
+      if (!entry) return;
+      const [nextUrl, nextModel] = entry;
+      $("url").value = nextUrl;
+      const curModel = $("model").value.trim();
+      if (!curModel || presetModels.has(curModel) || curModel==="sonnet" || curModel==="qwen-mt-plus") $("model").value = nextModel;
+      syncKeyHint();
+    };
+    $("url").oninput = () => {
+      if (!nextServices.has($("preset").value)) syncPresetFromUrl();
+      else syncKeyHint();
+    };
+    $("hyLabel").textContent = tr("本地混元 Hy-MT3（首次下载约 2 GB）", "Local Hy-MT3 (~2 GB on first use)");
+    $("hyLocal").onchange = () => {
+      for (const id of ["preset","url","key","model","thinking","length","lengthField","top_p","temperature","effort"])
+        $(id).disabled = $("hyLocal").checked;
+      if (!$("hyLocal").checked) $("thinking").onchange();
+    };
+    function model() {
+      if ($("hyLocal").checked) return {provider:"hymt-local"};
+      const service = $("preset").value;
+      if (nextServices.has(service)) {
+        const api = {provider:"pdf2zh_next", service};
+        if (freeServices.has(service)) return api;
+        return {...api, apiUrl:$("url").value.trim(), apiKey:$("key").value.trim(),
+          ...(service==="tencent"?{secretId:$("model").value.trim()}:{model:$("model").value.trim()})};
+      }
+      const extraData = {},
+        mode = $("thinking").value;
+      if (mode === "enabled" || mode === "disabled") extraData.thinking = mode;
+      if (mode === "yes" || mode === "no") extraData.enable_thinking = mode === "yes";
+      if (!$("effort").disabled && $("effort").value)
+        extraData.reasoning_effort = $("effort").value;
+      if ($("length").value) extraData[$("lengthField").value] = number("length");
+      for (const k of ["top_p", "temperature"]) if ($(k).value) extraData[k] = number(k);
+      return {
+        apiUrl: $("url").value.trim(),
+        model: $("model").value.trim(),
+        apiKey: $("key").value.trim(),
+        extraData,
+      };
+    }
+    $("thinking").onchange = () => {
+      $("effort").disabled = ["disabled", "no"].includes($("thinking").value);
+    };
+    $("thinking").onchange();
+    syncPresetFromUrl();
+    $("apply").onclick = busy(async () => {
+      await api("settings", options());
+      $("settingsStatus").textContent = tr(
+        "已保存限速、超时、重试和流式偏好。模型与密钥由各端独立管理。",
+        "Saved rate, timeout, retry and streaming settings. Model credentials are managed separately.",
+      );
+    });
+    let selection = 0;
+    function reset() {
+      selection++;
+      ticket = "";
+      $("go").disabled = true;
+      $("preview").hidden = $("chooser").hidden = true;
+      say(tr("请先解析论文。", "Parse a paper first."));
+    }
+    $("arxiv").oninput = () => {
+      $("source").value = "";
+      reset();
+    };
+    $("arxiv").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.isComposing) {
+        e.preventDefault();
+        $("read").click();
+      }
+    });
+    $("source").onchange = () => {
+      $("arxiv").value = "";
+      reset();
+    };
+    async function preview(action, data) {
+      const current = selection;
+      say(tr("正在读取论文…", "Reading the paper…"));
+      const j = await api(action, data);
+      if (current !== selection) return;
+      ticket = j.ticket;
+      if (j.roots) {
+        $("chooser").hidden = false;
+        $("roots").replaceChildren(
+          new Option(tr("请选择…", "Choose…"), ""),
+          ...j.roots.map((n, idx) => new Option((idx === 0 ? "★ " : "") + n, n)),
+        );
+        say(tr("检测到多个主文件，推荐选择首项（★）。", "Multiple main files found. The top item (★) is recommended."));
+        return;
+      }
+      $("chooser").hidden = true;
+      $("preview").hidden = false;
+      $("preview").open = true;
+      $("meta").textContent = j.main + " · " + j.passages + tr(" 段", " passages");
+      $("text").textContent = j.preview;
+      $("go").disabled = !j.passages;
+      say(
+        j.passages
+          ? tr("已解析，请确认模型和翻译范围。", "Parsed. Check the model and scope.")
+          : tr("未找到可译段落。", "No text found for translation."),
+      );
+    }
+    $("roots").onchange = busy(() => {
+      if (!$("roots").value) return;
+      return preview("select", { ticket, main: $("roots").value });
+    });
+    $("read").onclick = busy(async () => {
+      const f = $("source").files[0];
+      const rawArxiv = $("arxiv").value.trim();
+      if (!f && !rawArxiv) {
+        say(
+          tr(
+            "请先输入 arXiv 编号/链接，或选择本地 LaTeX 工程文件。",
+            "Enter an arXiv ID/URL or choose a local LaTeX project file first.",
+          ),
+          true,
+        );
+        $("arxiv").focus();
+        return;
+      }
+      reset();
+      const current = selection;
+      $("read").disabled = true;
+      try {
+        if (!f) return await preview("preview", { arxiv: rawArxiv });
+        if (f.size > 64 * 1024 * 1024) throw Error(errors.paper_limit);
+        const content = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(r.result.split(",")[1]);
+          r.onerror = () => reject(Error(tr("无法读取文件", "Unable to read the file")));
+          r.readAsDataURL(f);
+        });
+        if (current === selection) await preview("preview", { name: f.name, content });
+      } finally {
+        $("read").disabled = false;
+      }
+    });
+    function selectJob(id) {
+      generation++;
+      clearTimeout(timer);
+      job = id;
+      syncedJob = "";
+      state = null;
+      offset = 0;
+      $("segments").open = false;
+      $("excerpt").textContent = "";
+      $("pageInfo").textContent = "";
+      localStorage.setItem("omni.activeJob", job);
+      if (job) {
+        history.replaceState(null, "", "#" + job);
+      }
+      $("history").value = job;
+    }
+    async function historyList() {
+      const r = await api("history", {});
+      $("cache").textContent =
+        r.cache.entries +
+        tr(" 条译文 · 数据库 ", " translations · Database ") +
+        (r.cache.databaseBytes / 1048576).toFixed(2) +
+        " MB";
+      if (!r.jobs.length) {
+        $("history").disabled = true;
+        $("history").replaceChildren(new Option(tr("暂无任务记录", "No tasks yet"), ""));
+        return;
+      }
+      $("history").disabled = false;
+      $("history").replaceChildren(
+        ...r.jobs.map(
+          (t) =>
+            new Option(
+              t.name +
+                " · " +
+                (labels[t.state] || t.state) +
+                " · " +
+                t.model +
+                " · " +
+                t.done +
+                "/" +
+                t.total +
+                " · " +
+                t.job.slice(0, 6),
+              t.job,
+            ),
+        ),
+      );
+      if (!job || !r.jobs.some((t) => t.job === job))
+        selectJob(
+          r.jobs.find((t) => t.job === location.hash.slice(1))?.job ||
+            r.active ||
+            r.jobs.find((t) => t.job === localStorage.getItem("omni.activeJob"))?.job ||
+            r.jobs[0]?.job ||
+            "",
+        );
+      $("history").value = job;
+    }
+    function metrics() {
+      if (!state) return;
+      const u = state[$("period").value],
+        el = $("metrics");
+      el.replaceChildren();
+      for (const [key, title] of Object.entries({
+        requests: tr("请求次数", "Requests"),
+        retries: tr("其中重试", "Retries"),
+        retryTokens: tr("重试 Token", "Retry tokens"),
+        promptTokens: tr("输入 Token", "Input tokens"),
+        completionTokens: tr("输出 Token", "Output tokens"),
+        reasoningTokens: tr("其中推理", "Reasoning tokens"),
+        cachedPromptTokens: tr("服务商缓存命中", "Provider cache hits"),
+        reused: tr("本地复用段落", "Passages reused"),
+        savedTokens: tr("估算节省 Token", "Est. tokens saved"),
+      })) {
+        const box = document.createElement("div"),
+          b = document.createElement("b");
+        b.textContent =
+          u[key]?.toLocaleString() ??
+          (key === "retryTokens" && !u.retries ? "0" : tr("未知", "Unknown"));
+        box.append(title, b);
+        el.append(box);
+      }
+      $("note").textContent =
+        tr("用量上报 ", "Usage reported ") +
+        u.reportedRequests +
+        "/" +
+        u.requests +
+        tr(" 次 · 服务商缓存上报 ", " times · Provider cache reported ") +
+        u.cacheReportedRequests +
+        tr(" 次", " times");
+    }
+    $("period").onchange = metrics;
+    async function showText() {
+      const id = job,
+        r = await api("passages", { job, offset });
+      if (id !== job) return;
+      $("excerpt").textContent = r.text;
+      $("prev").disabled = !offset;
+      const isSample = state.state === "sample";
+      $("next").disabled = isSample || offset + 10 >= state.total;
+      $("pageInfo").textContent = isSample
+        ? tr("试译预览", "Sample preview")
+        : state.total
+          ? offset + 1 + "–" + Math.min(offset + 10, state.total) + " / " + state.total
+          : "";
+    }
+    $("segments").ontoggle = busy(async () => {
+      if ($("segments").open) await showText();
+    });
+    $("prev").onclick = busy(() => {
+      offset = Math.max(0, offset - 10);
+      return showText();
+    });
+    $("next").onclick = busy(() => {
+      offset += 10;
+      return showText();
+    });
+    function syncFormFromTask(r) {
+      if (ticket || $("key").value || syncedJob === job) return;
+      syncedJob = job;
+      $("omniFont").value = ["sans", "kai"].includes(r.font) ? r.font : "serif";
+      $("omniBilingual").checked = r.bilingual === true;
+      if (!["paused", "stopped", "interrupted", "failed", "review"].includes(r.state)) return;
+      $("hyLocal").checked = Boolean(r.localModel);
+      if (r.target && Array.from($("target").options).some((o) => o.value === r.target))
+        $("target").value = r.target;
+      if ($("model").type === "password") $("model").value = "";
+      if (nextServices.has(r.nextService)) {
+        $("preset").value = r.nextService;
+        $("preset").onchange();
+        if (r.model && r.model !== r.nextService) $("model").value = r.model;
+      } else if (!r.localModel && r.model) {
+        if (nextServices.has($("preset").value)) {
+          $("preset").value = "custom";
+          $("url").value = "";
+          serviceFields();
+        }
+        $("model").value = r.model;
+        const low = r.model.toLowerCase();
+        const inferred =
+          low.startsWith("deepseek-") ? "deepseek" :
+          /^(?:gpt-|o[134](?:-|$))/.test(low) ? "openai" :
+          low.startsWith("gemini-") ? "gemini" :
+          low.startsWith("glm-") ? "zhipu" :
+          low.startsWith("qwen") ? "dashscope" :
+          low.startsWith("grok-") ? "grok" : "";
+        if (inferred && presets[inferred]) {
+          $("url").value = presets[inferred][0];
+          syncPresetFromUrl();
+        }
+        const p = r.parameters || {};
+        const tType = p.thinking?.type ?? p.thinking;
+        $("thinking").value =
+          tType === "enabled" || tType === "disabled" ? tType :
+          p.enable_thinking === true ? "yes" :
+          p.enable_thinking === false ? "no" :
+          p.reasoning_effort ? "effort" : "default";
+        $("effort").value = p.reasoning_effort || "";
+        if (p.max_completion_tokens) {
+          $("lengthField").value = "max_completion_tokens";
+          $("length").value = p.max_completion_tokens;
+        } else if (p.max_tokens) {
+          $("lengthField").value = "max_tokens";
+          $("length").value = p.max_tokens;
+        } else {
+          $("length").value = "";
+        }
+        $("temperature").value = p.temperature ?? 0.2;
+        $("top_p").value = p.top_p ?? "";
+      }
+      if (r.options) settings(r.options);
+      $("hyLocal").onchange();
+    }
+    function render(r) {
+      state = r;
+      syncFormFromTask(r);
+      metrics();
+      const s = r.state;
+      const compileOnly = s === "compile_failed" || Boolean(r.compileOnly);
+      const firstSetup = r.canRecheck && r.texSetup === "idle" && r.error !== "native_setup_failed";
+      $("state").textContent = firstSetup
+        ? tr("首次使用，等待准备 TeX", "First use · TeX setup required")
+        : r.installing
+        ? tr("正在准备排版环境", "Preparing TeX") + (r.installation?.percent != null ? " · " + r.installation.percent + "%" : "")
+        : r.checkOnly && r.running
+        ? tr("正在检查原文排版", "Checking original typesetting")
+        : r.checkedOnly && s === "paused"
+        ? tr("排版检查通过，等待继续翻译", "Layout check passed. Ready to resume.")
+        : r.canRecheck
+        ? tr("已暂停，原文排版未通过", "Paused. Original typesetting failed.")
+        : r.preflight && s === "running"
+        ? tr("正在试排原稿，尚未调用模型", "Checking original LaTeX before model requests")
+        : s === "pausing"
+          ? tr("正在暂停（等待在途请求返回）", "Pausing (finishing in-flight requests)")
+          : labels[s] || s;
+      $("fraction").textContent = r.done + " / " + r.total;
+      $("bar").max = Math.max(1, r.total);
+      $("bar").value = r.done;
+      $("info").textContent =
+        r.model +
+        " → " +
+        r.target +
+        (r.texEngine === "lualatex" ? " · LuaLaTeX" : "") +
+        (r.glossaryCount ? tr(" · 术语表 ", " · Glossary ") + r.glossaryCount : "") +
+        " · " +
+        r.options.qps +
+        " QPS · " +
+        r.options.concurrency +
+        tr(" 并发 · ", " concurrent · ") +
+        r.options.timeoutSec +
+        tr(" s\n任务 ", " s\nTask ") +
+        job.slice(0, 8) +
+        tr(" · 等待返回 ", " · In flight ") +
+        r.pending.length +
+        tr(" 段", " passages");
+      $("pause").hidden = r.checkOnly || !["running", "queued", "pausing"].includes(s);
+      $("pause").disabled = s === "pausing";
+      $("pause").textContent = s === "pausing" ? tr("正在暂停…", "Pausing…") : tr("暂停", "Pause");
+      $("stop").hidden = !r.running;
+      $("stop").disabled = s === "stopping";
+      $("stop").textContent = s === "stopping" ? tr("正在停止…", "Stopping…") : tr("立即停止", "Stop now");
+      $("setupTex").hidden = !r.texSetup || ["disabled", "ready", "bubblewrap"].includes(r.texSetup);
+      $("setupTex").textContent = r.canRecheck
+        ? tr("安装 TinyTeX 并检查排版（约 150–270 MB）", "Install TinyTeX and check layout (150–270 MB)")
+        : tr("自动安装 TinyTeX（约 150–270 MB）", "Install TinyTeX (150–270 MB)");
+      $("recheck").hidden = !r.canRecheck || r.checkedOnly;
+      $("recheck").textContent = tr("仅检查排版", "Check layout only");
+      if (r.checkedAt) $("info").textContent += "\n" + tr("上次排版检查 ", "Last check ") + new Date(1000 * r.checkedAt).toLocaleString();
+      $("resume").hidden = firstSetup || ![
+        "paused",
+        "stopped",
+        "interrupted",
+        "failed",
+        "compile_failed",
+        "review",
+      ].includes(s);
+      $("resume").textContent =
+        compileOnly
+          ? tr("重试 PDF 排版（仅重试排版，不重新请求模型）", "Retry PDF compilation (no model requests)")
+          : s === "review"
+            ? tr("继续（可能再次计费）", "Resume (may incur charges)")
+            : tr("继续翻译", "Resume translation");
+      $("clear").hidden = !["sample", "complete"].includes(s);
+      $("segments").hidden = !r.total || s === "complete";
+      const cfg = r.options;
+      $("info").textContent +=
+        "\nRPM " +
+        (cfg.rpm || "∞") +
+        " · TPM " +
+        (cfg.tpm || "∞") +
+        " · " +
+        (cfg.stream ? tr("流式接收", "Stream responses") : tr("非流式", "Non-streaming")) +
+        tr(" · 重试 ", " · Retries ") +
+        cfg.retries;
+      if (r.parameters && Object.keys(r.parameters).length)
+        $("info").textContent +=
+          "\n" +
+          Object.entries(r.parameters)
+            .map(([k, v]) => k + " = " + (v.type ?? v))
+            .join(" · ");
+      $("info").textContent +=
+        tr("\n已处理 ", "\nProcessed ") +
+        (r.done + Object.keys(r.issues).length) +
+        tr(" · 已收到译文 ", " · Received ") +
+        r.done +
+        tr(" · 待处理 ", " · Unresolved ") +
+        Object.keys(r.issues).length;
+      const lines = Object.entries(r.issues).map(
+        ([n, v]) =>
+          "#" +
+          n +
+          " · " +
+          (v.status ? "HTTP " + v.status + " · " : "") +
+          (errors[v.reason] || v.reason) +
+          (v.uncertain ? tr(" · 计费未知", " · Billing unknown") : ""),
+      );
+      if (r.checkOnly || s === "pdf_fallback") {
+        // The last failure stays in storage until the new check finishes.
+      } else if (firstSetup) {
+        lines.push(tr("未找到可用的 TeX。点击上方安装按钮后会自动检查这篇论文，确认继续后才开始翻译。",
+          "No usable TeX found. Install above to check this paper. Translation waits for your confirmation."));
+      } else if (r.missingFile) {
+        lines.unshift(tr("论文排版缺少文件 ", "Missing TeX file for this paper: ") + r.missingFile);
+        if (s === "failed" && r.done === 0)
+          lines.push(tr("原稿试排未通过，本次未调用模型。", "Source check failed before any model requests."));
+        const hints = {
+          unknown: tr("自动补包索引中未找到此文件。请检查作者提供的源码或手动安装对应宏包。",
+            "No known package for this file. Check the author's source or install the package manually."),
+          disabled: tr("自动补包已关闭（OMNI_TEX_AUTO=0）。", "Automatic package installation is disabled (OMNI_TEX_AUTO=0)."),
+          install_failed: tr("宏包下载、校验或安装失败。请检查网络和 Server 日志后重试。",
+            "Package download, verification or installation failed. Check your connection and Server log, then retry."),
+          unresolved: tr("文件已下载，但编译器仍找不到它。请检查 TeX 搜索路径。",
+            "The file is installed but still unavailable. Check the TeX search path."),
+          limit: tr("本轮补包已达上限，重试会保留已安装的宏包。",
+            "Package limit reached. Retry to continue with the installed packages."),
+        };
+        if (hints[r.packageIssue]) lines.push(hints[r.packageIssue]);
+      } else if (r.error) lines.unshift(errors[r.error] || r.error);
+      if (s === "compile_failed")
+        lines.push(
+          tr(
+            "已完成全部段落翻译并导出双语 Markdown 与 LaTeX 工程。修复本地 TeX 环境后点上方「重试 PDF 排版」，仅重新编译 PDF，不会重新请求模型，也无需填写 API Key。",
+            "All passages are translated and exported (Markdown & LaTeX ZIP). Fix local TeX and click Retry PDF compilation above — 0 model requests and no API key needed.",
+          ),
+        );
+      if (s === "review")
+        lines.push(
+          tr(
+            "请求未完成，已保存进度。继续仅会补发缺失的段落。",
+            "Progress saved. Resuming resends missing requests only.",
+          ),
+        );
+      if (s === "paused" && !r.checkedOnly)
+        lines.push(
+          tr(
+            "任务已安全暂停，已完成译文均已保存。",
+            "Task paused safely. All completed passages are saved.",
+          ),
+        );
+      $("issues").setAttribute("role", firstSetup || r.checkedOnly ? "status" : "alert");
+      $("issues").className = firstSetup || ["compile_failed", "review", "paused", "pausing", "interrupted"].includes(s)
+        ? "warn"
+        : "";
+      $("issues").textContent = lines.join("\n");
+      $("files").replaceChildren();
+      for (const [k, n] of Object.entries({
+        pdf: tr("下载 PDF", "Download PDF"),
+        zip: tr("LaTeX 工程", "LaTeX project"),
+        markdown: tr("双语 Markdown", "Bilingual Markdown"),
+      })) {
+        if (r.files[k]) {
+          const a = document.createElement("a");
+          a.href = r.files[k];
+          a.textContent = n;
+          $("files").append(a);
+        }
+      }
+    }
+    async function poll() {
+      const current = ++generation;
+      clearTimeout(timer);
+      if (!job) return;
+      const id = job;
+      try {
+        const r = await api("result", { job });
+        if (id !== job || current !== generation) return;
+        render(r);
+        if (!r.running) {
+          await historyList();
+          return;
+        }
+      } catch (e) {
+        if (current !== generation) return;
+        $("issues").textContent =
+          e.message + tr(" · 请检查 Server，稍后刷新任务。", " · Check the server and refresh.");
+        if (state && !state.running) return;
+      }
+      if (job === id) timer = setTimeout(poll, 1400);
+    }
+    $("history").onchange = () => {
+      selectJob($("history").value);
+      poll();
+    };
+    $("refresh").onclick = busy(async () => {
+      await historyList();
+      await poll();
+      say(tr("已刷新任务状态。", "Refreshed task status."));
+    });
+    $("go").onclick = busy(async () => {
+      if (
+        !$("hyLocal").checked &&
+        $("url").value.trim().toLowerCase().startsWith("https://") &&
+        !$("key").value.trim()
+      ) {
+        $("key").focus();
+        throw Error(
+          tr(
+            "请填写所选在线模型服务的 API Key（或勾选本地混元 Hy-MT3）。",
+            "Enter the API key for your online model provider (or select Local Hy-MT3).",
+          ),
+        );
+      }
+      const limit = Number($("limit").value);
+      if (
+        !limit && !$("hyLocal").checked && !freeServices.has($("preset").value) &&
+        !confirm(
+          tr(
+            "将提交全文给所选模型，可能产生费用。确认继续？",
+            "Send the full paper to the selected model? Charges may apply.",
+          ),
+        )
+      )
+        return;
+      const id = Array.from(crypto.getRandomValues(new Uint8Array(20)), (x) =>
+        x.toString(16).padStart(2, "0"),
+      ).join("");
+      const payload = {
+        job: id,
+        ticket,
+        api: model(),
+        limit,
+        target: $("target").value,
+        font: $("omniFont").value,
+        bilingual: $("omniBilingual").checked,
+        ...options(),
+        background: true,
+        ignoreCache: $("skip").checked,
+      };
+      localStorage.setItem("omni.activeJob", id);
+      try {
+        await api("translate", payload);
+      } catch (e) {
+        if (!(await api("result", { job: id }).catch(() => null))) throw e;
+      }
+      selectJob(id);
+      say(
+        tr(
+          "已提交，请在翻译任务中查看进度。",
+          "Submitted. Follow progress under Translation tasks.",
+        ),
+      );
+      await historyList();
+      await poll();
+    });
+    $("recheck").onclick = busy(async () => {
+      const id = job;
+      await api("recheck", {job: id, revision: state.revision});
+      if (job === id) await poll();
+    });
+    $("setupTex").onclick = busy(async () => {
+      const id = job, revision = state.revision;
+      let result = await api("tex-setup", {job: id, revision, start:true});
+      if (result.stage === "checking") {
+        if (job === id) await poll();
+        return;
+      }
+      while (["download","fonts","extract"].includes(result.stage)) {
+        if (job !== id || state.revision !== revision) return;
+        say(result.stage === "extract" ? tr("正在解压 TinyTeX…", "Extracting TinyTeX…") :
+          (result.stage === "fonts" ? "Fandol " : "TinyTeX ") + result.percent + "%");
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        result = await api("tex-setup", {});
+      }
+      if (job !== id || state.revision !== revision) return;
+      if (result.stage !== "ready") throw Error(tr("安装未完成，请检查网络和可用空间后重试。", "Check network and free space, then retry. ") + (result.reason || result.stage));
+      $("setupTex").hidden = true;
+      say(tr("TinyTeX 已就绪，点击继续恢复原任务。", "TinyTeX ready. Resume this job."));
+    });
+    for (const action of ["pause", "stop", "resume"])
+      $(action).onclick = busy(async () => {
+        if (!state) return;
+        const resume = action === "resume";
+        const compileOnly = state.state === "compile_failed" || Boolean(state.compileOnly);
+        if (resume) {
+          if (compileOnly) {
+            say(
+              tr(
+                "正在仅重试 PDF 排版（不重新调用模型）…",
+                "Retrying PDF compilation only (no model requests)…",
+              ),
+            );
+          } else if (state.localModel) {
+            $("hyLocal").checked = true;
+            $("hyLocal").onchange();
+            say(tr("正在继续本地混元翻译任务…", "Resuming local Hy-MT3 translation…"));
+          } else {
+            if (
+              $("url").value.trim().toLowerCase().startsWith("https://") &&
+              !$("key").value.trim()
+            ) {
+              $("key").focus();
+              throw Error(
+                tr(
+                  "出于安全，网页不会保存 API Key。请在左侧输入原服务的 API Key 后再点继续。",
+                  "API keys are never stored in the page. Enter your original provider API key on the left, then click Resume.",
+                ),
+              );
+            }
+            say(tr("正在继续翻译任务…", "Resuming translation task…"));
+          }
+        } else if (action === "pause") {
+          say(
+            tr(
+              "正在暂停，等待在途请求返回以保存进度…",
+              "Pausing after in-flight requests finish to save progress…",
+            ),
+          );
+        } else {
+          say(tr("正在停止任务…", "Stopping task…"));
+        }
+        await api(
+          resume ? "resume" : action,
+          resume
+            ? {
+                job,
+                font: $("omniFont").value,
+                bilingual: $("omniBilingual").checked,
+                ...(compileOnly
+                  ? {compileOnly:true}
+                  : {
+                      api: state.localModel ? { provider: "hymt-local" } : model(),
+                      ...options(),
+                    }),
+                background: true,
+                revision: state.revision,
+                confirm: state.state === "review",
+              }
+            : { job, revision: state.revision },
+        );
+        await poll();
+      });
+    $("clear").onclick = busy(async () => {
+      if (
+        confirm(
+          tr(
+            "清除关联的共享译文缓存？其他论文也可能需要重新翻译相同段落。已导出文件将保留。",
+            "Clear shared cached translations for this task? Other papers may need to retranslate the same passages. Exports are preserved.",
+          ),
+        )
+      ) {
+        await api("clear", { job });
+        await historyList();
+        say(
+          tr(
+            "已清除此任务关联的本地译文缓存（已导出文件保留）。",
+            "Cleared cached translations for this task (exported files preserved).",
+          ),
+        );
+      }
+    });
+    busy(async () => {
+      const info = await (await fetch("/api/omni-paper/status", { cache: "no-store" })).json();
+      $("version").textContent = tr("本机服务 · ", "Local service · ") + info.version;
+      settings(info.defaults);
+      await historyList();
+      await poll();
+    })();
+  </script>
+</html>

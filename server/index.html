@@ -459,6 +459,7 @@
           </div>
         </div>
         <div class="header-right">
+          <a href="/paper" class="lang-toggle" id="omniWorkbenchLink" style="text-decoration:none;display:none;margin-right:8px" title="OmniPaper LaTeX 翻译工作台">OmniPaper</a>
           <button class="lang-toggle" id="langToggleBtn" onclick="toggleLanguage()" title="Switch Language / 切换语言">EN / 中文</button>
         </div>
       </div>
@@ -528,7 +529,7 @@
               </li>
               <li>
                 <strong data-i18n="tipDoctorTitle">翻译失败时，先查看本次任务日志</strong>
-                <div class="link-desc" data-i18n="tipDoctorDesc">在任务卡片上点「复制本次脱敏日志」。如需环境信息，再到「环境自检与排障」复制报告。分享前请核对文件名和个人信息。</div>
+                <div class="link-desc" data-i18n="tipDoctorDesc">展开「本次终端输出」查看过程。点「复制本次日志」可自动隐藏密钥，分享前请核对文件名和个人信息。完整记录保存在 Server 日志目录。</div>
               </li>
               <li>
                 <strong><span data-i18n="tipCommunityTitle">QQ 交流群</span> · 1043819190 / 635857533 / 817752536</strong>
@@ -577,6 +578,11 @@
               <div class="status-badge idle" id="taskCount">0 个活动任务</div>
             </div>
           </div>
+          <div id="layoutStatus" hidden style="margin-bottom:14px" role="status"></div>
+          <div id="hyStatus" hidden style="margin:0 0 14px;color:inherit;font-size:14px">
+            <span id="hyMetrics"></span>
+            <button id="hyUnload" type="button" class="action-btn" onclick="unloadIdleHy()"></button>
+          </div>
           <div class="tasks-container" id="tasksContainer">
             <div style="text-align:center;padding:40px;color:#999"><p data-i18n="noActiveTasks">暂无活动任务</p></div>
           </div>
@@ -602,7 +608,7 @@
         <div class="status-card">
           <div class="status-header">
             <div>
-              <div class="status-title" data-i18n="doctorTitle">环境自检与脱敏排障报告</div>
+              <div class="status-title" data-i18n="doctorTitle">环境自检</div>
               <div class="status-subtitle" data-i18n="doctorSubtitle">检查目录权限、磁盘空间、翻译环境和最近错误。分享报告前请检查个人信息。</div>
             </div>
             <div class="status-actions">
@@ -662,7 +668,7 @@
           tipKeepOpenTitle: "翻译期间请勿关闭服务器终端窗口",
           tipKeepOpenDesc: "关闭终端会中断正在进行的翻译任务",
           tipDoctorTitle: "翻译失败时，先查看本次任务日志",
-          tipDoctorDesc: "在任务卡片上点「复制本次脱敏日志」。如需环境信息，再到「环境自检与排障」复制报告。分享前请核对文件名和个人信息。",
+          tipDoctorDesc: "展开「本次终端输出」查看过程。点「复制本次日志」可自动隐藏密钥，分享前请核对文件名和个人信息。完整记录保存在 Server 日志目录。",
           tipCommunityDesc: "入群口令：github（最新群号见 GitHub / Gitee 仓库主页）| 提问前请先查阅文档和常见问题",
           tasksTitle: "当前翻译任务",
           concurrencyLabel: "并行任务",
@@ -681,7 +687,7 @@
           btnRefresh: "刷新",
           btnClear: "清空记录",
           noHistory: "暂无翻译记录",
-          doctorTitle: "环境自检与脱敏排障报告",
+          doctorTitle: "环境自检",
           doctorSubtitle: "检查目录权限、磁盘空间、翻译环境和最近错误。分享报告前请检查个人信息。",
           doctorNotRun: "尚未检查",
           btnRunDoctor: "立即自检",
@@ -704,15 +710,15 @@
           lblDuration: "耗时",
           lblEnd: "结束",
           btnCancel: "取消",
-          btnCopyError: "复制错误摘要",
           btnCopied: "已复制",
           btnDownload: "下载",
           btnPreview: "预览",
           showCfg: "查看翻译配置 ▼",
           hideCfg: "收起翻译配置 ▲",
-          copyTaskLog: "复制本次脱敏日志",
-          showLog: "查看运行日志 ▼",
-          hideLog: "收起运行日志 ▲",
+          copyFailed: "未能写入剪贴板，请展开本次终端输出后手动复制。",
+          copyTaskLog: "复制本次日志",
+          showLog: "本次终端输出 ▼",
+          hideLog: "收起终端输出 ▲",
           loadingLog: "正在加载任务日志...",
           emptyLog: "暂无引擎输出日志（任务正在排队或初始化中...）",
           diagTitle: "智能诊断：",
@@ -731,7 +737,7 @@
           doctorSysCard: "系统与目录权限",
           doctorEnvCard: "翻译引擎虚拟环境",
           doctorUnknownCard: "未覆盖错误指纹统计（本地离线脱敏样本）",
-          doctorLogCard: "最近运行日志尾部（已脱敏）",
+          doctorLogCard: "终端记录节选（完整记录见下方日志路径）",
           pillOk: "正常",
           pillWarn: "需注意",
           pillError: "异常",
@@ -783,7 +789,7 @@
           tipKeepOpenTitle: "Keep the Server Terminal Open",
           tipKeepOpenDesc: "Closing the terminal interrupts active translation jobs",
           tipDoctorTitle: "If a translation fails, check its task log first",
-          tipDoctorDesc: "Select Copy Task Diagnostics on the task. For environment details, open Doctor & Logs. Check for filenames and personal information before sharing.",
+          tipDoctorDesc: "Select Copy task log on the task. For environment details, open Doctor & Logs. Check for filenames and personal information before sharing.",
           tipCommunityDesc: "For current group numbers see the project page on GitHub or Gitee. Passcode: github.",
           tasksTitle: "Translation Tasks",
           concurrencyLabel: "Parallel Jobs",
@@ -802,7 +808,7 @@
           btnRefresh: "Refresh",
           btnClear: "Clear Local",
           noHistory: "No translation history yet",
-          doctorTitle: "Environment Doctor & Diagnostic Report",
+          doctorTitle: "Environment check",
           doctorSubtitle: "Checks folder access, free space, engine environments and recent errors. Review personal information before sharing.",
           doctorNotRun: "Not checked",
           btnRunDoctor: "Run Check",
@@ -825,14 +831,14 @@
           lblDuration: "Duration",
           lblEnd: "Ended",
           btnCancel: "Cancel",
-          btnCopyError: "Copy Error",
           btnCopied: "Copied",
           btnDownload: "Download",
           btnPreview: "Preview",
           showCfg: "Show Config ▼",
           hideCfg: "Hide Config ▲",
-          copyTaskLog: "Copy Task Diagnostics",
-          showLog: "Show Logs ▼",
+          copyFailed: "Clipboard unavailable. Expand the task log and copy the text manually.",
+          copyTaskLog: "Copy task log",
+          showLog: "Task terminal output ▼",
           hideLog: "Hide Logs ▲",
           loadingLog: "Loading task logs...",
           emptyLog: "No engine output yet (task is queued or initializing...)",
@@ -852,7 +858,7 @@
           doctorSysCard: "System & Directories",
           doctorEnvCard: "Engine Virtual Environments",
           doctorUnknownCard: "Uncovered Error Fingerprints (Local Redacted Samples)",
-          doctorLogCard: "Recent Server Log Tail (Redacted)",
+          doctorLogCard: "Terminal excerpt (see log path for full output)",
           pillOk: "OK",
           pillWarn: "Warn",
           pillError: "Error",
@@ -936,6 +942,7 @@
       const expandedConfigTasks = new Set();
       const expandedLogTasks = new Set();
       const taskLogCache = {};
+      const loadingTaskLogs = new Map();
 
       // 默认提示音 (引用本地文件)
       const DEFAULT_DING_SOUND = "/bo.mp3";
@@ -1059,25 +1066,35 @@
           ta.style.opacity = "0";
           document.body.appendChild(ta);
           ta.select();
-          document.execCommand("copy");
-          document.body.removeChild(ta);
-        }
-      }
-      async function copyErrorSummary(btn, encodedText) {
-        if (window.event) window.event.stopPropagation();
-        const text = decodeURIComponent(encodedText || "");
-        try {
-          await writeClipboardText(text);
-          const original = btn.textContent;
-          btn.textContent = t("btnCopied");
-          setTimeout(() => { btn.textContent = original; }, 1500);
-        } catch (e) {
-          alert(String(e));
+          try {
+            if (!document.execCommand("copy")) throw new Error(t("copyFailed"));
+          } finally {
+            ta.remove();
+          }
         }
       }
       // Localize view data only. Keep the original task payload for log export,
       // language changes, and clients that share the same running Server.
       const EN_DIAGNOSIS = {
+        FREE_POOL_UNAVAILABLE: ["No available Hybrid Free service returned a usable translation.", "Retry later or choose another service. No API key is needed."],
+        FREE_RATE_LIMIT: ["The free service limited translation requests (HTTP 429).", "Try again later or switch services. No API key or reinstall is needed."],
+        FREE_FORBIDDEN: ["The free service rejected the translation request (HTTP 403).", "Try again later or switch services. No reinstall is needed."],
+        ASSET_DISK_FULL: ["BabelDOC ran out of disk space while saving resources.", "Free space on the drive containing the resource cache and retry. Translation has not started."],
+        ASSET_PERMISSION_DENIED: ["Access denied while preparing BabelDOC resources.", "Check read and write permissions on the cache path in the task log and retry."],
+        LAYOUT_TEMP: ["Cannot write temporary files.", "Check TEMP permissions and available storage."],
+        LAYOUT_ORT_CRASH: ["Windows access violation loading ONNX Runtime (0xC0000005).", "Check the faulting module in Windows Application events. For MSVCP140.dll, update or repair Microsoft's Visual C++ v14 Redistributable for this Python architecture and restart Server."],
+        LAYOUT_IMPORT: ["Layout runtime failed to load.", "Check ONNX Runtime and OpenCV in the [layout] log."],
+        LAYOUT_MODEL: ["Layout model failed to load or run.", "Check the [layout] stage, exit code and model file."],
+        LAYOUT_TIMEOUT: ["Layout self-test timed out.", "Check the last self-test stage. Include [layout] lines in your report."],
+        ASSET_TIMEOUT: ["BabelDOC resource preparation timed out before translation started.", "Check the connection and retry. Existing downloads will be verified. Keep the cache."],
+        PDF_OPERATOR_INVALID: ["The engine found an unexpected number of arguments in a PDF drawing command.", "Keep the original. Export a new PDF from a reader and translate the copy."],
+        ENGINE_STOP_TIMEOUT: ["The translation process did not finish in time. The engine tried to stop it.", "Check the output folder before retrying to avoid duplicate charges. If it stalls on one page, test that page separately."],
+        FREE_INVALID_RESPONSE: ["The free service returned no usable translation.", "Try again later or choose another service. No API key is required."],
+        ASSET_NETWORK_FAILED: ["The network connection failed while downloading BabelDOC resources.", "Check the network and proxy settings and try again. Translation has not started."],
+        ENGINE_EXIT_WITHOUT_OUTPUT: ["The engine exited with code 0, but some requested PDFs were missing or empty.", "Copy the task log for this task before submitting it again."],
+        OUTPUT_INCOMPLETE: ["Some requested PDFs were missing or empty.", "Copy the task log for this task before submitting it again."],
+        OPENAI_SDK_INCOMPLETE: ["OpenAI Python package import failed.", "Restart the updated Server to check and repair the managed environment. If it fails again, copy the installation log. Your API key does not need to change."],
+        PYMUPDF_IMPORT_FAILED: ["The translation engine could not load PyMuPDF.", "Check PyMuPDF in the engine environment. For managed environments, restart the Server to try automatic repair."],
         ASSET_PREPARATION_FAILED: ["First-use resources are not ready.", "Retry later. If the download fails again, check the task log."],
         API_KEY_MISSING: ["The translation engine did not receive an API key.", "In Zotero Settings → PDF2zh → LLM API Configuration, enter your provider’s key and activate the matching service."],
         LEGACY_TENCENT_SDK_INCOMPATIBLE: ["The Tencent Cloud SDK is incompatible with legacy pdf2zh.", "Run python manage_packages.py doctor in the Server folder."],
@@ -1085,8 +1102,14 @@
         API_QUOTA_EXCEEDED: ["The provider’s balance or quota is exhausted.", "Check your account balance or switch translation services."],
         API_RATE_LIMIT: ["The provider limited this request (HTTP 429).", "Check your quota. If you have quota left, lower QPS or the number of parallel jobs."],
         API_CONFIG_MISSING: ["Required service settings are missing.", "Check the API key and URL in LLM API Configuration and activate that service."],
+        API_GO_FORBIDDEN: ["Request denied (HTTP 403).", "Check whether your Go subscription allows document translation or choose another service."],
         API_AUTH_FAILED: ["The provider rejected authentication.", "Check the active service, API key, and model permissions."],
-        API_MODEL_NOT_FOUND: ["The model was not found or access was denied.", "Check the model name and your account’s access to it."],
+        NEXT_ENGINE_MISSING: ["PDF2ZH Next was not found in your Python environment.", "Close the Server and use Start-Server for your OS, or launch the Server in the environment containing pdf2zh_next."],
+        NEXT_PYTHON_MISMATCH: ["The pdf2zh_next launcher was found, but its Python environment could not be identified.", "Restart with Start-Server. For a manual setup, check the Python and pdf2zh_next installation paths."],
+        NEXT_PROBE_FAILED: ["The pdf2zh_next environment check failed before translation started.", "Restart with Start-Server. If this persists, check the terminal for Python paths and dependency errors."],
+        API_MODEL_REQUIRED: ["The OpenAI-compatible model name is empty. No API request was sent.", "Enter the full provider model ID in LLM API settings, test the connection and save."],
+        DEEPSEEK_THINKING_UNSUPPORTED: ["This pdf2zh_next cannot control DeepSeek thinking. No API request was sent.", "Use Start-Server and update the engine, or upgrade pdf2zh_next in your own Python environment."],
+        API_MODEL_NOT_FOUND: ["The model was not found or access was denied.", "Check the models available in your region in the provider console. Enter an active model ID in LLM API Configuration and test the connection."],
         API_ENDPOINT_INVALID: ["The API address is invalid or returned a web page.", "Use the API Base URL supplied by your provider."],
         API_CONTENT_FILTERED: ["The provider blocked some content.", "Review the affected text and the provider’s content policy."],
         LOCAL_SERVICE_UNREACHABLE: ["The local model service could not be reached.", "Check that it is running and the configured URL and port are correct."],
@@ -1094,25 +1117,32 @@
         PDF_ALREADY_TRANSLATED: ["This PDF is a translation.", "Select the original attachment in Zotero."],
         PDF_RESOURCE_LIMIT: ["This PDF exceeds the parser’s resource limits.", "Try exporting a simpler PDF or splitting it into smaller files."],
         PDF_ENCRYPTED_OR_CORRUPTED: ["The PDF may be encrypted, damaged, or unsupported.", "Try an unlocked copy or export the PDF again."],
+        PDF_NO_PARAGRAPHS: ["No paragraphs were found on the selected pages.", "Check for covers, blank pages or images. Run OCR if you cannot select the text."],
         PDF_UNREADABLE_TEXT: ["The PDF has no readable text.", "Use a PDF with selectable text or run OCR first."],
         DISK_OR_FILE_LOCKED: ["The output file could not be written.", "Check free disk space and write access, and close any application using the file."],
-        ENGINE_SUBPROCESS_CRASHED: ["The translation engine stopped unexpectedly.", "Check the task log and available memory before retrying."],
+        ENGINE_ACCESS_VIOLATION: ["Windows access violation (0xC0000005).", "Include the faulting module from the Windows Application log and the task log."],
+        ENGINE_SUBPROCESS_CRASHED: ["The translation engine stopped unexpectedly.", "Copy the task log including the last stage and worker exit code."],
       };
       function diagnosisFor(item) {
         const res = item.result || {};
         const translated = currentLang === "en" && EN_DIAGNOSIS[res.errorCode];
-        if (Array.isArray(translated)) return { ...res, userMessage: translated[0], hint: translated[1] };
+        if (Array.isArray(translated)) return { ...res, userMessage: (res.serviceLabel ? res.serviceLabel + " · " : "") + translated[0], hint: translated[1] };
         if (currentLang === "en") {
           const raw = String(item.error || item.message || "");
           const env = raw.match(/^无法准备可用的 ([\w-]+) 托管翻译环境/);
           if (env) return { ...res, userMessage: "Could not prepare the " + env[1] + " environment.", hint: "Run the environment check under Doctor & Logs." };
           if (/^(翻译结果不完整|Server 没有生成可返回的 PDF)/.test(raw)) {
-            return { ...res, userMessage: "Some PDF output files are missing.", hint: "Open the task log to see why the engine could not produce all requested files." };
+            return { ...res, userMessage: "Some PDF output files are missing.", hint: "Copy the task log for this task." };
           }
         }
         return res;
       }
+      function serviceLabel(id) {
+        const names = { "hymt-local": "Hy-MT3 Local", "hybrid-free": "Hybrid Free", "index-translate": "Bilibili Index-Translate", "opencode-go": "OpenCode Go", silicon: "SiliconFlow", siliconflow: "SiliconFlow", siliconflowfree: "SiliconFlow Free", "bing-edge": "Bing", bing: "Bing", google: "Google", openailiked: currentLang === "zh" ? "OpenAI 兼容接口" : "OpenAI-compatible" };
+        return Object.hasOwn(names, id) ? names[id] : id || "-";
+      }
       function modelLabel(item) {
+        if (item.service === "siliconflowfree") return "SiliconFlow Free";
         const model = item.modelName || t("defaultModel");
         if (currentLang === "zh") return model;
         return String(model).replace(/^siliconflowfree \(免费服务\)$/, "SiliconFlow Free")
@@ -1125,6 +1155,20 @@
         "正在检查首次翻译所需资源。请保持 Server 窗口打开。": "Checking first-use resources. Keep the Server window open.",
         "正在下载首次翻译所需资源，耗时取决于网络。请保持 Server 窗口打开。": "Downloading first-use resources. This may take a while depending on your connection. Keep the Server window open.",
         "正在准备文译（Wenyi）运行环境（首次运行可能需要数分钟）...": "Preparing Wenyi. The first run may take a few minutes.",
+        "正在启动翻译引擎": "Starting translation engine…",
+        "正在启动翻译子进程": "Starting translation worker…",
+        "正在检查翻译接口": "Checking translation service…",
+        "正在准备排版环境和临时目录": "Preparing layout and temporary files…",
+        "正在检查首次翻译所需资源": "Checking translation resources…",
+        "正在检查临时目录": "Checking temporary directory…",
+        "正在检查版面分析依赖 OpenCV": "Checking OpenCV…",
+        "正在检查版面分析依赖 ONNX": "Checking ONNX…",
+        "正在检查版面分析依赖 ONNX Runtime": "Checking ONNX Runtime…",
+        "正在检查版面分析依赖 BabelDOC": "Checking BabelDOC…",
+        "正在初始化版面分析模型": "Loading layout model…",
+        "正在测试版面分析模型": "Testing layout model…",
+        "正在解析 PDF 版面": "Parsing PDF…",
+        "版面分析自检通过": "Layout self-test passed.",
         "翻译引擎已启动，正在解析 PDF 版面...": "Analyzing the PDF layout…",
         "正在自动提取全文术语表...": "Extracting glossary terms…",
         "正在转换双语页面布局...": "Converting the bilingual layout…",
@@ -1135,37 +1179,66 @@
         "正在拼接裁剪后的双语页面...": "Joining cropped bilingual pages…",
         "正在裁剪并拼接双语对照...": "Cropping and joining bilingual pages…",
         "正在拼接左右双语对照...": "Joining pages side by side…",
+        "正在结束已取消的任务，释放后将自动开始。": "Stopping a cancelled task. This task will start automatically when a slot is free.",
         "用户已取消此任务。": "Cancelled by the user.",
         "增强表格未生效：当前 BabelDOC 版本未验证，本次按原生表格翻译": "This BabelDOC version has not been verified for enhanced tables. Using the default table layout.",
       };
       function taskMessage(item) {
+        if (item.finished && item.hybridStats && ["完成", "success"].includes(item.status)) {
+          const s = item.hybridStats;
+          const counts = "Bilibili " + s.bilibili + (s.glm ? " · GLM-4.7-Flash " + s.glm : "") + (s.hymt ? " · Hy-MT3 " + s.hymt : "") + " · Bing " + s.bing;
+          return (currentLang === "zh" ? "已生成文件。有效返回（含连通检查） " : "Files ready. Valid results (including checks) ") + counts +
+            (s.repaired ? (currentLang === "zh" ? " · 其中补译成功 " + s.repaired + " 次" : " · " + s.repaired + " recovered") : "") +
+            (s.unresolved ? (currentLang === "zh" ? " · 未取得有效译文 " + s.unresolved + " 次，请检查有无漏译。" : " · " + s.unresolved + " unsuccessful. Check for untranslated passages.") : "");
+        }
+        if (!item.finished && ["bing-edge", "glm-flash", "hymt-local"].includes(item.hybridRoute) && item.progress < 95) {
+          const provider = {"glm-flash": "GLM-4.7-Flash", "hymt-local": "Hy-MT3"}[item.hybridRoute] || "Bing";
+          return currentLang === "zh" ? "本篇已切换至 " + provider + " 翻译。" : "This PDF switched to " + provider + ".";
+        }
+        if (!item.finished && item.retryNotice) return item.retryNotice + (currentLang === "zh" ? " 后自动重试，请勿重复提交。" : " until automatic retry. Do not resubmit.");
         const raw = String(item.message || item.error || "");
         if (currentLang === "zh") return raw;
         if (Object.prototype.hasOwnProperty.call(EN_STAGES, raw)) return EN_STAGES[raw];
         if (raw.startsWith("参考文献跳过未生效")) return "References could not be skipped. Using the standard translation process.";
         const count = raw.match(/^成功生成 (\d+) 个文件$/);
         if (count) return "Files created: " + count[1];
-        return raw.replace(/^排队等待中（前方还有 (\d+) 个任务）\.\.\.$/, "Queued. Tasks ahead: $1")
+        return raw.replace(/^排队等待中（队列第 (\d+) 位）/, "Queue position: $1").replace(/^排队等待中（前方还有 (\d+) 个任务）\.\.\.$/, "Queued. Tasks ahead: $1")
           .replace(/^首次运行：正在使用 (\w+) 安装 (\w+) 翻译引擎环境.*$/, "Installing $2 using $1. This may take a few minutes.")
           .replace(/^检测到 (\w+) 环境缺少依赖，正在自动修复.*$/, "Repairing missing dependencies for $1…")
           .replace(/^正在裁剪页面 \(([\w-]+)\)\.\.\.$/, "Cropping pages ($1)…")
           .replace(/^参考文献跳过生效：保留 (\d+) 个段落不翻译$/, "Reference paragraphs left untranslated: $1")
           .replace(/^成功生成 /, "Created ");
       }
-      function buildErrorSummary(item) {
-        const res = diagnosisFor(item);
-        const lines = [
-          `File: ${item.fileName || "-"}`,
-          `Engine: ${item.engine || "-"}`,
-          `Service: ${item.service || "-"}`,
-          `Model: ${modelLabel(item)}`,
-        ];
-        if (res.errorCode) lines.push(`ErrorCode: ${res.errorCode}`);
-        if (res.errorFingerprint) lines.push(`Fingerprint: #${res.errorFingerprint}`);
-        if (res.userMessage) lines.push(`Diagnosis: ${res.userMessage}`);
-        if (res.hint) lines.push(`Hint: ${res.hint}`);
-        lines.push(`RawError: ${item.error || item.message || "Unknown error"}`);
-        return lines.join("\n");
+      function windowsLayoutHtml(res) {
+        const w = res?.windowsRuntime;
+        if (!["LAYOUT_ORT_CRASH", "ENGINE_ACCESS_VIOLATION"].includes(res?.errorCode) || !w?.module) return "";
+        const detail = [w.module, w.version, w.location].map(escapeHtml).join(" · ");
+        const title = currentLang === "zh" ? "故障模块" : "Faulting module";
+        const canRepair = String(w.module).toLowerCase() === "msvcp140.dll" && w.location === "system"
+          && ["x64", "arm64", "x86"].includes(w.arch);
+        const label = currentLang === "zh" ? "下载微软 Visual C++ v14 运行库" : "Download Microsoft Visual C++ v14";
+        const link = canRepair ? `<a href="https://aka.ms/vc14/vc_redist.${w.arch}.exe" target="_blank" rel="noopener noreferrer">${label} (${w.arch})</a>` : "";
+        return `<div>${title} · ${detail} ${link}</div>`;
+      }
+      function renderLayoutStatus(runtime) {
+        const panel = document.getElementById("layoutStatus");
+        const zh = currentLang === "zh";
+        const stage = {
+          checking: zh ? "正在检查翻译环境" : "Checking runtime",
+          assets: zh ? "正在准备 BabelDOC 排版资源" : "Preparing BabelDOC resources",
+          layout: zh ? "正在加载版面模型并测试推理" : "Testing layout model inference",
+        }[runtime?.state];
+        let html = stage ? "pdf2zh_next · " + stage + "…" : "";
+        if (["environment-error", "warmup-error", "layout-error"].includes(runtime?.state)) {
+          const fallback = zh ? "环境自检未通过，请查看 Server 启动日志。下次翻译时会重新检查。" :
+            "Runtime check failed. See the startup log. The next translation will retry.";
+          html = "pdf2zh_next · " + escapeHtml(fallback);
+          if (runtime.userMessage && (zh || EN_DIAGNOSIS[runtime.errorCode])) {
+            html = "pdf2zh_next" + renderErrorDiagnosisHtml({ result: runtime });
+          }
+        }
+        if (panel.innerHTML !== html) panel.innerHTML = html;
+        panel.hidden = !html;
       }
       function renderErrorDiagnosisHtml(item) {
         const res = diagnosisFor(item);
@@ -1177,18 +1250,18 @@
           ? `<div><strong>${escapeHtml(t("diagTitle"))}</strong>${escapeHtml(res.userMessage)}${fpBadge}</div>`
           : `<div><strong>${escapeHtml(t("unknownFpTitle"))}</strong>${fpBadge} <span style="color:#888">${escapeHtml(t("unknownFpNote"))}</span></div>`;
         const hint = res.hint ? `<div style="margin-top:3px;color:#555"><strong>${escapeHtml(t("diagHint"))}</strong>${escapeHtml(res.hint)}</div>` : "";
-        return `<div class="error-diagnosis-box">${title}${hint}</div>`;
+        return `<div class="error-diagnosis-box">${title}${hint}${windowsLayoutHtml(res)}</div>`;
       }
       function renderFailure(item) {
         const diagnosis = renderErrorDiagnosisHtml(item);
         const original = String(item.error || item.message || "");
-        const copy = `<button class="action-btn" style="float:right;margin-left:10px;padding:3px 8px;font-size:11px" data-summary="${encodeURIComponent(buildErrorSummary(item))}" onclick="copyErrorSummary(this,this.dataset.summary)">${escapeHtml(t("btnCopyError"))}</button>`;
+        if (diagnosis && diagnosisFor(item).userMessage) return diagnosis;
         if (currentLang === "en" && (diagnosis || /[\u3400-\u9fff]/.test(original))) {
-          const hint = diagnosis || "Translation failed. Check the task log for details.";
+          const hint = diagnosis || "Translation failed. See the terminal output for this task.";
           const details = original ? `<details><summary>Original error</summary>${escapeHtml(original)}</details>` : "";
-          return copy + hint + details;
+          return hint + details;
         }
-        return copy + diagnosis + escapeHtml(original);
+        return diagnosis + escapeHtml(original);
       }
       function getFileTypeLabel(filename) {
         const lower = filename.toLowerCase();
@@ -1249,25 +1322,27 @@
         if (window.event) window.event.stopPropagation();
         btn.disabled = true;
         try {
-          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log?lang=${currentLang}`);
+          const response = await fetch(`/api/task/${encodeURIComponent(taskId)}/log?full=1&lang=${currentLang}`);
           const data = await response.json();
-          if (!response.ok || !data.reportText) throw new Error(data.message || "Task diagnostics unavailable");
-          await writeClipboardText(data.reportText);
+          if (!response.ok || data.taskId !== taskId || !data.logText) throw new Error(data.message || "Task diagnostics unavailable");
+          await writeClipboardText(data.logText);
           btn.textContent = t("btnCopied");
           setTimeout(() => { btn.textContent = t("copyTaskLog"); }, 1500);
         } catch (error) { alert(String(error)); }
         finally { btn.disabled = false; }
       }
-      async function fetchTaskLog(taskId, drawerId) {
-        if (!taskId) return;
+      async function fetchTaskLog(taskId, drawerId, finalRead = false) {
+        if (!taskId || (!finalRead && loadingTaskLogs.has(drawerId))) return;
+        // A final read supersedes any snapshot requested while the job was active.
+        const request = Symbol();
+        loadingTaskLogs.set(drawerId, request);
         try {
-          const resp = await fetch(`/api/task/${encodeURIComponent(taskId)}/log`);
+          const resp = await fetch(`/api/task/${encodeURIComponent(taskId)}/log?full=1&lang=${currentLang}`);
           const data = await resp.json();
+          if (loadingTaskLogs.get(drawerId) !== request) return;
           if (data.status === "success") {
-            const text = (Array.isArray(data.lines) && data.lines.length > 0)
-              ? data.lines.join("\n")
-              : t("emptyLog");
-            taskLogCache[taskId] = text;
+            const text = data.logText || t("emptyLog");
+            if (expandedLogTasks.has(taskId)) taskLogCache[taskId] = text;
             const el = document.getElementById(drawerId || `log-drawer-${taskId}`);
             if (el) {
               const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
@@ -1280,6 +1355,8 @@
           if (el && !taskLogCache[taskId]) {
             el.textContent = currentLang === "en" ? "Failed to load task logs." : "无法加载该任务的运行日志。";
           }
+        } finally {
+          if (loadingTaskLogs.get(drawerId) === request) loadingTaskLogs.delete(drawerId);
         }
       }
       function toggleTaskLog(btn, taskId, isHistory = false) {
@@ -1292,17 +1369,22 @@
         if (showing) {
           if (!isHistory) expandedLogTasks.add(taskId);
           fetchTaskLog(taskId, drawerId);
-        } else if (!isHistory) {
-          expandedLogTasks.delete(taskId);
+        } else {
+          if (!isHistory) expandedLogTasks.delete(taskId);
+          delete taskLogCache[taskId];
+          drawer.textContent = "";
         }
       }
+      // Progress can stay unchanged while the engine is retrying.
       setInterval(() => {
+        if (document.hidden) return;
         expandedLogTasks.forEach(taskId => {
-          if (activeTasks[taskId] && activeTasks[taskId].active) {
-            fetchTaskLog(taskId, `log-drawer-${taskId}`);
+          const drawerId = `log-drawer-${taskId}`;
+          if (activeTasks[taskId]?.active && document.getElementById(drawerId)) {
+            fetchTaskLog(taskId, drawerId);
           }
         });
-      }, 1500);
+      }, 2500);
 
       // ================= PDF 预览 =================
       function openPdfPreview(url, filename) {
@@ -1393,6 +1475,31 @@
       }
 
       // ================= 更新任务列表 =================
+      function renderHy(stats) {
+        const panel = document.getElementById("hyStatus");
+        panel.hidden = !stats?.slots;
+        if (panel.hidden) return;
+        const en = currentLang === "en";
+        const usage = stats.jobs ? (en
+          ? stats.jobs + " jobs · " + stats.active + "/" + stats.limit + " active · " + stats.queued + " queued"
+          : stats.jobs + " 篇 · 推理 " + stats.active + "/" + stats.limit + " · 排队 " + stats.queued)
+          : (en ? "Idle" : "空闲");
+        document.getElementById("hyMetrics").textContent =
+          "Hy-MT3 · " + stats.device + " · " + stats.slots + (en ? " slots · " : " 个槽位 · ") + usage +
+          (stats.jobs && stats.charsPerSecond ? " · " + stats.charsPerSecond + (en ? " chars/s" : " 字符/秒") : "");
+        const button = document.getElementById("hyUnload");
+        button.textContent = en ? "Unload model" : "释放模型";
+        button.disabled = stats.jobs > 0;
+      }
+      async function unloadIdleHy() {
+        try {
+          const response = await fetch("/api/hymt/unload", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({idle:true})});
+          if (!response.ok) throw Error();
+          renderHy(null);
+        } catch {
+          alert(currentLang === "en" ? "Could not unload. Check for active jobs." : "未释放模型，请检查是否仍有任务运行。");
+        }
+      }
       function updateTasks(tasksList) {
         if (!Array.isArray(tasksList)) return;
         lastTasksList = tasksList;
@@ -1457,7 +1564,7 @@
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblProgress"))}</div><div class="task-info-value">${progress}%</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblStart"))}</div><div class="task-info-value">${formatTime(task.startTime)}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblEngine"))}</div><div class="task-info-value">${escapeHtml(task.engine||"-")}</div></div>
-                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblService"))}</div><div class="task-info-value">${escapeHtml(task.service||"-")}</div></div>
+                <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblService"))}</div><div class="task-info-value">${escapeHtml(serviceLabel(task.service))}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblModel"))}</div><div class="task-info-value" title="${escapeHtml(modelLabel(task))}">${escapeHtml(modelLabel(task))}</div></div>
                 <div class="task-info-item"><div class="task-info-label">${escapeHtml(t("lblDuration"))}</div><div class="task-info-value">${elapsed}</div></div>
               </div>
@@ -1471,12 +1578,16 @@
               <div id="log-drawer-${safeTaskId}" class="task-log-drawer ${isLogExpanded?'show':''}">${escapeHtml(cachedLog)}</div>
             </div>`;
           }).join("");
-          expandedLogTasks.forEach(taskId => {
-            if (shown.some(t => t.taskId === taskId)) {
-              fetchTaskLog(taskId, `log-drawer-${taskId}`);
-            }
-          });
         }
+        expandedLogTasks.forEach(taskId => {
+          const task = tasksList.find(t => t.taskId === taskId);
+          if (!task) {
+            expandedLogTasks.delete(taskId);
+            delete taskLogCache[taskId];
+          } else if (activeTasks[taskId]?.active && !task.active) {
+            fetchTaskLog(taskId, `log-drawer-${taskId}`, true);
+          }
+        });
         tasksList.forEach(task => {
           const st = normalizeTaskState(task).state;
           if (!task.active && ["success","failed","cancelled"].includes(st) && !notifiedTaskIds.has(task.taskId)) {
@@ -1498,7 +1609,7 @@
           reconnectAttempts = 0;
         };
         eventSource.onmessage = function (event) {
-          try { const data = JSON.parse(event.data); if (data.type === "tasks") updateTasks(data.data); } catch(e) {}
+          try { const data = JSON.parse(event.data); if (data.type === "tasks") { updateTasks(data.data); renderHy(data.hyMtRuntime); renderLayoutStatus(data.nextRuntime); } } catch(e) {}
         };
         eventSource.onerror = function () {
           document.getElementById("connectionStatus").className = "connection-status disconnected";
@@ -1575,14 +1686,15 @@
           return `<div class="history-item ${sc}" onclick="toggleHistoryItem(this)">
             <div class="history-summary"><div><div class="history-filename">${escapeHtml(item.fileName||t("unknownFile"))}</div><div class="history-time">${timeStr}</div></div><div style="display:flex;align-items:center"><span class="status-dot ${sc}"></span><span class="status-text">${escapeHtml(st)}</span></div></div>
             <div class="history-details">
-              <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(item.service||"-")}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(modelLabel(item))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
+              <div class="meta-grid"><div><strong>${escapeHtml(t("lblEngine"))}:</strong> ${escapeHtml(item.engine||"-")}</div><div><strong>${escapeHtml(t("lblService"))}:</strong> ${escapeHtml(serviceLabel(item.service))}</div><div><strong>${escapeHtml(t("lblModel"))}:</strong> ${escapeHtml(modelLabel(item))}</div><div><strong>${escapeHtml(t("lblDuration"))}:</strong> ${duration}</div><div><strong>${escapeHtml(t("lblEnd"))}:</strong> ${formatTime(item.endTime)}</div></div>
+              ${isSuccess && item.hybridStats ? "<div>"+escapeHtml(taskMessage({...item, finished:true, status:"success"}))+"</div>" : ""}
               ${renderEffects(item)}${cfgSection}${filesHtml}${errorHtml}${logSection}
             </div>
           </div>`;
         }).join("");
       }
 
-      // ================= 环境自检与脱敏排障报告 =================
+      // ================= 环境自检 =================
       function doctorPill(status) {
         const map = { ok: t("pillOk"), warn: t("pillWarn"), error: t("pillError"), pending: t("pillPending") };
         const cls = ["ok", "warn", "error", "pending"].includes(status) ? status : "pending";
@@ -1684,7 +1796,8 @@
             <div class="doctor-log-box">${escapeHtml(logTail)}</div>
           </div>`;
 
-          grid.innerHTML = sysCard + enginesCard + unknownCard + logCard;
+          grid.innerHTML = logCard + sysCard + enginesCard +
+            '<details class="help-card full-span"><summary>' + (zh ? "维护者信息" : "Maintainer details") + '</summary>' + unknownCard + '</details>';
         } catch (e) {
           if (doctorRequest !== check) return;
           badge.className = "status-badge error";
@@ -1769,6 +1882,10 @@
         }
         initSoundControl();
         applyLanguage();
+        if (location.hostname === "127.0.0.1" || location.hostname === "localhost") {
+          const omniLink = document.getElementById("omniWorkbenchLink");
+          if (omniLink) omniLink.style.display = "inline-block";
+        }
         connectSSE();
         syncHistory();
       });

@@ -22,6 +22,13 @@ class ProgressEffectsTest(unittest.TestCase):
         auto = self.config(autoOcr=True)
         self.assertTrue(auto.math_compatibility)
         self.assertEqual(auto.table_mode, "fixed")
+        kept = Config(dict(
+            engine="pdf2zh_next", next_service="openai",
+            tableMode="preserve", ocr=True,
+        ))
+        self.assertIsNone(kept.table_mode)
+        self.assertFalse(kept.translate_table_text)
+        self.assertEqual(kept.ocr_fallbacks, ["tables"])
 
     def test_aggregate_and_sanitize_then_clean(self):
         effects = {}

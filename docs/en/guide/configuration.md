@@ -52,132 +52,19 @@ Use **pdf2zh_next** unless you specifically depend on a legacy feature.
 
 ### Wenyi engine (first version)
 
-An optional whole-document engine for complete, text-layer PDFs, with monolingual
-and optional side-by-side bilingual output. Cropping, separate comparison actions,
-skipped pages and OCR are not supported.
-Your PDF2zh settings are retained when switching back.
+The plugin can translate complete PDFs with Wenyi. See the [Wenyi guide](./wenyi.md) for setup, outputs and task management.
 
-1. Use matching plugin and Server builds from main. The v4.1.8 release predates Wenyi. Check that `/health` lists `wenyi` in `engines`, then select **Wenyi** as the engine.
-2. Add and activate **DeepSeek** in **LLM API Configuration Management**, supplying
-   a key and choosing thinking mode and reasoning effort. The model is fixed to
-   `deepseek-flash`; the configured model name, API URL and other extra parameters
-   are ignored. There is no fallback to the Server's key environment variable.
-   Missing thinking settings mean disabled / high.
-3. Start the Server normally (`python server.py`) and translate a PDF. First use
-   creates a dedicated Python 3.12 environment, `zotero-wenyi-venv`, installs the latest
-   stable Wenyi packages from PyPI or a selected mirror and starts a local bridge.
-   No manual installation is needed; initial setup and model-resource downloads can take time.
+### Bing
 
-In **Wenyi Workflow Configuration**, the **Translation style** dropdown defaults
-to **Academic** (`academic`); choose **Literary** (`literary`) for literary texts.
-The choice is saved in the plugin and passed to the CLI as `--prompt-genre`
-before the subcommand, not written into YAML. It does not change the CLI's own
-default style.
-
-Use the checkboxes to enable or disable each stage.
-All optional stages default to unchecked. Wenyi is an optional experimental engine,
-not the recommended default. Previously saved choices are preserved; uncheck these
-options for the lowest additional cost. Three-draft precision
-generates three drafts and combines them with polishing, locking polishing on
-until disabled, then restoring your saved choice. These stages increase time and
-usage; disabling them saves cost at the expense of context or quality checks.
-Thinking controls appear only in the shared LLM configuration.
-
-**Align annotation/link anchors** defaults to unchecked. It controls the CLI's
-annotation/link placement stage (`pipeline.annotation_alignment`), not PDF page
-geometry or side-by-side layout.
-
-Under **Default Generated File**, monolingual output defaults to checked and
-bilingual output to unchecked. Select either or both; at least one edition is
-required. Each edition uses the same **Automatically Open After Generation**
-preference as PDF2zh. Wenyi's edition choices are saved separately from PDF2zh's
-generation settings.
-Enabling bilingual output unlocks **Bilingual order (left to right)**:
-**Translation first** (default) puts the translation on the left, and
-**Original first** puts the original on the left. Disabling bilingual output
-retains the selected order for next time. This requires a Wenyi CLI that applies
-`output.bilingual_order` to PDF exports; older CLIs always put the original on
-the left and must be updated to use this option.
-
-The key is injected only into the task's CLI process, not task files or the bridge.
-Use a trusted Server and HTTPS for remote connections. The CLI and AGPL BabelDOC
-bridge remain separate processes communicating over HTTP.
-See [engine-package updates](./package-update.md#dedicated-wenyi-environment) for maintenance.
-
-For manual management, use `--wenyi-python /path/to/environment/python` to select
-the Python containing `wenyi-cli` and `wenyi-core`, and `--wenyi-bridge-url` for an
-external bridge. Setting only the latter keeps the managed CLI. With
-`--enable_venv=False`, the Server's Python is used unless `--wenyi-python` is set,
-and the external bridge defaults to `http://127.0.0.1:8765`.
-`--wenyi-timeout` defaults to 10800 seconds, excluding environment setup.
-The selected Wenyi installation must provide Core's runtime bridge connection API
-(`wenyi_core.pdf_bridge.connection`); an incompatible installation fails with an
-update/interpreter-selection message instead of falling back to another CLI or port.
-
-#### Checkpoints and repeated submissions
-
-Keep the Server running until completion. After an interruption, submit the same
-PDF again with the same source/target languages and data root to continue from
-Core's checkpoints. Each submission has a new task ID, progress/result receipts,
-configuration, logs and outputs; it does not reopen an old task in the task list.
-Progress percentages describe the current stage. There is no separate resume/cancel UI.
-
-The plugin identifies PDFs by SHA256 and passes an unchanged copy named internally
-`source.pdf` to Core. Renaming a PDF does not lose its checkpoints; different bytes,
-even under the same filename, never share translation state. Explicit source
-languages and automatic detection have separate state; `zh-CN` and `zh` normalize
-to the same target, while different target languages use Core's separate target
-directories and run locks. Only complete PDFs are supported: skipped pages, OCR
-and page-selection requests are rejected before execution. Workflow/model changes
-do not force already completed translations to be regenerated.
-
-The Server starts the managed bridge on a new private port as needed. Its launcher
-resolves extraction and export requests to the current address without changing
-the saved source hash, session ID, paragraph IDs, pages or frozen layout snapshot.
-The saved `zotero-wenyi://bridge` address is a non-network identity, not a service
-URL; do not invoke generated task configs directly with a standalone CLI. Without
-the launcher/resolver, this address cannot be used for HTTP. Standalone Wenyi CLI
-behavior is unchanged. External bridges must keep their own persistent
-`WENYI_BABELDOC_STATE_DIR` across restarts. A missing or incompatible session fails
-explicitly; the plugin never silently re-extracts it to replace an old paragraph mapping.
-
-#### Data root and disposable caches
-
-Wenyi data belongs to this plugin alone, not the Server installation directory or
-Wenyi Desktop/CLI/Web projects. Set `--wenyi-data-dir` or `ZOTERO_WENYI_DATA_DIR`;
-the flag takes precedence. Defaults are:
-
-- Linux: `$XDG_DATA_HOME/zotero-pdf2zh/wenyi`, or `~/.local/share/zotero-pdf2zh/wenyi`.
-- macOS: `~/Library/Application Support/zotero-pdf2zh/wenyi`.
-- Windows: `%LOCALAPPDATA%\zotero-pdf2zh\wenyi`, or the profile's `AppData\Local` equivalent.
-
-| Within the data root | Purpose and retention |
-|---|---|
-| `translations/` | Persistent Core checkpoints, source artifacts, terminology and locks. Retain for continued translation. |
-| `bridge/sessions/` | Persistent managed-bridge source PDFs and frozen layout/session snapshots. Required for resumed export; **not a disposable cache**. Back up together with `translations/`. |
-| `tasks/<task-id>/` | Uploaded PDF, internal input copy, task config, receipts, logs and output PDFs. Completed attempts may be removed manually after all using tasks stop; a new submission supplies a fresh input copy. |
-| `runtime/` | Managed-bridge diagnostic log. Not translation state. |
-| `cache/` | Default location for downloadable fonts, models and tokenizer resources. May be cleared while stopped; missing resources are downloaded again. |
-
-Override the cache with `--wenyi-cache-dir` or `ZOTERO_WENYI_CACHE_DIR` (flag first).
-It must not overlap checkpoints, tasks, sessions or runtime directories, or contain
-the data root. Cache settings affect only the Wenyi CLI/managed bridge child
-processes, not PDF2zh or Server-global cache settings. An external bridge manages
-its own asset cache. The dedicated Python environment remains installation-managed
-(`server/zotero-wenyi-venv/`); published attachment copies remain in the Server's
-existing `server/translated/` download directory.
-
-No automatic cleanup, migration or discovery of old `server/wenyi-tasks/`,
-`server/wenyi-runtime/` or Desktop/CLI/Web data occurs. Changing data roots selects
-independent state; keep the same root for continuity. Do not point the cache at a
-directory containing unrelated data. Only the owner should manually remove data,
-with the Server/bridge stopped and a backup if continued translation/export is needed.
-These directories contain private documents and logs; do not upload them wholesale.
-Do not overwrite this adaptation with an upstream Server package that does not yet support Wenyi.
+- Both saved Bing and Bing (Edge) selections now use the single Bing entry. Text is sent to `edge.microsoft.com`.
+- Python `pdf2zh_next` needs a Server with Edge support. For `pdf2zh` 1.x, update the Server too. Standalone EXE builds are unsupported.
+- Requests may be refused or rate limited. The old web endpoint is never used as a fallback.
 
 ## LLM API Configuration
 
 Create or edit providers in **LLM API Configuration Management**.
+
+**For DeepSeek via SiliconFlow**, select `pdf2zh_next` and the built-in **SiliconFlow (silicon)** provider. Starting in 4.3.1, **Thinking mode** defaults to **Off**. Check this setting if you previously enabled thinking or chose to omit the parameter. Try one page and review your SiliconFlow usage before translating a batch. [Compare the three modes](./extra-params.md#siliconflow).
 
 | Field | Description |
 |---|---|
@@ -209,7 +96,7 @@ Plugin and Server logs mask API keys, tokens, secrets and password-like fields i
 
 ## Custom glossary
 
-In Zotero Settings → PDF2zh, select `pdf2zh_next` and click **Choose Glossary CSV…**. Use a UTF-8 CSV up to 1 MiB with `source` and `target` columns. For example:
+In Zotero Settings → PDF2zh, select `pdf2zh_next` and click **Choose CSV**. Use a UTF-8 CSV up to 1 MiB with `source` and `target` columns. For example:
 
 ```csv
 source,target
@@ -217,7 +104,36 @@ domain adaptation,领域自适应
 attention mechanism,注意力机制
 ```
 
-An optional `tgt_lng` column limits an entry to a target language, such as `zh-CN`. The plugin stores the selected CSV content in its settings and sends it to the configured Server when translating. Moving or deleting the original file does not affect translation. Click **Remove** to stop using it. This requires a Server that supports glossary uploads and can be used independently of automatic term extraction. The selected file takes precedence over the Server's `glossaries` setting.
+An optional `tgt_lng` column limits an entry to a target language, such as `zh-CN`. The plugin stores the selected CSV content in its settings and sends it to the configured Server when translating. Moving or deleting the original file does not affect translation. Click **Remove** to stop using it. This requires a Server that supports glossary uploads. The selected file takes precedence over the Server's `glossaries` setting.
+
+**Automatic glossary extraction is off by default starting in 4.3.1.** Leave **Disable automatic glossary extraction** checked to use only your CSV. To extract additional terms from the paper, clear that checkbox. You can then select **Save automatically extracted glossary**. Extraction may increase API usage and cost.
+
+## Hybrid Free (experimental)
+
+Select **Hybrid Free** in the local Python version of `pdf2zh_next`. By default each paragraph goes to Bilibili first, then Bing on failure. No key is required.
+
+- **Optional services.** Update both components. Both switches are off by default. Your selection applies to all future Hybrid Free jobs until you change it. With both enabled, the order is Bilibili → GLM-4.7-Flash → local Hy-MT3 → Bing. Hy-MT3 defaults to 10 QPS and a pool size of 0 (start with 1–2 workers and adjust by throughput). A positive Pool Size sets your own concurrency limit. Hybrid Free also applies the overall job limits of up to 3 QPS and 3 workers.
+- **Setup.** GLM uses the active Zhipu key with thinking disabled. Hy-MT3 prepares the model before translation (about 1.9 GB on first use) and shares one model across PDFs unless still starting or low on memory. Select standalone Hy-MT3 for local-only translation.
+- **Local memory checks.** A cold start requires 4 GiB of available RAM plus 1 GiB per extra slot. Windows checks commit headroom and Vulkan device budgets separately. The Server lowers concurrency if needed. If loading is unsafe, standalone translation reports an error and Hybrid skips Hy-MT3. PDF layout requires additional memory. Below 1 GiB of free RAM or commit headroom, new requests pause until recovery. Five consecutive one-second samples below 1 GiB or one below 512 MiB stop the model. Local-only jobs fail promptly if no translation has started. Check any partially translated PDF for missing passages. Set `ZOTERO_HY_KEEP_ALIVE` before launch to adjust idle time in seconds (default 180, maximum 600, 0 unloads immediately).
+- **Timing.** Each remote call has a 10-second deadline and local Hy-MT3 (standalone or pooled) allows 120 seconds for the first text, 60 seconds between text chunks and 4–20 minutes overall depending on input length, excluding setup, queueing and layout. Timeouts, connection errors, 429 and server failures trigger fallback and at least 30 seconds of cooldown, respecting longer Retry-After values. Content filters and 403 stop forwarding.
+- **Results.** Empty responses, damaged placeholders and some English-to-Chinese omissions trigger fallback. `--bing` is the engine adapter. `[Hybrid Free] totals` counts valid and unresolved requests, including probes but excluding cache hits. Check the PDF if `unresolved` is positive. Zero does not guarantee completeness.
+- **Privacy.** Each fallback receives the original passage. Custom glossaries and automatic term extraction are disabled.
+
+## Bilibili Index-Translate and OpenCode Go
+
+Update both the plugin and Server. Select the local Python version of `pdf2zh_next` and try one non-sensitive page.
+
+- **Bilibili Index-Translate** sends extracted text to Bilibili. Select it directly in the service menu. No API key or separate proxy is needed. If rate limited, try again later.
+  - Try 3–5 QPS. Pool Size 0 follows QPS.
+  - From 4.3.3, if either setting exceeds 5, the Server sets both to the lowest of 5, QPS and any nonzero Pool Size. Otherwise it keeps both settings.
+  - For example, QPS 10 and Pool Size 3 become 3 and 3 for that job. Saved preferences stay unchanged.
+- **OpenCode Go (experimental)** is intended for coding agents. [Check that your plan allows this use](https://opencode.ai/docs/console/go/#where-can-i-use-it). In LLM API settings, select OpenCode Go, enter a Go key, choose a Chat Completions model, save and activate the configuration. Loading the public model list does not validate your key. Translation may consume your quota.
+
+Under OpenCode Go, DeepSeek V4 models request thinking off by default. Selecting an effort enables reasoning. “Use model default” sends no reasoning parameters. Fetch models to refresh the available levels. Some models only offer effort controls. The provider determines the actual behavior.
+
+Under Extra parameters, add `temperature`, `top_p`, `top_k`, `max_tokens`, `frequency_penalty`, `presence_penalty`, `seed` or `stop` as needed. A stop sequence can be text or a JSON array of up to four strings. Support varies by model. Hidden options are omitted on save. The connection probe caps output separately from translation.
+
+`openai_timeout` sets the engine request timeout in seconds. `openai_enable_json_mode` applies only to engine steps requesting JSON. Bilibili uses non-streaming translation with thinking off, temperature 0 and an output limit of 4096 tokens per request.
 
 ## DeepSeek
 

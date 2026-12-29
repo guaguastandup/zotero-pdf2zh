@@ -60,15 +60,13 @@ pip install onnx==1.16.1
 
 ### 方案 2：安装 Visual C++ 运行库
 
-下载并安装 Microsoft Visual C++ Redistributable：
+若 Windows 在加载 ONNX Runtime 时报告 `0xC0000005`，先查看本次自检的故障模块。如果指向系统目录中的 `MSVCP140.dll`，请按 **Python 的架构** 选择一个微软 Visual C++ v14 安装程序，更新或修复运行库。
 
-1. **x64 版本**：[vc_redist.x64.exe](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-2. **x86 版本**：[vc_redist.x86.exe](https://aka.ms/vs/17/release/vc_redist.x86.exe)
+- [x64（常用）](https://aka.ms/vc14/vc_redist.x64.exe)
+- [ARM64](https://aka.ms/vc14/vc_redist.arm64.exe)
+- [x86（32 位 Python）](https://aka.ms/vc14/vc_redist.x86.exe)
 
-::: tip 缺少哪个版本？
-- 如果您已经安装了 x64 版本但依然报错，可能缺少的是 x86 版本
-- 可以加入 QQ 群下载群文件中的 3 个 exe 包
-:::
+按安装程序提示重启后，重新启动 Server。版面分析自检通过即可使用，无需处理以前的崩溃记录。若仍失败，或故障模块来自 Python 包目录，请保留本次日志中 `[layout]` 的检查阶段、模块和版本。
 
 ### 方案 3：macOS 旧版本系统
 
@@ -208,7 +206,7 @@ chmod +x ./Start-Server-macOS.command
 chmod +x ./Start-Server-Linux.desktop
 ```
 
-如果 Linux 文件管理器仍不允许启动，可在该目录运行 `sh ./Start-Server.command`。如果报错指向依赖安装或缓存目录，请检查当前用户的写权限，按[安装指南](../installation.md)使用托管环境。
+如果 Linux 文件管理器仍不允许启动，可在该目录运行 `sh ./Start-Server-macOS.command`。如果报错指向依赖安装或缓存目录，请检查当前用户的写权限，按[安装指南](../installation.md)使用托管环境。
 
 ---
 

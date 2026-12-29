@@ -3,6 +3,7 @@
 import datetime
 import json
 import os
+from pathlib import Path
 import re
 import shutil
 import sys
@@ -73,7 +74,7 @@ def _payload_is_html(payload, content_type=""):
     return b"<html" in head or b"<!doctype" in head
 
 
-def _download_first(urls, destination, label):
+def _download_first(urls, destination, label, *, validate=None):
     last_error = None
     for url in urls:
         try:
@@ -85,14 +86,15 @@ def _download_first(urls, destination, label):
                 handle.write(payload)
             if not _looks_like_zip(destination):
                 raise RuntimeError("下载内容不是 zip")
+            result = validate(destination) if validate else url
             print(console_text(f"  - ✅ {label} 下载完成", f"  - ✅ Downloaded {label}"))
-            return url
+            return result
         except Exception as exc:
             last_error = exc
             print(console_text(f"  - ⚠️ 下载失败，尝试下一来源: {exc}", f"  - ⚠️ Download failed. Trying the next source: {exc}"))
             if os.path.exists(destination):
                 os.remove(destination)
-    raise RuntimeError(f"无法下载 {label}: {last_error}")
+    raise RuntimeError(console_text(f"无法下载或验证 {label}：{last_error}", f"Cannot download or verify {label}: {last_error}"))
 
 
 def get_xpi_info_from_repo(owner, repo, branch="main", expected_version=None, update_source="github"):
@@ -114,6 +116,18 @@ def get_xpi_info_from_repo(owner, repo, branch="main", expected_version=None, up
     return urls, target_filename
 
 
+def _replace_from(source, target):
+    """A failed copy (disk full, locked file) cannot truncate the live file."""
+    fd, temporary = tempfile.mkstemp(dir=os.path.dirname(target), prefix=".p2-")
+    os.close(fd)
+    try:
+        shutil.copy2(source, temporary)
+        os.replace(temporary, target)
+    finally:
+        if os.path.exists(temporary):
+            os.remove(temporary)
+
+
 def smart_file_sync(source_dir, target_dir, stats, backup_dir, updated_files, new_files, exclude_dirs=None):
     if exclude_dirs is None:
         exclude_dirs = []
@@ -126,6 +140,9 @@ def smart_file_sync(source_dir, target_dir, stats, backup_dir, updated_files, ne
             source_file = os.path.join(root, file)
             target_file = os.path.join(target_root, file)
             rel_file_path = os.path.join(rel_dir, file) if rel_dir != "." else file
+            if rel_dir.split(os.sep)[0].lower() == "config" and not file.lower().endswith(".example"):
+                stats["preserved"] += 1
+                continue
             if os.path.exists(target_file):
                 with open(source_file, "rb") as sf, open(target_file, "rb") as tf:
                     same = sf.read() == tf.read()
@@ -135,12 +152,12 @@ def smart_file_sync(source_dir, target_dir, stats, backup_dir, updated_files, ne
                 backup_file = os.path.join(backup_dir, rel_file_path)
                 os.makedirs(os.path.dirname(backup_file), exist_ok=True)
                 shutil.copy2(target_file, backup_file)
-                shutil.copy2(source_file, target_file)
+                _replace_from(source_file, target_file)
                 stats["updated"] += 1
                 updated_files.append(rel_file_path)
                 print(console_text(f"    ✓ 更新: {rel_file_path}", f"    ✓ Updated: {rel_file_path}"))
             else:
-                shutil.copy2(source_file, target_file)
+                _replace_from(source_file, target_file)
                 stats["new"] += 1
                 new_files.append(rel_file_path)
                 print(console_text(f"    + 新增: {rel_file_path}", f"    + Added: {rel_file_path}"))
@@ -201,13 +218,43 @@ def _server_download_urls(owner, repo, expected_version, update_source):
     return ordered
 
 
+def download_and_start(root, current_version, version, source, port):
+    """Interactive installs only accept a complete, versioned release with a manifest."""
+    from update_server import _load_files, apply_package
+    if not _parse_version(version) or _parse_version(version) <= _parse_version(current_version):
+        raise ValueError(f"Unexpected release: {version}")
+    # Never overwrite a user's archive or XPI. Zotero checks its own update feed.
+    with tempfile.TemporaryDirectory(prefix="pdf2zh-release-", ignore_cleanup_errors=True) as temp:
+        archive = Path(temp) / "server.zip"
+        # A mirror may have a valid ZIP for the wrong release. Validate each
+        # candidate in a separate directory before touching the installation.
+        def check_package(path):
+            unpacked = tempfile.mkdtemp(dir=temp)
+            with zipfile.ZipFile(path) as package:
+                package.extractall(unpacked)
+            package_root = Path(_locate_server_source(unpacked))
+            if _server_version_from_file(package_root / "server.py") != version:
+                raise ValueError(console_text("下载包与目标版本不符。", "Unexpected version in the download."))
+            _load_files(package_root)
+            return package_root
+
+        package_root = _download_first(_server_download_urls(OWNER, REPO, version, source),
+                                       archive, "Server", validate=check_package)
+        if _server_version_from_file(Path(root) / "server.py") != current_version:
+            raise RuntimeError(console_text("本地 Server 文件已变化。", "Local Server files have changed."))
+        return apply_package(package_root, root, start_port=port, expected_previous=current_version)
+
+
 def perform_update_optimized(root_path, local_version, expected_version=None, update_source="github"):
     print(console_text("🚀 [自动更新] 开始安全同步 Server 源码...", "🚀 Updating Server files…"))
     owner, repo = OWNER, REPO
     project_root = os.path.dirname(root_path)
     exclude_directories = [
         "translated",
+        "hymt-local",
+        "logs",
         "zotero-pdf2zh-next-venv",
+        "zotero-pdf2zh-next-venv.alt",
         "zotero-pdf2zh-venv",
         "zotero-pdf2zh-next-venv.staging",
         "zotero-pdf2zh-venv.staging",
@@ -224,6 +271,7 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
     archive_path = os.path.join(project_root, f"server_{expected_version or 'latest'}.zip")
     stats = {"updated": 0, "new": 0, "preserved": 0, "unchanged": 0}
     updated_files, new_files = [], []
+    managed_update = False
 
     try:
         xpi_urls, xpi_filename = get_xpi_info_from_repo(
@@ -258,12 +306,15 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
                     f"下载的 Server 版本不匹配: expected={expected_version}, got={downloaded_version}"
                 )
             print(console_text(f"  - ✅ 已验证 Server 版本: {downloaded_version or 'unknown'}", f"  - ✅ Verified Server version: {downloaded_version or 'unknown'}"))
-            # zipfile.extractall does not restore Unix executable bits.
-            if os.name != "nt":
-                for name in ("Start-Server.command", "Start-Server.desktop"):
-                    launcher = os.path.join(new_server_path, name)
-                    if os.path.isfile(launcher):
-                        os.chmod(launcher, 0o755)
+            if (Path(new_server_path) / "upgrade-files.json").is_file():
+                from update_server import apply_package
+                managed_update = True
+                apply_package(new_server_path, root_path)
+                shutil.rmtree(backup_path, ignore_errors=True)
+                raise SystemExit(0)
+            # Support older packages that predate the upgrade manifest.
+            from update_server import restore_launcher_permissions
+            restore_launcher_permissions(new_server_path)
             smart_file_sync(
                 new_server_path,
                 root_path,
@@ -273,6 +324,7 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
                 new_files,
                 exclude_dirs=exclude_directories,
             )
+            restore_launcher_permissions(root_path)
             count_preserved_files(
                 new_server_path,
                 root_path,
@@ -282,14 +334,15 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
 
         print(console_text("\n📊 同步统计:", "\n📊 Update summary:"), stats)
         shutil.rmtree(backup_path, ignore_errors=True)
-        if os.path.exists(archive_path):
-            os.remove(archive_path)
         print(console_text("✅ Server 更新完成。请重新启动 server.py。", "✅ Update complete. Restart the Server."))
         raise SystemExit(0)
     except SystemExit:
         raise
     except Exception as exc:
         print(console_text(f"\n❌ 更新失败: {exc}", f"\n❌ Update failed: {exc}"))
+        if managed_update:
+            shutil.rmtree(backup_path, ignore_errors=True)
+            raise SystemExit(1)
         print(console_text("  - 正在从备份回滚...", "  - Restoring the previous version from backup…"))
         try:
             for rel_path in updated_files:
@@ -297,7 +350,7 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
                 target_file = os.path.join(root_path, rel_path)
                 if os.path.exists(backup_file):
                     os.makedirs(os.path.dirname(target_file), exist_ok=True)
-                    shutil.copy2(backup_file, target_file)
+                    _replace_from(backup_file, target_file)
             for rel_path in new_files:
                 target_file = os.path.join(root_path, rel_path)
                 if os.path.exists(target_file):
@@ -308,8 +361,11 @@ def perform_update_optimized(root_path, local_version, expected_version=None, up
             print(console_text(f"  - 💾 备份保留在: {backup_path}", f"  - 💾 Backup saved at {backup_path}"))
         raise SystemExit(1)
     finally:
-        if os.path.exists(archive_path):
-            os.remove(archive_path)
+        try:
+            if os.path.exists(archive_path):
+                os.remove(archive_path)
+        except OSError as exc:
+            print(console_text(f"无法清理更新包：{exc}", f"Could not remove the downloaded archive: {exc}"))
 
 
 def _version_from_json_release(payload):

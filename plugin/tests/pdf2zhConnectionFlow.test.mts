@@ -1,7 +1,10 @@
+import * as omni from "../src/modules/omniPaper.ts";
+import * as quickConfigShortcut from "../src/modules/quickConfigShortcut.ts";
 import { errorDialogSummary } from "../src/modules/errorCatalog.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { locales, messages } from "./pluginMessages.mts";
 import { runInNewContext } from "node:vm";
 import ts from "typescript";
 import * as tableMode from "../src/modules/pdf2zhTableMode.ts";
@@ -40,11 +43,13 @@ function harness(
     get: (url: string) => Promise<unknown>,
     fetchImpl?: (options: RequestInit) => Promise<unknown>,
     glossary?: string,
+    version = "test",
 ) {
     // glossary 参数同时充当「设置里已存的内容」(新流程) 与旧路径 pref 的值:
     // 新流程下 helper 直接读 glossaryCsv pref, 不再触达 readGlossaryFile。
     const alerts: string[] = [];
     const logs: unknown[][] = [];
+    const notices: Array<{ text: string; type: string }> = [];
     let now = 0;
     const selectedItems = [1, 2, 3].map((id) => ({ id }));
     const localFile = { bytes: new Uint8Array(), removed: [] as string[] };
@@ -53,13 +58,19 @@ function harness(
         key: string,
         options?: { args?: Record<string, unknown> },
     ) => `${key}${options?.args ? ` ${JSON.stringify(options.args)}` : ""}`;
+    const prefs: Record<string, unknown> = { glossaryCsv: glossary };
     const dependencies: Record<string, unknown> = {
         "../utils/prefs": {
-            getPref: (key: string) =>
-                key === "glossaryCsv" ? glossary : false,
+            getPref: (key: string) => (key in prefs ? prefs[key] : false),
+            setPref: (key: string, value: unknown) => {
+                prefs[key] = value;
+            },
+            clearPref: (key: string) => {
+                delete prefs[key];
+            },
         },
         "../utils/locale": { getString: translate },
-        "../../package.json": { version: "test" },
+        "../../package.json": { version },
         "./pdf2zhFileProcessor": {
             FileProcessor: {
                 getInstance: () => ({
@@ -85,6 +96,7 @@ function harness(
         "./pdf2zhReferenceSkip": referenceSkip,
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhTitleFormat": titleFormat,
+        "./omniPaper": omni,
         "./wenyiConfig": wenyi,
         "./errorCatalog": {
             errorDialogSummary,
@@ -97,6 +109,7 @@ function harness(
         "./pdf2zhTypes": {
             PDFType: {
                 MONO: "mono",
+                BILINGUAL: "bilingual",
                 DUAL: "dual",
                 MONO_CUT: "mono-cut",
                 DUAL_CUT: "dual-cut",
@@ -141,6 +154,9 @@ function harness(
         PathUtils: { filename: () => "paper.pdf" },
         Date: { now: () => now },
         Zotero: {
+            getMainWindow: () => ({
+                confirm: () => assert.fail("Unexpected confirmation"),
+            }),
             Promise: {
                 delay: async (ms: number) => {
                     now += ms;
@@ -149,6 +165,13 @@ function harness(
         },
         ztoolkit: {
             log: (...args: unknown[]) => logs.push(args),
+            ProgressWindow: class {
+                createLine(line: { text: string; type: string }) {
+                    notices.push(line);
+                    return this;
+                }
+                show() {}
+            },
             getGlobal: (key: string) =>
                 key === "alert"
                     ? (message: string) => alerts.push(message)
@@ -157,6 +180,7 @@ function harness(
     };
     runInNewContext(source, context);
     const helper = context.exports.PDF2zhHelperFactory;
+    const readServerConfig = helper.getServerConfig;
     helper.getServerConfig = () => ({
         serverUrl: "http://localhost:8890/",
         engine: "pdf2zh_next",
@@ -178,9 +202,13 @@ function harness(
         return { fileName: "paper.pdf", base64: "test-pdf" };
     };
     return {
+        context,
         helper,
+        readServerConfig,
+        prefs,
         alerts,
         logs,
+        notices,
         calls,
         handleResponse,
         getActiveLLMApiConfig,
@@ -200,6 +228,29 @@ test("Server off: one popup for a batch, no PDF read or translation POST", async
     assert.equal(alerts.length, 1);
     assert.match(alerts[0], /server-error-unreachable-help/);
     assert.match(alerts[0], /server-error-phase-check/);
+});
+
+test("automatic term extraction is opt-in and only saves results when enabled", () => {
+    const { readServerConfig, prefs } = harness(async () => ({}));
+    runInNewContext(
+        readFileSync(new URL("../addon/prefs.js", import.meta.url), "utf8"),
+        {
+            pref: (key: string, value: unknown) => {
+                prefs[key.replace("__prefsPrefix__.", "")] = value;
+            },
+        },
+    );
+    assert.equal(prefs.disableGlossary, true);
+    assert.equal(prefs.saveGlossary, false);
+    prefs.saveGlossary = true;
+    for (const input of [true, undefined, "", "true", false, "false"]) {
+        prefs.disableGlossary = input;
+        const config = readServerConfig();
+        const optIn = input === false || input === "false";
+        assert.equal(config.disableGlossary, String(!optIn));
+        assert.equal(config.saveGlossary, String(optIn));
+        assert.equal(prefs.saveGlossary, true);
+    }
 });
 
 test("custom glossary is included in translation requests only on a supporting Server", async () => {
@@ -222,6 +273,12 @@ test("custom glossary is included in translation requests only on a supporting S
         },
         "source,target\nattention,注意力\n",
     );
+    connected.prefs.disableGlossary = true;
+    const baseConfig = connected.helper.getServerConfig();
+    connected.helper.getServerConfig = () => ({
+        ...connected.readServerConfig(),
+        ...baseConfig,
+    });
     await connected.helper.processWorker("translate");
     assert.equal(bodies.length, 3);
     assert.equal(connected.calls.health, 1);
@@ -229,6 +286,7 @@ test("custom glossary is included in translation requests only on a supporting S
         // 新流程: glossaryCsv pref 里存的就是选取时读入的内容,
         // 请求体原样携带, 全程不读磁盘。
         assert.equal(body.glossaryCsv, "source,target\nattention,注意力\n");
+        assert.equal(body.disableGlossary, "true");
     }
     bodies.length = 0;
     await connected.helper.processWorker("crop");
@@ -545,6 +603,28 @@ test("repeated polling failures stop waiting and preserve the submitted-task con
     assert.equal(calls.posts, 0);
 });
 
+test("rate limiting stays in progress until the same task delivers its file", async () => {
+    const retryNotice = "SiliconFlowFree HTTP 429 · 120 s";
+    const updates: string[] = [];
+    let polls = 0;
+    const { helper, calls } = harness(async () => {
+        const task =
+            ++polls === 1
+                ? { status: "running", retryNotice, progress: 0 }
+                : { status: "success", finished: true, fileList: ["done.pdf"] };
+        return { status: 200, data: { tasks: [{ taskId: "retry", ...task }] } };
+    });
+    const result = await helper.waitForAcceptedTask(
+        helper.getServerConfig(),
+        "retry",
+        ({ message }: { message: string }) => updates.push(message),
+    );
+    assert.deepEqual(updates, [retryNotice + " engine-retrying"]);
+    assert.equal(result.status, "success");
+    assert.equal(polls, 2);
+    assert.equal(calls.posts, 0);
+});
+
 test("one interrupted poll recovers without losing or resubmitting the task", async () => {
     let checks = 0;
     const { helper, calls } = harness(async () => {
@@ -704,6 +784,66 @@ test("path-only and split history records preserve the actual result filenames a
     ]);
 });
 
+test("Windows output names survive HTTP and import, and reader failures never repeat imports", async () => {
+    const { context, helper, handleResponse } = harness(async () => ({}));
+    const folder = "D:\\zotero-pdf2zh\\server\\translated\\";
+    const files = ["mono", "dual"].map(
+        (type) => "Example 等 - 2019 - Case report.zh-CN." + type + ".pdf",
+    );
+    const requests: string[] = [],
+        imports: string[] = [];
+    const env = context as any;
+    env.fetch = async (url: string) => {
+        requests.push(url);
+        return new Response("%PDF-1.7 test body\n%%EOF");
+    };
+    env.Zotero.File = { getValidFileName: (s: string) => s };
+    env.Zotero.Attachments = {
+        importFromFile: async ({ fileBaseName, file }: any) => {
+            assert.equal(file, "/tmp/transfer.pdf");
+            imports.push(fileBaseName);
+            return { id: imports.length };
+        },
+    };
+    env.Zotero.Reader = {
+        open: async (id: number) => {
+            if (id === 2) throw Error("viewer unavailable");
+        },
+    };
+    helper.getPDFOptions = () => ({ openAfterProcess: true });
+    helper.writeTempPdf = async () => "/tmp/transfer.pdf";
+    const item = { id: 11, isAttachment: () => false, getField: () => "" };
+    const payload = helper.completedTaskPayload(
+        {
+            taskId: "t",
+            status: "完成",
+            fileList: files,
+            filePaths: files.map((f) => folder + f),
+        },
+        "t",
+    );
+    const detail = await handleResponse(
+        payload,
+        item,
+        helper.getServerConfig(),
+    );
+    assert.deepEqual(
+        requests,
+        files.map(
+            (f) =>
+                "http://localhost:8890/translatedFile/" + encodeURIComponent(f),
+        ),
+    );
+    assert.deepEqual(
+        imports,
+        files.map((f) => f.slice(0, -4)),
+    );
+    assert.match(
+        detail,
+        /operation-reader-opened.*"count":1.*operation-reader-failed.*"count":1/,
+    );
+});
+
 test("download retries never repeat Zotero imports or try an unrelated local result", async () => {
     const { helper, localFile } = harness(async () => ({}));
     helper.RETRY_DELAY = 0;
@@ -800,6 +940,327 @@ test("custom provider snapshots replace the selected configuration, including re
     assert.equal(snapshot.configMode, "replace");
     assert.equal(snapshot.apiType, "openai-compatible");
     assert.deepEqual(snapshot.extraData, { one: false, two: 0 });
+});
+
+test("SiliconFlow defaults apply to existing profiles without mutating them or other engines", async () => {
+    const submitted: any[] = [];
+    const { helper } = harness(
+        async () => ({
+            status: 200,
+            data: { ...serverHealth, customServices: true },
+        }),
+        async (options) => {
+            submitted.push(JSON.parse(String(options.body)));
+            return { ok: true, text: async () => '{"status":"success"}' };
+        },
+    );
+    async function send(
+        extraData: object,
+        service = "silicon",
+        engine = "pdf2zh_next",
+        apiType?: string,
+    ) {
+        helper.getActiveLLMApiConfig = () => ({
+            service,
+            apiType,
+            model: "deepseek-ai/DeepSeek-V3.2",
+            extraData,
+        });
+        await helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            {
+                ...helper.getServerConfig(),
+                engine,
+                service,
+                next_service: service,
+            },
+            "translate",
+        );
+        return submitted.pop().llm_api.extraData;
+    }
+    const saved = Object.freeze({ siliconflow_enable_json_mode: "true" });
+    const off = {
+        siliconflow_enable_thinking: "false",
+        siliconflow_send_enable_thinking_param: "true",
+    };
+    assert.deepEqual(await send(saved), { ...saved, ...off });
+    assert.deepEqual(await send({ siliconflow_enable_thinking: "" }), off);
+    assert.deepEqual(await send({ siliconflow_enable_thinking: true }), {
+        ...off,
+        siliconflow_enable_thinking: true,
+    });
+    assert.deepEqual(
+        await send({ siliconflow_send_enable_thinking_param: false }),
+        {
+            ...off,
+            siliconflow_send_enable_thinking_param: false,
+        },
+    );
+    assert.deepEqual(await send(off, "silicon", "pdf2zh"), {});
+    assert.deepEqual(await send({}, "siliconflowfree"), {});
+    assert.deepEqual(
+        await send({}, "siliconflow", "pdf2zh_next", "openai-compatible"),
+        {},
+    );
+});
+
+test("Hybrid incomplete results notify once per document without reporting a failed job", () => {
+    const { helper, notices } = harness(async () => ({}));
+    for (let i = 0; i < 2; i++) {
+        helper.notifyServerWarnings(
+            {
+                warnings: [
+                    "Hybrid Free 有部分请求未取得有效译文，请检查文件中是否有段落保留原文。",
+                ],
+            },
+            helper.getServerConfig(),
+        );
+    }
+    assert.equal(notices.length, 2);
+    assert.ok(
+        notices.every(
+            (n) => n.text === "hybrid-check-result" && n.type === "default",
+        ),
+    );
+});
+
+test("Hybrid Free respects persistent switches across a batch without prompts", async () => {
+    const submitted: any[] = [];
+    const { helper, prefs } = harness(
+        async () => ({
+            status: 200,
+            data: {
+                ...serverHealth,
+                chatProviders: ["hybrid-free"],
+                hybridPool: ["hymt", "glmFlash"],
+            },
+        }),
+        async ({ body }) => {
+            submitted.push(JSON.parse(String(body)));
+            return { ok: true, text: async () => '{"status":"success"}' };
+        },
+    );
+    prefs.poolAskLocal = prefs.poolAskFlash = true;
+    prefs.poolEnableLocal = prefs.poolEnableFlash = true;
+    prefs.hymtQps = 2;
+    prefs.hymtPoolSize = 3;
+    let reads = 0;
+    helper.getActiveLLMApiConfig = (id: string) => {
+        if (id !== "zhipu") return null;
+        reads++;
+        return { apiKey: "fixture" };
+    };
+    const submit = async (fileName: string) => {
+        await helper.sendRequest(
+            { fileName, base64: "fixture" },
+            {
+                ...helper.getServerConfig(),
+                serverUrl: "http://127.0.0.1:8890",
+                engine: "pdf2zh_next",
+                next_service: "hybrid-free",
+                hybridPool: { apiKey: "stale" },
+            },
+            "translate",
+        );
+    };
+    await submit("first.pdf");
+    await submit("second.pdf");
+    prefs.poolEnableFlash = false;
+    await submit("local.pdf");
+    prefs.poolEnableLocal = false;
+    prefs.poolEnableFlash = true;
+    await submit("flash.pdf");
+    prefs.poolEnableFlash = false;
+    await submit("legacy.pdf");
+    assert.deepEqual(
+        submitted.map((body) => body.hybridPool),
+        [
+            {
+                hymt: true,
+                qps: "2",
+                poolSize: "3",
+                glmFlash: true,
+                apiKey: "fixture",
+            },
+            {
+                hymt: true,
+                qps: "2",
+                poolSize: "3",
+                glmFlash: true,
+                apiKey: "fixture",
+            },
+            { hymt: true, qps: "2", poolSize: "3" },
+            { glmFlash: true, apiKey: "fixture" },
+            undefined,
+        ],
+    );
+    assert.equal(reads, 3);
+});
+
+test("Hybrid Free ignores old GLM opt-ins and sends no key or glossary", async () => {
+    for (const enabled of [true, false]) {
+        const submitted: any[] = [];
+        const { helper, prefs } = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    ...serverHealth,
+                    chatProviders: enabled ? ["hybrid-free"] : [],
+                },
+            }),
+            async ({ body }) => {
+                submitted.push(JSON.parse(String(body)));
+                return { ok: true, text: async () => '{"status":"success"}' };
+            },
+        );
+        prefs.hybridUseGLM = true;
+        helper.getActiveLLMApiConfig = (service: string) => {
+            assert.notEqual(service, "zhipu");
+            return null;
+        };
+        const send = helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            {
+                ...helper.getServerConfig(),
+                engine: "pdf2zh_next",
+                next_service: "hybrid-free",
+                llm_api: { apiKey: "private" },
+                glossaryCsv: "hidden",
+            },
+            "translate",
+        );
+        if (!enabled) {
+            await assert.rejects(send, /chat-provider-server-required/);
+            assert.equal(submitted.length, 0);
+        } else {
+            await send;
+            assert.equal(submitted[0].next_service, "hybrid-free");
+            assert.equal(submitted[0].llm_api, undefined);
+            assert.equal(submitted[0].glossaryCsv, undefined);
+            assert.equal(submitted[0].disableGlossary, "true");
+        }
+    }
+});
+
+test("Hy-MT3 warnings remain visible on each successful PDF", () => {
+    const { helper, notices } = harness(async () => ({}));
+    for (let i = 0; i < 2; i++) {
+        helper.notifyServerWarnings(
+            { warnings: ["[HYMT_PARTIAL] Local inference failed"] },
+            helper.getServerConfig(),
+        );
+    }
+    assert.equal(notices.length, 2);
+    assert.ok(
+        notices.every((n) => n.text === "hymt-partial" && n.type === "default"),
+    );
+});
+
+test("Every PDF kept after memory protection has a localized warning", () => {
+    const { helper, notices } = harness(async () => ({}));
+    for (let i = 0; i < 2; i++) {
+        helper.notifyServerWarnings(
+            { warnings: ["[HYMT_MEMORY] Low RAM stopped Hy-MT3. PDF kept."] },
+            helper.getServerConfig(),
+        );
+    }
+    assert.equal(notices.length, 2);
+    assert.ok(
+        notices.every(
+            (n) => n.text === "hymt-partial-memory" && n.type === "default",
+        ),
+    );
+});
+
+test("Local Hy-MT3 checks the Server first, keeps the CSV and never reads a cloud key", async () => {
+    for (const enabled of [true, false]) {
+        const submitted: any[] = [];
+        const { helper, prefs } = harness(
+            async () => ({
+                status: 200,
+                data: {
+                    ...serverHealth,
+                    chatProviders: enabled ? ["hymt-local"] : [],
+                },
+            }),
+            async ({ body }) => {
+                submitted.push(JSON.parse(String(body)));
+                return { ok: true, text: async () => '{"status":"success"}' };
+            },
+        );
+        prefs.hymtQps = 5;
+        prefs.hymtPoolSize = 16;
+        helper.getActiveLLMApiConfig = () => {
+            assert.fail("local jobs must not look up saved API keys");
+        };
+        const send = helper.sendRequest(
+            { fileName: "paper.pdf", base64: "offline-fixture" },
+            {
+                ...helper.getServerConfig(),
+                engine: "pdf2zh_next",
+                next_service: "hymt-local",
+                llm_api: { apiKey: "private" },
+                glossaryCsv: "hidden",
+            },
+            "translate",
+        );
+        if (!enabled) {
+            await assert.rejects(send, /hymt-required/);
+            assert.equal(submitted.length, 0);
+        } else {
+            await send;
+            assert.equal(submitted[0].next_service, "hymt-local");
+            assert.equal(submitted[0].llm_api, undefined);
+            assert.equal(submitted[0].glossaryCsv, "hidden");
+            assert.equal(submitted[0].qps, "5");
+            assert.equal(submitted[0].poolSize, "16");
+            assert.equal(submitted[0].disableGlossary, "true");
+        }
+    }
+});
+
+test("both Bing aliases require the matching Edge hook before upload", async () => {
+    for (const engine of ["pdf2zh_next", "pdf2zh"]) {
+        for (const supported of [false, true]) {
+            const submitted: string[] = [];
+            const next = engine === "pdf2zh_next";
+            const key = next ? "next_service" : "service";
+            const { helper } = harness(
+                async () => ({
+                    status: 200,
+                    data: {
+                        ...serverHealth,
+                        bingEdge: next ? supported : !supported,
+                        bingEdgeLegacy: next ? !supported : supported,
+                    },
+                }),
+                async ({ body }) => {
+                    submitted.push(JSON.parse(String(body))[key]);
+                    return {
+                        ok: true,
+                        text: async () => '{"status":"success"}',
+                    };
+                },
+            );
+            for (const service of ["bing", "bing-edge"]) {
+                const config = {
+                    ...helper.getServerConfig(),
+                    engine,
+                    [key]: service,
+                };
+                const send = helper.sendRequest(
+                    { fileName: "paper.pdf", base64: "offline-fixture" },
+                    config,
+                    "translate",
+                );
+                if (supported) await send;
+                else await assert.rejects(send, /bing-edge-server-required/);
+                assert.equal(config[key], service);
+            }
+            const wire = next ? "bing-edge" : "bing";
+            assert.deepEqual(submitted, supported ? [wire, wire] : []);
+        }
+    }
 });
 
 test("custom providers are blocked before translation on old Servers and submitted to capable ones", async () => {
@@ -974,6 +1435,7 @@ test("multi-file batch suppresses modal alerts on single-file errors and keeps p
         "./pdf2zhReferenceSkip": referenceSkip,
         "./pdf2zhDeepSeekFlash": flash,
         "./pdf2zhTitleFormat": titleFormat,
+        "./omniPaper": omni,
         "./wenyiConfig": wenyi,
         "./errorCatalog": {
             errorDialogSummary,
@@ -984,6 +1446,7 @@ test("multi-file batch suppresses modal alerts on single-file errors and keeps p
         "./pdf2zhTypes": {
             PDFType: {
                 MONO: "mono",
+                BILINGUAL: "bilingual",
                 DUAL: "dual",
                 MONO_CUT: "mono-cut",
                 DUAL_CUT: "dual-cut",
@@ -1249,6 +1712,8 @@ test("preference UI masks credentials, syncs active service, and opens Web Monit
             },
         },
         axios: { default: { get: async () => ({}), post: async () => ({}) } },
+        "./omniPaper": omni,
+        "./quickConfigShortcut": quickConfigShortcut,
         "./wenyiConfig": wenyi,
         "../utils/locale": { getString: (k: string) => k },
         "./pdf2zhGlossary": { readGlossaryFile: async () => "" },
@@ -1299,6 +1764,14 @@ test("preference UI masks credentials, syncs active service, and opens Web Monit
     assert.equal(
         prefExports.maskApiKeyForDisplay("custom_sample_0xyz"),
         "cus****0xyz",
+    );
+
+    prefs.next_service = "bing-edge";
+    prefExports.syncSelectedServiceOnActivate("not-in-menu");
+    assert.equal(prefs.next_service, "bing");
+    assert.equal(
+        elements.get("zotero-prefpane-pdf2zh-next_serviceSelect").value,
+        "bing",
     );
 
     activeApis.set("k1", {
@@ -1448,6 +1921,20 @@ test("progress is monotonic per file and batch, supports details and isolates ca
             taskId,
         });
     update("accepted");
+    popup.updateFile({
+        phase: "running",
+        current: 1,
+        total: 4,
+        fileName: "a",
+        endpoint: "translate",
+        percent: 0,
+        detail: "Hy-MT3 · Downloading model · 35%",
+    });
+    const download = lines.find((line) =>
+        line.text.includes("Downloading model"),
+    );
+    assert.match(download.text, /35%/);
+    assert.doesNotMatch(download.text, /12%/);
     update("running", 80);
     assert.equal(lines.at(-2).progress, 70);
     assert.match(lines.at(-2).text, /70%/);
@@ -1487,4 +1974,1051 @@ test("progress is monotonic per file and batch, supports details and isolates ca
     );
     assert.match(popup.controls.detail.textContent, /effect-none/);
     assert.equal(lines.at(-1).progress, 50);
+});
+
+test("failed translations copy only their own log and keep a fallback when logs are unavailable", async () => {
+    for (const mode of ["ok", "legacy", "wrong-task", "offline"]) {
+        const urls: string[] = [];
+        const { helper, calls } = harness(
+            async (url) => {
+                urls.push(url);
+                if (url.endsWith("/api/tasks"))
+                    return {
+                        status: 200,
+                        data: {
+                            tasks: [
+                                {
+                                    taskId: "task-1",
+                                    status: "failed",
+                                    result: {
+                                        status: "error",
+                                        message: "missing dual",
+                                        config: { apiKey: "private" },
+                                    },
+                                },
+                            ],
+                        },
+                    };
+                if (mode === "offline") throw new Error("unreachable");
+                return {
+                    status: 200,
+                    data: {
+                        status: "success",
+                        taskId: mode === "wrong-task" ? "task-2" : "task-1",
+                        logText:
+                            mode === "legacy"
+                                ? undefined
+                                : "first\n    repeated\n    repeated\nlast",
+                        lines: ["    oldest", "last", "last"],
+                        reportText: "redacted task log",
+                    },
+                };
+            },
+            async () => ({
+                ok: true,
+                text: async () => '{"status":"accepted","taskId":"task-1"}',
+            }),
+        );
+        const config = helper.getServerConfig();
+        const failure = await helper
+            .sendRequest(
+                { fileName: "paper.pdf", base64: "fixture" },
+                config,
+                "compare",
+            )
+            .catch((error: Error) => error);
+        assert.equal(failure.message, "missing dual");
+        const copied = await helper.taskCopyText(
+            config.serverUrl,
+            failure,
+            "paper.pdf",
+            failure.message,
+        );
+        if (mode === "ok") {
+            assert.equal(copied, "first\n    repeated\n    repeated\nlast");
+        } else if (mode === "legacy") {
+            assert.match(
+                copied,
+                /dialog-log-partial.*\n {4}oldest\nlast\nlast$/,
+            );
+        } else {
+            assert.match(copied, /dialog-log-unavailable/);
+            assert.match(copied, /missing dual/);
+            assert.match(copied, /Task ID: task-1/);
+            assert.doesNotMatch(copied, /oldest/);
+        }
+        assert.doesNotMatch(copied, /private|redacted task log/);
+        assert.equal(calls.posts, 1);
+        assert.equal(
+            urls.at(-1),
+            "http://localhost:8890/api/task/task-1/log?full=1&lang=en",
+        );
+    }
+});
+
+test("component status separates old Server features from engine readiness", async () => {
+    const url = "http://localhost:8890";
+    const check = (data: object) =>
+        serverErrors.probeServerHealth(url, async () => ({
+            status: 200,
+            data: {
+                ...serverHealth,
+                message: "PDF2zh Server is running",
+                ...data,
+            },
+        }));
+    const old = await check({});
+    assert.equal(
+        serverErrors.componentStatus(old, "4.3.3", "bing").hint,
+        "components-mismatch",
+    );
+    assert.equal(
+        serverErrors.componentStatus(old, "4.3.3", "hybrid-free").hint,
+        "components-unsupported",
+    );
+    for (const [state, key] of [
+        ["ready", "components-ready"],
+        ["warmup-error", "components-assets"],
+        ["environment-error", "components-dependency"],
+        ["checking", "components-checking"],
+        ["assets", "components-preparing"],
+        ["layout", "components-layout"],
+        ["layout-error", "components-layout-error"],
+        ["constructor", "components-unknown"],
+    ]) {
+        const health = await check({
+            version: "4.3.3",
+            chatProviders: ["hybrid-free"],
+            nextRuntime: {
+                state,
+                pdf2zhNext: "2.10.2",
+                babeldoc: "0.8.2",
+                path: "private",
+            },
+        });
+        const info = serverErrors.componentStatus(
+            health,
+            "4.3.3",
+            "hybrid-free",
+        );
+        assert.equal(info.hint, "");
+        assert.equal(info.state, key);
+        assert.equal(info.versions.babel, "0.8.2");
+        assert.ok(!JSON.stringify(health).includes("private"));
+    }
+});
+
+test("4.3.2 diagnostics supply installed versions without copying logs or claiming warmup passed", async () => {
+    const health = { serverUrl: "http://localhost:8890", version: "4.3.2" };
+    const data = {
+        status: "success",
+        system: { serverVersion: "4.3.2" },
+        engines: [
+            { engine: "pdf2zh", versions: { BabelDOC: "0.6.0" } },
+            {
+                engine: "pdf2zh_next",
+                versions: {
+                    "pdf2zh-next": "2.10.2",
+                    BabelDOC: "0.8.2",
+                    secret: "private",
+                },
+            },
+        ],
+        reportText: "private",
+        logTail: ["private"],
+    };
+    const read = (body: unknown) =>
+        serverErrors.readLegacyComponents(health, async (url) => {
+            assert.equal(url, health.serverUrl + "/api/doctor");
+            return { status: 200, data: body };
+        });
+    const result = await read(data);
+    assert.deepEqual(result.nextRuntime, {
+        state: "detected",
+        pdf2zhNext: "2.10.2",
+        babeldoc: "0.8.2",
+    });
+    const info = serverErrors.componentStatus(result, "4.3.3", "hybrid-free");
+    assert.equal(info.hint, "components-unsupported");
+    assert.equal(info.state, "components-detected");
+    assert.ok(!JSON.stringify(result).includes("private"));
+    assert.equal(
+        await read({ ...data, system: { serverVersion: "4.3.1" } }),
+        health,
+    );
+    assert.equal(
+        await read({
+            ...data,
+            engines: [
+                {
+                    engine: "pdf2zh_next",
+                    versions: { BabelDOC: "secret/path" },
+                },
+            ],
+        }),
+        health,
+    );
+    assert.equal(
+        await serverErrors.readLegacyComponents(health, async () => {
+            throw Error("timeout");
+        }),
+        health,
+    );
+    let calls = 0;
+    await serverErrors.readLegacyComponents(
+        { ...health, nextRuntime: { state: "checking" } },
+        async () => {
+            calls++;
+            return { status: 500, data: null };
+        },
+    );
+    assert.equal(calls, 0);
+});
+
+test("the changelog, upgrade links and Server notices are localized", () => {
+    const pane = readFileSync(
+        new URL("../addon/content/preferences.xhtml", import.meta.url),
+        "utf8",
+    );
+    const section = pane
+        .split('id="zotero-prefpane-__addonRef__-changelog"')[1]
+        .split("</html:details>")[0];
+    assert.match(section, /zotero-pdf2zh#update"/);
+    assert.match(section, /zotero-pdf2zh\/releases"/);
+    for (const locale of locales) {
+        const labels = messages(locale, "preferences");
+        for (const [, id] of section.matchAll(/data-l10n-id="([^"]+)"/g)) {
+            assert.ok(labels.get(id), locale + " missing " + id);
+        }
+        const notices = messages(locale);
+        for (const key of [
+            "components-prompt-upgrade",
+            "components-transition",
+            "components-update-remote",
+        ]) {
+            assert.ok(notices.get(key), locale + " missing " + key);
+        }
+    }
+});
+
+test("Server update guidance follows launcher support and compares releases numerically", () => {
+    const local = "http://127.0.0.1:8890";
+    const hint = (version: unknown) =>
+        serverErrors.serverUpdateHint(local, version, "4.3.5");
+    for (const version of [
+        "4.1.8",
+        "4.2.0",
+        "4.2.1",
+        "4.3.0",
+        "4.3.1",
+        "4.3.2",
+    ]) {
+        assert.equal(hint(version), "components-transition");
+    }
+    for (const version of ["4.3.3", "4.3.4", "v4.3.4"]) {
+        assert.equal(hint(version), "components-prompt-upgrade");
+    }
+    assert.equal(
+        serverErrors.serverUpdateHint("https://example.org", "4.3.3", "4.3.5"),
+        "components-update-remote",
+    );
+    for (const version of [
+        "4.3.5",
+        "4.3.10",
+        "5.0.0",
+        "dev",
+        "4.3.3-beta",
+        undefined,
+    ]) {
+        assert.equal(hint(version), "");
+    }
+    assert.equal(
+        serverErrors.serverUpdateHint(local, "4.3.5", "4.3.10"),
+        "components-prompt-upgrade",
+    );
+});
+
+test("a plugin-only upgrade sends one nonblocking notice across batches", async () => {
+    for (const version of ["4.3.4", "4.3.5", "4.3.10"]) {
+        const { helper, calls, notices, alerts } = harness(
+            async () => ({ status: 200, data: { ...serverHealth, version } }),
+            undefined,
+            undefined,
+            "4.3.5",
+        );
+        await helper.processWorker("translate");
+        await helper.processWorker("translate");
+        assert.equal(calls.batch, 2);
+        assert.equal(alerts.length, 0);
+        assert.deepEqual(
+            notices.map((line) => line.text),
+            version === "4.3.4" ? ["components-prompt-upgrade"] : [],
+        );
+    }
+});
+
+test("OpenAI-compatible requests with a blank model never upload the PDF", async () => {
+    let calls = 0;
+    const { helper } = harness(
+        async () => ({}),
+        async () => {
+            calls++;
+            throw new Error("unexpected upload");
+        },
+    );
+    for (const service of ["openailiked", "openaicompatible", "My Gateway"]) {
+        helper.getActiveLLMApiConfig = () => ({
+            service,
+            model: "   ",
+            apiType: service === "My Gateway" ? "openai-compatible" : undefined,
+        });
+        await assert.rejects(
+            helper.sendRequest(
+                { fileName: "paper.pdf", base64: "fixture" },
+                {
+                    ...helper.getServerConfig(),
+                    engine: "pdf2zh_next",
+                    next_service: service,
+                },
+                "crop-compare",
+            ),
+            /engine-API_MODEL_REQUIRED/,
+        );
+    }
+    assert.equal(calls, 0);
+});
+
+test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a native PDF", async (t) => {
+    const {
+        context,
+        helper,
+        prefs,
+        readServerConfig,
+        apis,
+        selectedItems,
+        calls,
+        alerts,
+        logs,
+        localFile,
+    } = harness(
+        async () => assert.fail("no PDF server probe"),
+        undefined,
+        "enabled",
+    );
+    Object.assign(prefs, {
+        engine: "pdf2zh_next",
+        next_service: "openailiked",
+        targetLang: "zh-CN",
+    });
+    const parent = {
+        id: 11,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (key: string) =>
+            key === "DOI" ? "10.48550/arXiv.1706.03762v3" : "",
+        getAttachments: () => [],
+    };
+    selectedItems.splice(0, 3, parent, {
+        id: 12,
+        parentItemID: 11,
+        isRegularItem: () => false,
+        isAttachment: () => true,
+    });
+    const pair = { token: "a".repeat(43), proof: "b".repeat(43) };
+    Object.assign(context, { _globalThis: { omniHome: "/test" } });
+    Object.assign(context.Zotero, {
+        Items: { get: () => parent },
+        getMainWindow: () => globalThis,
+    });
+    Object.assign(context.PathUtils, {
+        join: (...args: string[]) => args.join("/"),
+    });
+    Object.assign(context.IOUtils, { readJSON: async () => pair });
+    apis.set("sample", {
+        activate: true,
+        service: "openailiked",
+        apiKey: "fixture-key",
+        apiUrl: "https://example.test/v1",
+        model: "test",
+    });
+    helper.getServerConfig = readServerConfig;
+    const imports: any[] = [];
+    helper.writeTempPdf = async (bytes: Uint8Array) => {
+        assert.equal(bytes[0], 37);
+        return "/test/temp.pdf";
+    };
+    helper.addAttachment = async (p: any) => {
+        imports.push(p);
+        return true;
+    };
+    let requests = 0,
+        job = "";
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, options: RequestInit) => {
+            requests++;
+            assert.ok(url.startsWith(omni.OMNI_URL + "/"));
+            assert.equal(options.redirect, "error");
+            const data = JSON.parse(String(options.body || "{}"));
+            if (url.endsWith("/session"))
+                return Response.json({ proof: pair.proof });
+            if (url.endsWith("/preview")) {
+                assert.deepEqual(data, { arxiv: "1706.03762v3" });
+                return Response.json({ ticket: "d".repeat(40), passages: 12 });
+            }
+            if (url.endsWith("/translate")) {
+                assert.equal(data.api.apiKey, "fixture-key");
+                assert.equal(data.bilingual, prefs.omniBilingual === true);
+                assert.equal(data.limit, 0);
+                assert.equal(data.target, "zh-CN");
+                assert.equal(data.background, true);
+                job = data.job;
+                assert.match(job, /^[a-f0-9]{40}$/);
+                return Response.json({ job, running: true }, { status: 202 });
+            }
+            if (url.endsWith("/result")) {
+                assert.equal(data.job, job);
+                assert.ok(Object.values(prefs).includes(job));
+                return Response.json({
+                    job,
+                    state: "complete",
+                    bilingual: prefs.omniBilingual === true,
+                    done: 12,
+                    total: 12,
+                    issues: {},
+                    files: {
+                        pdf:
+                            "/paper/files/" +
+                            "e".repeat(32) +
+                            "/translated.pdf",
+                    },
+                });
+            }
+            return new Response("%PDF-1.4\n%%EOF");
+        },
+    );
+    await helper.processWorker("translate", true);
+    assert.deepEqual(alerts, []);
+    assert.equal(requests, 5);
+    assert.ok(!Object.values(prefs).includes(job));
+    assert.equal(imports.length, 1);
+    assert.equal(imports[0].item, parent);
+    assert.equal(imports[0].service, "openailiked");
+    assert.deepEqual(localFile.removed, ["/test/temp.pdf"]);
+    assert.equal(calls.files, 0);
+    assert.equal(prefs.engine, "pdf2zh_next");
+    assert.ok(!JSON.stringify(logs).includes("fixture-key"));
+    assert.equal(imports[0].type, "mono");
+    prefs.omniBilingual = true;
+    await helper.processWorker("translate", true);
+    assert.equal(imports[1].type, "bilingual");
+    assert.match(imports[1].fileName, /\.bilingual\.pdf$/);
+});
+
+test("OmniPaper distinguishes legacy and disabled servers before sending credentials", async () => {
+    for (const [extra, message] of [
+        [{}, "omni-update-server"],
+        [
+            { omniPaper: false, omniPaperStatus: "local-only" },
+            "omni-local-only",
+        ],
+    ] as const) {
+        const { helper, calls } = harness(async () => ({
+            status: 200,
+            data: { ...serverHealth, version: "4.3.6", ...extra },
+        }));
+        assert.match(
+            (await helper.omniConnectionError()).message,
+            new RegExp(message),
+        );
+        assert.equal(calls.posts, 0);
+    }
+});
+
+test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual routing, Wenyi auto-resolution, and /paper workbench links", async (t) => {
+    // 1. showActionableErrorDialog opens /paper#<job> with dialog-open-omni label and rejects unsafe custom URLs
+    const openedUrls: string[] = [];
+    const seenLabels: string[] = [];
+    const promptMock = {
+        BUTTON_POS_0: 1,
+        BUTTON_POS_1: 256,
+        BUTTON_POS_2: 65536,
+        BUTTON_TITLE_IS_STRING: 127,
+        confirmEx: (
+            _parent: unknown,
+            _title: string,
+            _msg: string,
+            _flags: number,
+            _b0: string | null,
+            b1: string | null,
+        ) => {
+            seenLabels.push(String(b1));
+            return 1; // Click openWebLabel
+        },
+    };
+    const jobHash = "a".repeat(40);
+    assert.equal(
+        serverErrors.showActionableErrorDialog({
+            text: (k) => k,
+            message: "omni-compile",
+            serverUrl: "http://127.0.0.1:8890",
+            webUrl: `http://127.0.0.1:8890/paper#${jobHash}`,
+            openWebLabel: "dialog-open-omni",
+            promptService: promptMock,
+            openUrl: (u) => openedUrls.push(u),
+        }),
+        "open-web",
+    );
+    assert.deepEqual(seenLabels, ["dialog-open-omni"]);
+    assert.deepEqual(openedUrls, [`http://127.0.0.1:8890/paper#${jobHash}`]);
+
+    // Unsafe custom webUrl falls back to 2-button dialog (Close + Copy) without calling openUrl
+    const copied: string[] = [];
+    assert.equal(
+        serverErrors.showActionableErrorDialog({
+            text: (k) => k,
+            message: "unsafe",
+            webUrl: "javascript:alert(1)",
+            promptService: promptMock,
+            openUrl: (u) => openedUrls.push(u),
+            copyToClipboard: (s) => copied.push(s),
+        }),
+        "copy",
+    );
+    assert.equal(openedUrls.length, 1);
+    assert.deepEqual(copied, ["unsafe"]);
+
+    // 2. JobProgressPopup monitor button launches /paper on unified port 8890 for omni_paper tasks
+    const monitorOpened: string[] = [];
+    const createdButtons: any[] = [];
+    const box = {
+        ownerDocument: {
+            createElementNS(_: string, tag: string) {
+                const el: any = {
+                    style: {},
+                    setAttribute() {},
+                    appendChild() {},
+                    append() {},
+                    addEventListener(ev: string, cb: any) {
+                        if (ev === "click") el.onClick = cb;
+                    },
+                };
+                if (tag === "button") createdButtons.push(el);
+                return el;
+            },
+        },
+        ownerGlobal: { addEventListener() {}, sizeToContent() {} },
+        parentNode: { insertBefore() {} },
+    };
+    class PopupDouble {
+        lines: any[] = [];
+        createLine() {
+            this.lines.push({ _hbox: box });
+        }
+        changeLine() {}
+        show() {}
+    }
+    const popupExports: any = {};
+    runInNewContext(source + "\nexports.Popup = JobProgressPopup;", {
+        exports: popupExports,
+        require: () => ({
+            getPref: () => true,
+            getString: (k: string) => k,
+        }),
+        ztoolkit: { ProgressWindow: PopupDouble, log() {} },
+        Zotero: {
+            locale: "en-US",
+            launchURL: (u: string) => monitorOpened.push(u),
+        },
+    });
+    popupExports.Popup.open(
+        ["arXiv-2401.12345.zh-CN.mono.pdf"],
+        ["http://127.0.0.1:8890"],
+        ["omni_paper"],
+    );
+    const monitorBtn = createdButtons.find(
+        (b) => b.textContent === "progress-monitor",
+    );
+    assert.ok(monitorBtn);
+    monitorBtn.onClick();
+    assert.deepEqual(monitorOpened, ["http://127.0.0.1:8890/paper"]);
+
+    // 3. Non-arXiv fallback, crop/compare routing under omni_paper, and Wenyi DeepSeek auto-resolution
+    let submittedTasks: any[] = [];
+    const {
+        context,
+        helper,
+        prefs,
+        readServerConfig,
+        validatePDFAttachment,
+        apis,
+        selectedItems,
+        alerts,
+    } = harness(async () => ({
+        status: 200,
+        data: {
+            ...serverHealth,
+            version: "4.3.6",
+            supportsGlossaryUpload: true,
+        },
+    }));
+    helper.getServerConfig = readServerConfig;
+    helper.validatePDFAttachment = validatePDFAttachment;
+    helper.getFileType = attachmentUtils.classifyPDFFileName;
+    Object.assign(context.PathUtils, {
+        filename: (p: string) => p.split("/").pop() || "",
+    });
+    Object.assign(context.IOUtils, {
+        exists: async () => true,
+    });
+
+    // Intercept runBatch to inspect constructed tasks while running full preflight
+    const origRunBatch = helper.runBatch.bind(helper);
+    helper.runBatch = async (tasks: any[], serverUrl: string) => {
+        submittedTasks = tasks.map((tk) => ({
+            fileName: tk.fileName,
+            endpoint: tk.endpoint,
+            engine: tk.config.engine,
+            mono: tk.config.mono,
+            noMono: tk.config.noMono,
+            targetLang: tk.config.targetLang,
+            omniService: tk.config.omniService,
+            itemId: tk.item.id,
+        }));
+        await origRunBatch(tasks, serverUrl);
+    };
+
+    const translatedSibling = {
+        id: 201,
+        parentItemID: 200,
+        attachmentContentType: "application/pdf",
+        attachmentFilename: "paper.zh-CN.mono.pdf",
+        isRegularItem: () => false,
+        isAttachment: () => true,
+        getField: () => "paper.zh-CN.mono.pdf",
+        getFilePath: () => "/tmp/paper.zh-CN.mono.pdf",
+    };
+    const originalPdf = {
+        id: 202,
+        parentItemID: 200,
+        attachmentContentType: "application/pdf",
+        attachmentFilename: "ieee_conference_paper.pdf",
+        isRegularItem: () => false,
+        isAttachment: () => true,
+        getField: () => "ieee_conference_paper.pdf",
+        getFilePath: () => "/tmp/ieee_conference_paper.pdf",
+    };
+    const nonArxivParent = {
+        id: 200,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (k: string) => (k === "title" ? "IEEE Non-arXiv Study" : ""),
+        getAttachments: () => [201, 202],
+        getBestAttachment: async () => translatedSibling,
+    };
+
+    const promptsSeen: string[] = [];
+    const confirmsSeen: string[] = [];
+    let confirmAnswer = true;
+    Object.assign(context.Zotero, {
+        Items: {
+            get: (id: number) =>
+                id === 200
+                    ? nonArxivParent
+                    : id === 201
+                      ? translatedSibling
+                      : id === 202
+                        ? originalPdf
+                        : null,
+        },
+        getMainWindow: () => ({
+            prompt: (msg: string) => {
+                promptsSeen.push(msg);
+                return confirmAnswer ? "PDF" : null; // Explicit choice; Cancel does nothing
+            },
+            confirm: (msg: string) => {
+                confirmsSeen.push(msg);
+                return confirmAnswer;
+            },
+        }),
+    });
+
+    Object.assign(prefs, {
+        new_serverip: "http://localhost:8890",
+        engine: "omni_paper",
+        omniService: "hymt-local",
+        next_service: "siliconflowfree",
+        targetLang: "zh-CN",
+        mono: false,
+        dual: false,
+        noMono: true,
+    });
+    selectedItems.splice(0, selectedItems.length, nonArxivParent as any);
+
+    await helper.processWorker("translate", false);
+    assert.deepEqual(alerts, []);
+    assert.equal(promptsSeen.length, 1);
+    assert.match(promptsSeen[0], /omni-no-arxiv/);
+    assert.match(promptsSeen[0], /omni-no-arxiv-pdf-hint/);
+    assert.equal(confirmsSeen.length, 0);
+
+    assert.equal(submittedTasks.length, 1);
+    assert.deepEqual(submittedTasks[0], {
+        fileName: "ieee_conference_paper.pdf",
+        endpoint: "translate",
+        engine: "pdf2zh_next",
+        mono: "true", // Auto-enabled because both mono & dual were false!
+        noMono: "false", // Cleared so noMono cannot suppress the fallback mono PDF!
+        targetLang: "zh-CN",
+        omniService: undefined,
+        itemId: 202, // Found original PDF even though getBestAttachment returned .mono.pdf!
+    });
+    assert.equal(prefs.engine, "omni_paper"); // Saved engine preference untouched!
+
+    // Standalone top-level PDF attachment (no parentItemID) also falls back cleanly without self-deduplication drop
+    submittedTasks = [];
+    promptsSeen.length = 0;
+    confirmsSeen.length = 0;
+    const standalonePdf = {
+        id: 250,
+        parentItemID: undefined,
+        attachmentContentType: "application/pdf",
+        attachmentFilename: "standalone_local_report.pdf",
+        isRegularItem: () => false,
+        isAttachment: () => true,
+        getField: (k: string) =>
+            k === "title" ? "standalone_local_report.pdf" : "",
+        getFilePath: () => "/tmp/standalone_local_report.pdf",
+    };
+    selectedItems.splice(0, selectedItems.length, standalonePdf as any);
+    await helper.processWorker("translate", false);
+    assert.equal(promptsSeen.length, 1);
+    assert.equal(confirmsSeen.length, 0);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].fileName, "standalone_local_report.pdf");
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(submittedTasks[0].itemId, 250);
+
+    // Cropping an OmniPaper mono PDF while engine === "omni_paper" routes directly via pdf2zh_next without prompts
+    submittedTasks = [];
+    confirmsSeen.length = 0;
+    selectedItems.splice(0, selectedItems.length, translatedSibling as any);
+    await helper.processWorker("crop", false);
+    assert.deepEqual(alerts, []);
+    assert.equal(confirmsSeen.length, 0);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].endpoint, "crop");
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(prefs.engine, "omni_paper");
+
+    // Bilingual compare while engine === "omni_paper" (even with targetLang="ru" outside OmniPaper's supported targets!)
+    // preserves raw targetLang="ru" instead of blanking it via omniTarget("ru") -> ""
+    submittedTasks = [];
+    confirmsSeen.length = 0;
+    prefs.targetLang = "ru";
+    selectedItems.splice(0, selectedItems.length, originalPdf as any);
+    confirmAnswer = false;
+    await helper.processWorker("compare", false);
+    assert.equal(confirmsSeen.length, 1);
+    assert.match(confirmsSeen[0], /omni-bilingual-fallback/);
+    assert.equal(submittedTasks.length, 0);
+
+    confirmAnswer = true;
+    await helper.processWorker("compare", false);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].endpoint, "compare");
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(submittedTasks[0].targetLang, "ru");
+    assert.equal(prefs.engine, "omni_paper");
+
+    // Translate while engine === "omni_paper" and targetLang="ru" offers 1-click pdf2zh_next fallback when local PDF exists,
+    // and alerts omni-target when no local PDF attachment exists
+    submittedTasks = [];
+    confirmsSeen.length = 0;
+    selectedItems.splice(0, selectedItems.length, nonArxivParent as any);
+    await helper.processWorker("translate", false);
+    assert.deepEqual(alerts, []);
+    assert.equal(confirmsSeen.length, 1);
+    assert.match(confirmsSeen[0], /omni-target/);
+    assert.match(confirmsSeen[0], /omni-fallback-pdf2zh/);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].engine, "pdf2zh_next");
+    assert.equal(submittedTasks[0].targetLang, "ru");
+    assert.equal(submittedTasks[0].mono, "true");
+    assert.equal(submittedTasks[0].noMono, "false");
+    assert.equal(submittedTasks[0].itemId, 202);
+
+    const metadataOnlyArxiv = {
+        id: 299,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (k: string) =>
+            k === "DOI" ? "10.48550/arXiv.2401.12345" : "",
+        getAttachments: () => [],
+        getBestAttachment: async () => null,
+    };
+    selectedItems.splice(0, selectedItems.length, metadataOnlyArxiv as any);
+    await helper.processWorker("translate", false);
+    assert.deepEqual(alerts, ["omni-target"]);
+    alerts.length = 0;
+
+    // Wenyi user with multiple active profiles (deepseek + zhipu) right-clicking "Translate arXiv paper with OmniPaper" auto-picks deepseek
+    submittedTasks = [];
+    apis.set("ds", {
+        key: "ds",
+        activate: true,
+        service: "deepseek",
+        apiKey: "sk-ds",
+        apiUrl: "https://api.deepseek.com/v1",
+        model: "deepseek-v4-flash",
+    });
+    apis.set("zp", {
+        key: "zp",
+        activate: true,
+        service: "zhipu",
+        apiKey: "sk-zp",
+        apiUrl: "https://open.bigmodel.cn/api/paas/v4",
+        model: "glm-4.7-flash",
+    });
+    Object.assign(prefs, {
+        engine: "wenyi",
+        omniService: "",
+        next_service: "siliconflowfree",
+        service: "bing",
+        targetLang: "zh-CN",
+    });
+    const arxivPaper = {
+        id: 300,
+        isRegularItem: () => true,
+        isAttachment: () => false,
+        getField: (k: string) =>
+            k === "DOI" ? "10.48550/arXiv.2401.12345" : "",
+        getAttachments: () => [],
+    };
+    const pair = { token: "a".repeat(43), proof: "b".repeat(43), port: 8890 };
+    Object.assign(context, { _globalThis: { omniHome: "/test" } });
+    Object.assign(context.PathUtils, {
+        join: (...args: string[]) => args.join("/"),
+    });
+    Object.assign(context.IOUtils, { readJSON: async () => pair });
+    t.mock.method(globalThis, "fetch", async () =>
+        Response.json({ proof: pair.proof }),
+    );
+    selectedItems.splice(0, selectedItems.length, arxivPaper as any);
+    await helper.processWorker("translate", true);
+    assert.deepEqual(alerts, []);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].engine, "omni_paper");
+    assert.equal(submittedTasks[0].omniService, "deepseek");
+    assert.equal(prefs.engine, "wenyi");
+});
+
+test("pdf2zh_next prefers verified arXiv source per PDF, without changing the saved service or retrying a submitted translation", async (t) => {
+    let available = true;
+    const { context, helper, prefs, apis, selectedItems, calls, alerts } =
+        harness(
+            async () => ({
+                status: 200,
+                data: {
+                    ...serverHealth,
+                    version: "4.4.0",
+                    omniPaper: available,
+                    supportsGlossaryUpload: true,
+                },
+            }),
+            undefined,
+            "source,target\na,b",
+        );
+    Object.assign(prefs, {
+        engine: "pdf2zh_next",
+        omniBilingual: true,
+        omniService: "deepseek",
+    });
+    const config = {
+        ...helper.getServerConfig(),
+        targetLang: "zh-CN",
+        next_service: "openailiked",
+        skipLastPages: "0",
+        ocr: "false",
+    };
+    helper.getServerConfig = () => ({ ...config });
+    const pair = { token: "a".repeat(43), proof: "b".repeat(43), port: 8890 };
+    Object.assign(context, { URL, _globalThis: { omniHome: "/test" } });
+    const parent = {
+        id: 100,
+        key: "P",
+        libraryID: 1,
+        getField: (key: string) =>
+            key === "DOI" ? "10.48550/arXiv.1706.03762v3" : "",
+    };
+    Object.assign(context.Zotero, {
+        Items: { get: () => parent },
+        getMainWindow: () => globalThis,
+    });
+    Object.assign(context.PathUtils, {
+        join: (...args: string[]) => args.join("/"),
+    });
+    Object.assign(context.IOUtils, { readJSON: async () => pair });
+    const pdf = {
+        id: 11,
+        parentItemID: 100,
+        isAttachment: () => true,
+        attachmentContentType: "application/pdf",
+    };
+    selectedItems.splice(0, 3, pdf);
+    for (const service of ["openailiked", "deepseek"])
+        apis.set(service, {
+            service,
+            activate: true,
+            apiKey: service,
+            apiUrl: "https://example.test/v1",
+            model: "test",
+        });
+    const imports: any[] = [];
+    helper.writeTempPdf = async () => "/test/temp.pdf";
+    helper.addAttachment = async (p: any) => {
+        imports.push(p);
+        return true;
+    };
+    const uploads: string[] = [];
+    helper.sendRequest = async (_: any, cfg: any) => {
+        uploads.push(cfg.next_service);
+        return { fileList: ["out.pdf"] };
+    };
+    let mode = "success",
+        job = "";
+    const requests: string[] = [];
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, options: RequestInit) => {
+            const action = url.split("/").pop()!;
+            requests.push(action);
+            const data = JSON.parse(String(options.body || "{}"));
+            if (action === "session")
+                return Response.json({ proof: pair.proof, nextServices: true });
+            if (action === "preview") {
+                assert.deepEqual(data, { arxiv: "1706.03762v3" });
+                if (mode === "timeout") throw new Error("network");
+                if (mode === "pdf")
+                    return Response.json(
+                        { error: "paper_pdf_only" },
+                        { status: 400 },
+                    );
+                return Response.json({
+                    ticket: "d".repeat(40),
+                    native: mode !== "no-source",
+                    roots: mode === "roots" ? ["a.tex", "b.tex"] : undefined,
+                    passages: 12,
+                });
+            }
+            if (action === "translate") {
+                if (config.next_service === "hybrid-free") {
+                    assert.equal(data.api.apiKey, "");
+                    assert.equal(data.api.service, "hybrid-free");
+                } else assert.equal(data.api.apiKey, "openailiked");
+                assert.equal(data.bilingual, true);
+                job = data.job;
+                if (mode === "rejected")
+                    return Response.json({ error: "api" }, { status: 422 });
+                return Response.json({ job, running: true }, { status: 202 });
+            }
+            if (action === "result" && mode === "rejected")
+                return Response.json({ error: "missing" }, { status: 404 });
+            if (action === "result")
+                return Response.json({
+                    job,
+                    state: "complete",
+                    done: 12,
+                    total: 12,
+                    bilingual: true,
+                    issues: {},
+                    files: {
+                        pdf:
+                            "/paper/files/" +
+                            "e".repeat(32) +
+                            "/translated.pdf",
+                    },
+                });
+            return new Response("%PDF-1.4\n%%EOF");
+        },
+    );
+    await helper.processWorker("translate");
+    assert.deepEqual(requests, []);
+    prefs.preferOmniPaper = true;
+    available = false;
+    await helper.processWorker("translate");
+    available = true;
+    config.next_service = "hybrid-free";
+    await helper.processWorker("translate");
+    assert.deepEqual(requests, [
+        "session",
+        "preview",
+        "translate",
+        "result",
+        "translated.pdf",
+    ]);
+    requests.length = 0;
+    config.next_service = "openailiked";
+    await helper.processWorker("compare");
+    pair.port = 8891;
+    await helper.processWorker("translate");
+    pair.port = 8890;
+    assert.deepEqual(requests, []);
+    assert.deepEqual(uploads, [
+        "openailiked",
+        "openailiked",
+        "openailiked",
+        "openailiked",
+    ]);
+    const plainCount = uploads.length;
+    config.ocr = "true";
+    await helper.processWorker("translate");
+    config.ocr = "false";
+    config.skipLastPages = "2";
+    await helper.processWorker("translate");
+    config.skipLastPages = "0";
+    const originalField = parent.getField;
+    parent.getField = (key) =>
+        key === "url" ? "https://arxiv.org/abs/2401.01234" : originalField(key);
+    await helper.processWorker("translate");
+    parent.getField = originalField;
+    assert.deepEqual(requests, []);
+    assert.equal(uploads.length, plainCount + 3);
+    for (mode of ["pdf", "timeout", "no-source", "roots"]) {
+        requests.length = 0;
+        const before = uploads.length;
+        await helper.processWorker("translate");
+        assert.deepEqual(requests, ["session", "preview"]);
+        assert.equal(uploads.length, before + 1);
+    }
+    requests.length = 0;
+    mode = "success";
+    selectedItems.push({
+        id: 12,
+        isAttachment: () => true,
+        getField: () => "",
+    } as any);
+    const before = calls.files;
+    await helper.processWorker("translate");
+    assert.deepEqual(requests, [
+        "session",
+        "preview",
+        "translate",
+        "result",
+        "translated.pdf",
+    ]);
+    assert.equal(calls.files, before + 1);
+    assert.equal(imports[0].item, parent);
+    assert.equal(imports[0].fileName, "arXiv-1706.03762v3.zh-CN.bilingual.pdf");
+    assert.equal(prefs.engine, "pdf2zh_next");
+    assert.deepEqual(alerts, []);
+    selectedItems.pop();
+    mode = "rejected";
+    requests.length = 0;
+    await assert.rejects(helper.processWorker("translate"));
+    assert.deepEqual(requests, ["session", "preview", "translate", "result"]);
+    assert.equal(alerts.length, 1);
+    assert.equal(calls.files, before + 1);
 });

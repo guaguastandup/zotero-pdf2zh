@@ -28,27 +28,15 @@ def main() -> None:
     ):
         raise SystemExit("The plugin launcher requires a valid current HTTP(S) bridge URL")
     try:
-        try:
-            from wenyi_core.formats.pdf_bridge.connection import (
-                BridgeConnection, resolve_connection, use_bridge_connection,
-            )
-        except ModuleNotFoundError as error:
-            # Older installs expose the same API outside the formats package.
-            if error.name not in {
-                "wenyi_core.formats",
-                "wenyi_core.formats.pdf_bridge",
-                "wenyi_core.formats.pdf_bridge.connection",
-            }:
-                raise
-            from wenyi_core.pdf_bridge.connection import (
-                BridgeConnection, resolve_connection, use_bridge_connection,
-            )
+        from wenyi_core.formats.pdf_bridge.connection import (
+            BridgeConnection, resolve_connection, use_bridge_connection,
+        )
         from wenyi_cli.main import main as cli_main
     except ImportError as error:
         raise SystemExit(
             "This Wenyi Python lacks CLI/runtime bridge connection support. Update wenyi-cli "
-            "and wenyi-core in the dedicated environment, or select their Python with "
-            f"--wenyi-python. Interpreter: {sys.executable}. Missing: {error.name}"
+            "and wenyi-core to 1.9.0 or newer in the dedicated environment, or select their "
+            f"Python with --wenyi-python. Interpreter: {sys.executable}. Missing: {error.name}"
         ) from None
 
     # This invocation owns exactly one bridge. Resolve saved addresses as well as

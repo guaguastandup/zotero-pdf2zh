@@ -3,6 +3,10 @@
 import copy
 from itertools import groupby
 
+# BabelDOC's Page is a slotted dataclass, so a view cannot grow an attribute.
+# The map keeps the page workers must annotate when a view is translated.
+_REAL_PAGES: dict[int, object] = {}
+
 
 def paragraph_group(paragraph):
     if paragraph.layout_label == "table_text":
@@ -13,12 +17,16 @@ def paragraph_group(paragraph):
     return "body", None
 
 
+def _real_page(page):
+    return _REAL_PAGES.get(id(page), page)
+
+
 class _PageExecutor:
     """Submit native batches with the real page, including for async fallback."""
 
     def __init__(self, executor, page):
         self.executor = executor
-        self.page = getattr(page, "_zotero_real_page", page)
+        self.page = _real_page(page)
 
     def submit(self, function, batch, *args, **kwargs):
         # A shallow page view only limits native batch construction. Workers
@@ -33,10 +41,18 @@ def process_page_in_table_batches(
     if not any(p.layout_label == "table_text" for p in page.pdf_paragraph):
         return native_process_page(translator, page, executor, *args, **kwargs)
 
+    original = _real_page(page)
     for _, paragraphs in groupby(page.pdf_paragraph, key=paragraph_group):
         view = copy.copy(page)
-        view._zotero_real_page = getattr(page, "_zotero_real_page", page)
+        _REAL_PAGES[id(view)] = original
         view.pdf_paragraph = list(paragraphs)
-        native_process_page(
-            translator, view, _PageExecutor(executor, page), *args, **kwargs
-        )
+        try:
+            native_process_page(
+                translator,
+                view,
+                _PageExecutor(executor, original),
+                *args,
+                **kwargs,
+            )
+        finally:
+            _REAL_PAGES.pop(id(view), None)

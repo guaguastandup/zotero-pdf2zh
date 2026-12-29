@@ -86,6 +86,7 @@ jobs:
       - name: Build server.zip from tagged source
         run: |
           python tools/package_server.py --output server.zip
+          python tools/check_omni_release.py plugin/build server.zip
           python -m unittest discover -s tools/tests -p 'test_*.py'
 
       - name: Release plugin to GitHub
@@ -97,6 +98,15 @@ jobs:
         run: |
           gh release upload ${{ github.ref_name }} plugin/build/zotero-pdf-2-zh.xpi --clobber
           gh release upload ${{ github.ref_name }} server.zip --clobber
+
+      - name: Credit contributors to this release series
+        if: "!contains(github.ref_name, '-')"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          notes="$RUNNER_TEMP/release-notes.md"
+          python tools/release_contributors.py "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" > "$notes"
+          gh release edit "$GITHUB_REF_NAME" --notes-file "$notes"
 
       - name: Notify release
         uses: apexskier/github-release-commenter@v1

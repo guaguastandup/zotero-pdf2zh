@@ -52,3 +52,21 @@ def validate_openai_none(llm_api: dict, old_config: dict) -> None:
             "为避免 API HTTP 400，本次请求已在发送前停止。"
             "建议改用模型支持的 low/medium，或选择已验证支持 none 的模型。"
         )
+
+
+def apply_luna_temperature_policy(settings: dict) -> None:
+    """Only adjust the temporary pdf2zh_next TOML. Leave saved settings and gateways alone."""
+    for prefix in ("openai", "term_openai"):
+        detail = settings.get(prefix + "_detail")
+        if not isinstance(detail, dict):
+            continue
+        model = str(detail.get(prefix + "_model") or "").strip().lower()
+        base = str(detail.get(prefix + "_base_url") or "").strip().lower().rstrip("/")
+        if base not in ("", "null", "https://api.openai.com", "https://api.openai.com/v1"):
+            continue
+        if _SNAPSHOT.sub("", model) != "gpt-6-luna":
+            continue
+        # The upstream option deliberately uses "temprature".
+        for suffix in ("_send_temprature", "_send_temperature"):
+            if _true(detail.get(prefix + suffix)):
+                detail[prefix + suffix] = False

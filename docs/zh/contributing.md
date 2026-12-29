@@ -165,40 +165,9 @@ npm run docs:dev
 
 ---
 
-## TODO 列表
+## 功能规划与待办
 
-::: warning 开发注意事项
-以下功能正在规划中或已有实现方案，请勿自行开发，以免与项目规划冲突。
-:::
-
-### 待办事项
-
-| 状态 | 功能描述 | 备注 |
-|------|---------|------|
-| ⏳ | HTML 翻译页面（包含候选项） | 功能规划中 |
-| ⏳ | 服务添加对应的 thread_num 参数 | 性能优化 |
-| ⏳ | README 增加 Command+, 快捷键说明 | 文档更新 |
-| ⏳ | LLMEditor 的 URL 增加下拉选择框 | UI 改进 |
-| ⏳ | 额外字段的设置问题 | 配置优化 |
-| ⏳ | 基于 dual-cut 生成的文件保持原 service | 逻辑改进 |
-
-### 已完成
-
-| 状态 | 功能描述 |
-|------|---------|
-| ✅ | Windows 终端显示表情问题 |
-| ✅ | 自动更新 server.zip 的命令 |
-| ✅ | 表格字段长度调整 |
-
-### 暂不开发
-
-| 状态 | 功能描述 | 原因 |
-|------|---------|------|
-| ❌ | llmapi-table 双击条目弹出弹窗 | 暂不实现 |
-
-::: tip 建议
-如果您有新功能建议，请先提交 [Feature Request](https://github.com/guaguastandup/zotero-pdf2zh/issues) 讨论，避免重复开发。
-:::
+项目最新的计划事项、Bug 跟踪与需求讨论统一维护在 [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues)。提交大型功能 PR 前，建议先开 Issue 讨论方案，避免重复开发。
 
 ---
 

@@ -18,7 +18,7 @@
 
 **可以使用，但有限制：**
 
-如果您选择 pdf2zh_next 引擎，并且使用 **siliconflowfree** 服务，就可以获得免费的服务。
+使用 `pdf2zh_next` 引擎时，可选择 **Hybrid Free** 或 **哔哩哔哩**。SiliconFlow Free 也是免 Key 服务，近期有用户反馈限流。
 
 ::: warning 注意
 免费服务可能存在以下限制：
@@ -30,10 +30,10 @@
 **建议配置自己的 API：**
 为了获得更好的翻译体验和稳定性，建议您优先自己配置 API Key。
 
-可用的免费/优惠服务：
-- [siliconflowfree](/zh/guide/configuration.md#llm-api-配置) - 硅基流动免费服务
-- [openailiked](/zh/guide/configuration.md#llm-api-配置) - 火山引擎协作计划，额度以账号为准
-- [silicon](/zh/guide/configuration.md#llm-api-配置) - 通过邀请好友获得赠送金额
+可用的免费试译与推荐服务：
+- **首次免费试译**：`pdf2zh_next` + **Hybrid Free**（免 Key，优先哔哩哔哩、失败 Bing 补译，但存在限流与漏译风险）
+- **低门槛免费 API 起步**：智谱 `glm-4.7-flash`（需自行申请 Key）
+- **日常强烈推荐（付费 API）**：[DeepSeek 官方 / 硅基流动 / 阿里云百炼 / OpenAI 兼容接口](/zh/guide/configuration.md#配置自己的付费-api强烈推荐)（成本极低，稳定且不易漏译）
 - [zhipu](/zh/guide/configuration.md#llm-api-配置) - 智谱部分模型免费调用
 
 ---
@@ -89,8 +89,9 @@
 
 | 服务 | 优点 | 缺点 |
 |------|------|------|
-| **siliconflowfree** | 完全免费，无需配置 | 可能漏翻译，仅支持 pdf2zh_next |
-| **bing/google** | 完全免费 | 限流严重，不稳定 |
+| **Hybrid Free** | 免费免 Key，适合首次试译 | 易限流、可能出现部分段落漏译 |
+| **Bilibili / Bing** | 免费免 Key | 有并发上限，易限流不稳定 |
+| **SiliconFlow Free / Google** | 免费免 Key | 近期限流与连接异常较多，**暂不推荐** |
 
 ### 免费额度/优惠服务（适合轻度使用）
 
@@ -109,7 +110,7 @@
 
 ### 选择建议
 
-- **初次尝试**：使用 siliconflowfree
+- **初次尝试**　可选 Hybrid Free
 - **轻度使用**：使用 openailiked（火山引擎）或 zhipu
 - **长期使用**：使用 deepseek，性价比最高
 

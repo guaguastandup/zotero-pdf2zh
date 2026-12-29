@@ -22,12 +22,24 @@ class ReleaseTests(unittest.TestCase):
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text('fixture')
+        shutil.copytree(TOOLS.parent / 'server/omni_paper', self.root / 'server/omni_paper',
+                        dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+        fonts = self.root / "server/omni_fonts"
+        fonts.mkdir()
+        for face in ("Kai", "Zen", "Korean"):
+            for suffix in (".ttf.xz", "-OFL.txt"):
+                (fonts / (face + suffix)).write_text("fixture")
         shutil.copytree(TOOLS, self.root / 'tools', ignore=shutil.ignore_patterns('__pycache__'))
         self.bin = self.root / 'bin'
         self.bin.mkdir()
-        scanner = self.bin / 'gitleaks'
-        scanner.write_text('#!' + sys.executable + '\nimport os,sys\nsys.exit(int(os.environ.get("FAKE_SCAN_RESULT", "0")))\n')
-        scanner.chmod(0o755)
+        if os.name == "nt":
+            (self.bin / 'gitleaks.cmd').write_text(
+                '@echo off\nif "%FAKE_SCAN_RESULT%"=="1" exit /b 1\nexit /b 0\n'
+            )
+        else:
+            scanner = self.bin / 'gitleaks'
+            scanner.write_text('#!' + sys.executable + '\nimport os,sys\nsys.exit(int(os.environ.get("FAKE_SCAN_RESULT", "0")))\n')
+            scanner.chmod(0o755)
         self.env = {**os.environ, 'PATH': str(self.bin) + os.pathsep + os.environ['PATH'],
                     'GIT_AUTHOR_NAME': 'Fixture', 'GIT_AUTHOR_EMAIL': 'fixture@example.invalid',
                     'GIT_COMMITTER_NAME': 'Fixture', 'GIT_COMMITTER_EMAIL': 'fixture@example.invalid'}

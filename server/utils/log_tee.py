@@ -8,13 +8,14 @@ so users can attach a single log file when reporting issues.
 from __future__ import annotations
 
 import os
+from contextlib import ExitStack
 import re
 import sys
 import threading
 from datetime import datetime
 from typing import Optional
 
-from utils.logging_setup import redact_secrets
+from utils.logging_setup import current_task_id, redact_secrets
 
 _ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
 _ANSI_CSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
@@ -54,8 +55,7 @@ class _RotatingLogSink:
         self.max_bytes = max(1024, int(max_bytes))
         self.backup_count = max(1, int(backup_count))
         self._lock = threading.Lock()
-        self._line_buf = ""
-        self._last_progress_line = ""
+        self._local = threading.local()
         os.makedirs(os.path.dirname(self.log_path), exist_ok=True)
 
     def _rotate_if_needed(self) -> None:
@@ -81,22 +81,23 @@ class _RotatingLogSink:
             return
         with self._lock:
             lines_to_emit = []
-            # Normalize CRLF first, then handle in-place CR refreshes by
-            # keeping only the latest segment before a newline.
+            # Preserve job output. For general console progress keep only the latest refresh.
             # A token and its key may arrive in separate writes. Redact the
             # entire line once, including a CRLF split across two writes.
-            parts = (self._line_buf + text).split("\n")
-            self._line_buf = parts.pop()
+            # Never splice a progress update or partial credential from another job.
+            task = current_task_id()
+            prefix = f"[job:{task}] " if re.fullmatch(r"[0-9a-f-]{36}", task) else ""
+            buf = getattr(self._local, "buf", "") if getattr(self._local, "task", None) == task else ""
+            self._local.task = task
+            if prefix:
+                # Rich also writes lines terminated with CR only.
+                text = text.replace("\r\n", "\n").replace("\r", "\n")
+            parts = (buf + text).split("\n")
+            self._local.buf = parts.pop()
             for part in parts:
                 line = sanitize_log_text(part.removesuffix("\r").rsplit("\r", 1)[-1]).rstrip()
-                if not line:
-                    continue
-                is_bar = "━" in line or "█" in line
-                if is_bar and line == self._last_progress_line:
-                    continue
-                if is_bar:
-                    self._last_progress_line = line
-                lines_to_emit.append(line)
+                if line or prefix:
+                    lines_to_emit.append(prefix + line)
 
             if not lines_to_emit:
                 return
@@ -109,6 +110,40 @@ class _RotatingLogSink:
                     fp.write(payload)
             except OSError:
                 pass
+
+    def task_output(self, task_id):
+        """Snapshot the rotation chain, reading outside the writer lock."""
+        if not re.fullmatch(r"[0-9a-f-]{36}", task_id):
+            return ""
+        marker = f"] [job:{task_id}] ".encode()
+        with ExitStack() as stack:
+            files = []
+            with self._lock:
+                for i in range(self.backup_count, -1, -1):
+                    path = self.log_path + (f".{i}" if i else "")
+                    try:
+                        fp = stack.enter_context(open(path, "rb"))
+                        files.append((fp, os.fstat(fp.fileno()).st_size))
+                    except FileNotFoundError:
+                        continue
+            result = []
+            # Search newest files first. Most tasks fit in the current file.
+            for fp, size in reversed(files):
+                matches = [line for line in fp.read(size).split(b"\n")
+                           if line.startswith(marker, 20)]
+                result[:0] = matches
+                if matches and b"PDF2zh task start" in matches[0]:
+                    break
+            return b"\n".join(result).decode("utf-8", errors="replace")
+
+
+def task_output(task_id):
+    if _ACTIVE_SINK:
+        try:
+            return _ACTIVE_SINK.task_output(task_id)
+        except OSError:
+            pass
+    return ""
 
 
 class TeeStream:

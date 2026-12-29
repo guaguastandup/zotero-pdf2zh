@@ -1,4 +1,4 @@
-import { getPref, setPref } from "../utils/prefs";
+import { getPref, setPref, clearPref } from "../utils/prefs";
 import { getString } from "../utils/locale";
 import { version as pluginVersion } from "../../package.json";
 import { FileProcessor } from "./pdf2zhFileProcessor";
@@ -28,26 +28,72 @@ import {
 import { loadLLMApisFromPrefs } from "./preferenceScript";
 import { translationConfig, wenyiModelOptions } from "./wenyiConfig";
 import axios from "axios";
+import {
+    OMNI_URL,
+    omniBase,
+    type OmniPair,
+    OmniSourceUnavailable,
+    arxivCandidates,
+    omniApi,
+    omniService,
+    omniTarget,
+    translateArxiv,
+} from "./omniPaper";
 import { readGlossaryFile } from "./pdf2zhGlossary";
 import { supportsWenyi } from "./pdf2zhWenyiSupport";
 import {
     LOCAL_PORT_POOL,
+    isLocalServerUrl,
+    serverUpdateHint,
     ServerRequestError,
     discoverLocalServerHealth,
     errorMessage,
     formatServerRequestError,
     normalizeServerAddress,
     readLocalPortDiscoveryFile,
+    resolveUserHomeCandidates,
     showActionableErrorDialog,
     withServerTransport,
 } from "./pdf2zhServerErrors";
 
 type PDFOperation = {
+    preferOmni?: boolean;
     fileName: string;
     item: Zotero.Item;
     config: ServerConfig;
     endpoint: string;
 };
+
+class TaskFailure extends Error {
+    taskId: string;
+
+    constructor(message: string, taskId: string) {
+        super(message);
+        this.taskId = taskId;
+    }
+}
+
+class ReaderReport {
+    opened = 0;
+    failed = 0;
+
+    summary() {
+        return [
+            this.opened
+                ? getString("operation-reader-opened", {
+                      args: { count: this.opened },
+                  })
+                : "",
+            this.failed
+                ? getString("operation-reader-failed", {
+                      args: { count: this.failed },
+                  })
+                : "",
+        ]
+            .filter(Boolean)
+            .join(" · ");
+    }
+}
 
 export class PDF2zhHelperFactory {
     // 翻译请求本身不要重试，避免同一篇 PDF 被重复翻译。
@@ -61,6 +107,7 @@ export class PDF2zhHelperFactory {
     private static readonly MISSING_TASK_GRACE_MS = 20_000;
     private static readonly pendingOperations = new Set<string>();
     private static readonly tableFallbackNotices = new Set<string>();
+    private static readonly verifiedPreserveConfigs = new WeakSet<object>();
     // server 提示「复用了磁盘上保存的 API Key」时只弹一次，避免批量翻译刷屏。
     private static readonly serverWarningsShown = new Set<string>();
     private static readonly referenceFallbackNotices = new Set<string>();
@@ -68,9 +115,13 @@ export class PDF2zhHelperFactory {
     // **** 由hooks.ts调用, main entries *****
     static async processWorker(
         endpoint: string, // 仅包含请求类型
+        forceOmni = false,
+        itemsOverride?: Zotero.Item[],
     ) {
         const pane = ztoolkit.getGlobal("ZoteroPane");
-        const selectedItems = pane.getSelectedItems();
+        const selectedItems = itemsOverride?.length
+            ? itemsOverride
+            : pane.getSelectedItems();
         if (selectedItems.length == 0) {
             ztoolkit.getGlobal("alert")(
                 getString("operation-error-no-selection"),
@@ -78,14 +129,82 @@ export class PDF2zhHelperFactory {
             return;
         }
         let config: ServerConfig;
+        let resolveOriginalForFallback = false;
         try {
-            if (getPref("engine") === "wenyi" && endpoint !== "translate") {
+            if (
+                !forceOmni &&
+                getPref("engine") === "wenyi" &&
+                endpoint !== "translate"
+            ) {
                 throw new Error(
                     getString("operation-error-wenyi-translate-only"),
                 );
             }
-            config = this.getServerConfig();
-            if (endpoint === "translate") {
+            if (
+                !forceOmni &&
+                getPref("engine") === "omni_paper" &&
+                endpoint !== "translate"
+            ) {
+                if (endpoint === "crop") {
+                    config = this.buildPdf2zhNextFallbackConfig(false);
+                } else {
+                    const win = Zotero.getMainWindow?.();
+                    if (typeof win?.confirm !== "function") {
+                        throw new Error(getString("omni-only"));
+                    }
+                    if (!win.confirm(getString("omni-bilingual-fallback"))) {
+                        return;
+                    }
+                    config = this.buildPdf2zhNextFallbackConfig(false);
+                }
+            } else {
+                config = this.getServerConfig(forceOmni);
+            }
+            if (config.engine === "omni_paper") {
+                if (endpoint !== "translate")
+                    throw new Error(getString("omni-only"));
+                if (!config.targetLang) {
+                    let hasLocalPdf = false;
+                    for (const candidate of selectedItems) {
+                        if (
+                            (candidate.isRegularItem?.() ||
+                                candidate.isAttachment?.()) &&
+                            (await this.findOriginalPDFAttachment(candidate))
+                        ) {
+                            hasLocalPdf = true;
+                            break;
+                        }
+                    }
+                    const win = Zotero.getMainWindow?.();
+                    if (hasLocalPdf && typeof win?.confirm === "function") {
+                        if (
+                            !win.confirm(
+                                `${getString("omni-target")}\n\n${getString("omni-fallback-pdf2zh")}`,
+                            )
+                        ) {
+                            return;
+                        }
+                        config = this.buildPdf2zhNextFallbackConfig(true);
+                        resolveOriginalForFallback = true;
+                    } else {
+                        throw new Error(getString("omni-target"));
+                    }
+                }
+            }
+            if (config.engine === "omni_paper") {
+                loadLLMApisFromPrefs();
+                const preferred =
+                    getPref("engine") === "wenyi"
+                        ? ["deepseek", config.next_service, config.service]
+                        : [config.next_service, config.service];
+                const service = omniService(
+                    Array.from(addon.data.llmApis.map.values()),
+                    String(getPref("omniService") || ""),
+                    preferred,
+                );
+                if (!service) throw new Error(getString("omni-api"));
+                config.omniService = service.service;
+            } else if (endpoint === "translate") {
                 const otherOutputs = [
                     config.mono,
                     config.dual,
@@ -108,10 +227,72 @@ export class PDF2zhHelperFactory {
         }
         const seenAttachments = new Set<number>();
         const tasks: PDFOperation[] = [];
+        const fallbackTasks: PDFOperation[] = [];
         for (const item of selectedItems) {
             try {
+                if (config.engine === "omni_paper") {
+                    if (!item.isRegularItem() && !item.isAttachment())
+                        throw new Error(getString("omni-only"));
+                    const parent =
+                        item.isAttachment() && item.parentItemID
+                            ? Zotero.Items.get(item.parentItemID)
+                            : item;
+                    if (seenAttachments.has(parent.id)) continue;
+                    const detected = await this.detectArxivCandidates(
+                        parent,
+                        item,
+                    );
+                    const localPdf =
+                        detected.length === 0
+                            ? await this.findOriginalPDFAttachment(item, parent)
+                            : null;
+                    const useBatchPdf = localPdf && selectedItems.length > 1;
+                    const id = useBatchPdf
+                        ? "PDF"
+                        : detected.length === 1
+                          ? detected[0]
+                          : this.promptArxivSelection(
+                                parent,
+                                detected,
+                                Boolean(localPdf),
+                            );
+                    if (id === "PDF" && localPdf) {
+                        if (seenAttachments.has(localPdf.attachment.id))
+                            continue;
+                        seenAttachments.add(parent.id);
+                        seenAttachments.add(localPdf.attachment.id);
+                        (useBatchPdf ? fallbackTasks : tasks).push({
+                            fileName: PathUtils.filename(localPdf.filepath),
+                            item: localPdf.attachment,
+                            config: this.buildPdf2zhNextFallbackConfig(true),
+                            endpoint: "translate",
+                        });
+                        continue;
+                    }
+                    if (id) {
+                        seenAttachments.add(parent.id);
+                        tasks.push({
+                            item: parent,
+                            endpoint,
+                            config: { ...config, omniArxiv: id },
+                            fileName:
+                                "arXiv-" +
+                                id.replace("/", "-") +
+                                "." +
+                                config.targetLang +
+                                (config.omniBilingual
+                                    ? ".bilingual.pdf"
+                                    : ".mono.pdf"),
+                        });
+                        continue;
+                    }
+                    continue;
+                }
+                const resolvedOrigin = resolveOriginalForFallback
+                    ? await this.findOriginalPDFAttachment(item)
+                    : null;
                 const { attachment, filepath } =
-                    await this.validatePDFAttachment(item);
+                    resolvedOrigin ?? (await this.validatePDFAttachment(item));
                 if (seenAttachments.has(attachment.id)) continue;
                 seenAttachments.add(attachment.id);
                 const fileName = PathUtils.filename(filepath);
@@ -126,6 +307,16 @@ export class PDF2zhHelperFactory {
                 tasks.push({
                     fileName,
                     item: attachment,
+                    preferOmni:
+                        endpoint === "translate" &&
+                        !forceOmni &&
+                        !resolveOriginalForFallback &&
+                        config.engine === "pdf2zh_next" &&
+                        getPref("engine") === "pdf2zh_next" &&
+                        getPref("preferOmniPaper") === true &&
+                        inputType === PDFType.ORIGIN &&
+                        !this.isTrue(config.ocr) &&
+                        !Number(config.skipLastPages),
                     config: { ...config },
                     endpoint,
                 });
@@ -134,11 +325,22 @@ export class PDF2zhHelperFactory {
                 ztoolkit.getGlobal("alert")(this.userFacingError(error));
             }
         }
+        if (
+            fallbackTasks.length &&
+            Zotero.getMainWindow().confirm(
+                [
+                    getString("omni-no-arxiv"),
+                    fallbackTasks.length + " PDF",
+                    getString("omni-fallback-pdf2zh"),
+                ].join("\n"),
+            )
+        )
+            tasks.push(...fallbackTasks);
         // Reserve the whole selection before preflight. A second menu action
         // can overlap a batch while a later attachment is still queued.
         const reserved: string[] = [];
-        const batch = tasks.filter(({ item }) => {
-            const key = JSON.stringify([item.id, endpoint, config]);
+        const batch = tasks.filter(({ item, config: taskConfig }) => {
+            const key = JSON.stringify([item.id, endpoint, taskConfig]);
             if (this.pendingOperations.has(key)) return false;
             reserved.push(key);
             this.pendingOperations.add(key);
@@ -146,9 +348,31 @@ export class PDF2zhHelperFactory {
         });
         if (!batch.length) return;
         try {
-            await this.runBatch(batch, config.serverUrl);
+            await this.runBatch(batch, batch[0].config.serverUrl);
         } finally {
             for (const key of reserved) this.pendingOperations.delete(key);
+        }
+    }
+
+    private static notifyOlderServer(url: string, version: string) {
+        const key = JSON.stringify(["server-update", url, version]);
+        if (this.serverWarningsShown.has(key)) return;
+        const hint = serverUpdateHint(url, version, pluginVersion);
+        if (!hint) return;
+        this.serverWarningsShown.add(key);
+        try {
+            const title = getString("components-short", {
+                args: { plugin: pluginVersion, server: version },
+            });
+            new ztoolkit.ProgressWindow(title, {
+                closeOtherProgressWindows: false,
+                closeTime: 10000,
+            })
+                .createLine({ text: getString(hint), type: "default" })
+                .show();
+        } catch (error) {
+            // A notification failure must never cancel a translation.
+            ztoolkit.log("Server update notice unavailable", error);
         }
     }
 
@@ -172,6 +396,21 @@ export class PDF2zhHelperFactory {
             const glossaryPath = prefText("glossaryFile");
             let glossaryCsv: string | undefined;
             for (const task of tasks) {
+                if (task.config.engine === "omni_paper") {
+                    task.config.serverUrl = omniBase(await this.readOmniPair());
+                    if (
+                        !task.config.omniRetry &&
+                        (glossaryStored || glossaryPath)
+                    ) {
+                        glossaryCsv ??=
+                            glossaryStored ||
+                            (glossaryPath
+                                ? await readGlossaryFile(glossaryPath)
+                                : "");
+                        if (glossaryCsv) task.config.glossaryCsv = glossaryCsv;
+                    }
+                    continue;
+                }
                 const originalUrl = normalizeServerAddress(
                     task.config.serverUrl,
                 );
@@ -200,19 +439,36 @@ export class PDF2zhHelperFactory {
                     );
                     checked.set(originalUrl, health);
                     checked.set(health.serverUrl, health);
+                    this.notifyOlderServer(health.serverUrl, health.version);
                     if (health.autoSynced) {
                         ztoolkit.log("Auto-synced local PDF2zh Server port");
                         setPref("new_serverip", health.serverUrl);
                     }
                 }
                 task.config.serverUrl = health.serverUrl;
+                if (
+                    task.preferOmni &&
+                    (!health.omniPaper || !isLocalServerUrl(health.serverUrl))
+                )
+                    task.preferOmni = false;
                 // Wenyi 引擎需要 server 明确声明支持(/health engines 字段):
                 // 旧 server 收到 wenyi 任务只会给出晦涩报错, 这里前置拦截。
                 if (task.config.engine === "wenyi" && !supportsWenyi(health)) {
                     throw new Error(getString("operation-error-wenyi-server"));
                 }
                 if (
+                    task.config.engine === "pdf2zh_next" &&
+                    task.config.tableMode === "preserve"
+                ) {
+                    if (supportsTableMode("preserve", health)) {
+                        this.verifiedPreserveConfigs.add(task.config);
+                    } else {
+                        task.config.tableMode = "";
+                    }
+                }
+                if (
                     (glossaryStored || glossaryPath) &&
+                    task.config.next_service !== "hybrid-free" &&
                     task.config.engine === "pdf2zh_next" &&
                     (task.endpoint === "translate" ||
                         ((task.endpoint === "compare" ||
@@ -233,10 +489,22 @@ export class PDF2zhHelperFactory {
         } catch (error) {
             const message = this.userFacingError(error);
             ztoolkit.log("Server preflight failed:", message);
+            const allOmni =
+                tasks.length > 0 &&
+                tasks.every((task) => task.config.engine === "omni_paper");
+            const omniUrl = allOmni
+                ? this.normalizeServerUrl(
+                      tasks[0].config.serverUrl || serverUrl,
+                  )
+                : "";
             showActionableErrorDialog({
                 text: getString,
                 message,
                 serverUrl,
+                webUrl: omniUrl ? `${omniUrl}/paper` : undefined,
+                openWebLabel: allOmni
+                    ? getString("dialog-open-omni")
+                    : undefined,
                 fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
                 openUrl: (url) => Zotero.launchURL(url),
             });
@@ -246,6 +514,7 @@ export class PDF2zhHelperFactory {
         const progress = JobProgressPopup.open(
             tasks.map((task) => task.fileName),
             tasks.map((task) => task.config.serverUrl),
+            tasks.map((task) => task.config.engine),
         );
         const fileProcessor = FileProcessor.getInstance();
         try {
@@ -287,6 +556,20 @@ export class PDF2zhHelperFactory {
     // Older Servers report the current stage as text. Keep the original
     // protocol intact and only translate known stages for the Zotero popup.
     static localizedStage(detail: string): string {
+        if (detail.includes("时间较长，"))
+            return /^zh/i.test(Zotero.locale || "")
+                ? detail
+                : getString("stage-stalled");
+        if (/^正在检查翻译接口/.test(detail)) return getString("stage-service");
+        if (/^正在(准备排版环境|检查临时目录)/.test(detail))
+            return getString("stage-temp");
+        if (/^正在(检查版面|初始化版面|测试版面)/.test(detail))
+            return /^zh/i.test(Zotero.locale || "")
+                ? detail
+                : getString("stage-model");
+        if (/^正在启动翻译/.test(detail)) return getString("stage-start");
+        if (/^translate\s+0\/\d+$/i.test(detail))
+            return getString("stage-start");
         if (/^正在生成译文文件/.test(detail)) return getString("stage-output");
         const translating = detail.match(/^translate\s+(\d+)\/(\d+)$/i);
         if (translating)
@@ -339,7 +622,8 @@ export class PDF2zhHelperFactory {
                 if (
                     typeof update.percent === "number" &&
                     Number.isFinite(update.percent) &&
-                    update.percent > 0
+                    update.percent > 0 &&
+                    !update.detail?.startsWith("Hy-MT3 ·")
                 ) {
                     parts.push(`${Math.round(update.percent)}%`);
                 }
@@ -361,14 +645,21 @@ export class PDF2zhHelperFactory {
                 });
                 break;
             case "file-done":
-                text = getString("operation-progress-file-done", {
-                    args: { fileName: update.fileName },
-                });
+                text = [
+                    getString("operation-progress-file-done", {
+                        args: { fileName: update.fileName },
+                    }),
+                    update.detail,
+                ]
+                    .filter(Boolean)
+                    .join(" · ");
                 break;
             case "file-cancelled":
-                text = getString("operation-progress-file-cancelled", {
-                    args: { fileName: update.fileName },
-                });
+                text =
+                    update.detail ||
+                    getString("operation-progress-file-cancelled", {
+                        args: { fileName: update.fileName },
+                    });
                 break;
             case "file-failed":
                 text = getString("operation-progress-file-failed", {
@@ -396,10 +687,10 @@ export class PDF2zhHelperFactory {
     static jobProgressPercent(update: JobProgressUpdate): number {
         const fileFraction = (() => {
             if (update.phase === "submitting") {
-                return 0.05;
+                return 0;
             }
             if (update.phase === "accepted") {
-                return 0.12;
+                return 0;
             }
             if (update.phase === "running") {
                 const raw =
@@ -407,7 +698,7 @@ export class PDF2zhHelperFactory {
                     Number.isFinite(update.percent)
                         ? Math.min(Math.max(update.percent, 0), 100)
                         : 0;
-                return 0.12 + (raw / 100) * 0.73;
+                return raw ? 0.12 + (raw / 100) * 0.73 : 0;
             }
             if (update.phase === "importing") {
                 return 0.9;
@@ -451,29 +742,667 @@ export class PDF2zhHelperFactory {
         return getString(key);
     }
 
+    private static safeItemField(record: Zotero.Item, key: string): string {
+        try {
+            return String(record.getField(key) || "");
+        } catch {
+            return "";
+        }
+    }
+
+    private static buildPdf2zhNextFallbackConfig(
+        ensureOutput = true,
+    ): ServerConfig {
+        const raw = this.getServerConfig(false);
+        const prefTarget = getPref("targetLang");
+        const preservedTargetLang =
+            (typeof prefTarget === "string" ? prefTarget.trim() : "") ||
+            raw.targetLang ||
+            "";
+        const baseCfg = translationConfig(
+            {
+                ...raw,
+                engine: "pdf2zh_next",
+                serverUrl:
+                    getPref("new_serverip")?.toString() || raw.serverUrl || "",
+                targetLang: preservedTargetLang,
+            },
+            getPref,
+            () => getString("operation-error-no-output-selected"),
+        );
+        if (ensureOutput) {
+            const hasAnyOutput = [
+                baseCfg.mono,
+                baseCfg.dual,
+                baseCfg.mono_cut,
+                baseCfg.dual_cut,
+                baseCfg.crop_compare,
+                baseCfg.compare,
+            ].some((value) => this.isTrue(value));
+            if (!hasAnyOutput) {
+                baseCfg.mono = "true";
+                baseCfg.noMono = "false";
+            }
+        }
+        return baseCfg;
+    }
+
+    private static async findOriginalPDFAttachment(
+        item: Zotero.Item,
+        parentItem?: Zotero.Item,
+    ): Promise<{ attachment: Zotero.Item; filepath: string } | null> {
+        const direct = await this.validatePDFAttachment(item).catch(() => null);
+        if (
+            direct &&
+            this.getFileType(PathUtils.filename(direct.filepath)) ===
+                PDFType.ORIGIN
+        ) {
+            return direct;
+        }
+        const parent =
+            parentItem ??
+            (item.isAttachment?.() && item.parentItemID
+                ? Zotero.Items.get(item.parentItemID)
+                : item);
+        if (parent && typeof parent.getAttachments === "function") {
+            for (const attId of parent.getAttachments()) {
+                const att = Zotero.Items.get(attId);
+                if (!att) continue;
+                const candidate = await this.validatePDFAttachment(att).catch(
+                    () => null,
+                );
+                if (
+                    candidate &&
+                    this.getFileType(PathUtils.filename(candidate.filepath)) ===
+                        PDFType.ORIGIN
+                ) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static async detectArxivCandidates(
+        parent: Zotero.Item,
+        item: Zotero.Item,
+    ): Promise<string[]> {
+        const metadata = [
+            "url",
+            "DOI",
+            "extra",
+            "archiveLocation",
+            "archiveID",
+            "archive",
+            "callNumber",
+        ].map((key) => this.safeItemField(parent, key));
+        const names = [this.safeItemField(parent, "title")];
+        const files = item.isAttachment()
+            ? [item]
+            : parent.getAttachments().map((id) => Zotero.Items.get(id));
+        for (const file of files) {
+            if (!file || file.attachmentContentType !== "application/pdf")
+                continue;
+            names.push(
+                this.safeItemField(file, "url"),
+                this.safeItemField(file, "title"),
+                file.attachmentFilename || "",
+            );
+        }
+        let ids = arxivCandidates(metadata, names);
+        // A PDF title-page arXiv stamp is a strong signal. Never search the paper's references.
+        const worker = (Zotero as any).PDFWorker;
+        if (!ids.length && worker?.getFullText) {
+            const stamps: string[] = [];
+            for (const file of files) {
+                if (!file || file.attachmentContentType !== "application/pdf")
+                    continue;
+                try {
+                    const page = await worker.getFullText(file.id, 1);
+                    stamps.push(
+                        ...(String(page?.text || "").match(
+                            /^\s*arxiv:\s*[^\s]+/gim,
+                        ) || []),
+                    );
+                } catch {
+                    /* An unavailable attachment must not block manual input. */
+                }
+            }
+            ids = arxivCandidates(stamps);
+        }
+        return ids;
+    }
+
+    private static promptArxivSelection(
+        parent: Zotero.Item,
+        ids: string[],
+        hasLocalPdf = false,
+    ): string | undefined {
+        const title = this.safeItemField(parent, "title");
+        const promptText =
+            ids.length === 0
+                ? [
+                      title,
+                      getString("omni-no-arxiv"),
+                      getString(
+                          hasLocalPdf ? "omni-no-arxiv-pdf-hint" : "omni-id",
+                      ),
+                  ]
+                      .filter(Boolean)
+                      .join("\n\n")
+                : [title, getString("omni-id"), ...ids]
+                      .filter(Boolean)
+                      .join("\n");
+        const input = Zotero.getMainWindow()?.prompt?.(
+            promptText,
+            hasLocalPdf ? "PDF" : "",
+        );
+        const trimmed = typeof input === "string" ? input.trim() : "";
+        if (!trimmed) return;
+        if (hasLocalPdf && trimmed.toUpperCase() === "PDF") return "PDF";
+        const manual = arxivCandidates([trimmed]);
+        if (manual.length !== 1) throw new Error(getString("omni-id"));
+        return manual[0];
+    }
+
     // 处理单个文件
+    static async identifyArxiv(
+        parent: Zotero.Item,
+        item: Zotero.Item,
+        options?: { hasLocalPdf?: boolean },
+    ) {
+        const ids = await this.detectArxivCandidates(parent, item);
+        if (ids.length === 1) return ids[0];
+        return this.promptArxivSelection(
+            parent,
+            ids,
+            Boolean(options?.hasLocalPdf),
+        );
+    }
+
+    private static readonly omniActive = new Set<string>();
+    private static async readOmniPair(): Promise<OmniPair> {
+        const homes = resolveUserHomeCandidates((_globalThis as any).omniHome);
+        for (const home of homes) {
+            for (const file of ["omni-active.json", "omni-8920.json"]) {
+                try {
+                    const pair = (await IOUtils.readJSON(
+                        PathUtils.join(home, ".zotero-pdf2zh", file),
+                    )) as OmniPair;
+                    if (pair?.token && pair?.proof) {
+                        omniBase(pair);
+                        return pair;
+                    }
+                } catch {
+                    /* legacy local launcher may still be in use */
+                }
+            }
+        }
+        throw await this.omniConnectionError();
+    }
+
+    private static async omniConnectionError(pairedUrl?: string) {
+        const configured = String(
+            getPref("new_serverip") || "http://127.0.0.1:8890",
+        );
+        const remote = !isLocalServerUrl(configured);
+        // Discovery only. Never send the pairing token or a document to an unpaired endpoint.
+        try {
+            const health = await discoverLocalServerHealth(
+                pairedUrl || (remote ? "http://127.0.0.1:8890" : configured),
+                (url) =>
+                    axios.get(url, {
+                        timeout: 1500,
+                        validateStatus: () => true,
+                    }),
+                {
+                    readDiscoveryPort: readLocalPortDiscoveryFile,
+                    portPool: LOCAL_PORT_POOL,
+                },
+            );
+            if (health.omniPaperStatus === "local-only")
+                return new Error(getString("omni-local-only"));
+            if (health.omniPaper === undefined)
+                return new Error(
+                    getString("omni-update-server") +
+                        " (" +
+                        health.version +
+                        ")",
+                );
+            if (!health.omniPaper)
+                return new Error(getString("omni-unavailable"));
+            return new Error(getString("omni-pair-failed"));
+        } catch {
+            return new Error(
+                getString(remote ? "omni-local-only" : "omni-offline"),
+            );
+        }
+    }
+
+    private static async autoOmniTask(task: PDFOperation) {
+        const { config, item } = task;
+        const targetLang = omniTarget(config.targetLang || "");
+        if (!targetLang || !config.next_service) return;
+        try {
+            loadLLMApisFromPrefs();
+            // Never borrow a different provider or a saved paid key for a free service.
+            const service = omniService(
+                Array.from(addon.data.llmApis.map.values()),
+                config.next_service,
+                [],
+            );
+            if (!service) return;
+            const parent = item.parentItemID
+                ? Zotero.Items.get(item.parentItemID)
+                : item;
+            if (!parent) return;
+            const ids = await this.detectArxivCandidates(parent, item);
+            if (ids.length !== 1) return;
+            const pair = await this.readOmniPair();
+            const URLConstructor =
+                typeof URL === "undefined" ? ztoolkit.getGlobal("URL") : URL;
+            const url = new URLConstructor(config.serverUrl);
+            if (
+                url.protocol !== "http:" ||
+                url.pathname !== "/" ||
+                Number(url.port || 80) !== (pair.port ?? 8920)
+            )
+                return;
+            const bilingual = getPref("omniBilingual") === true;
+            const omniConfig: ServerConfig = {
+                ...config,
+                engine: "omni_paper",
+                omniService: service.service,
+                omniArxiv: ids[0],
+                omniFont:
+                    getPref("omniFont") === "sans"
+                        ? "sans"
+                        : getPref("omniFont") === "kai"
+                          ? "kai"
+                          : "serif",
+                omniBilingual: bilingual,
+                targetLang,
+            };
+            return {
+                pair,
+                item: parent,
+                config: omniConfig,
+                fileName:
+                    "arXiv-" +
+                    ids[0].replace("/", "-") +
+                    "." +
+                    targetLang +
+                    (bilingual ? ".bilingual.pdf" : ".mono.pdf"),
+            };
+        } catch {
+            ztoolkit.log("OmniPaper detection unavailable; using pdf2zh_next");
+            return;
+        }
+    }
+
+    private static async runOmni(
+        item: Zotero.Item,
+        config: ServerConfig,
+        fileName: string,
+        report: (
+            update: Omit<
+                JobProgressUpdate,
+                "fileName" | "endpoint" | "current" | "total"
+            >,
+        ) => void,
+        autoPair?: OmniPair,
+        original?: PDFOperation,
+    ) {
+        report({ phase: "running", detail: getString("omni-loading") });
+        const pair = autoPair ?? (await this.readOmniPair());
+        config.serverUrl = omniBase(pair);
+        const service = config.omniService!;
+        loadLLMApisFromPrefs();
+        const api = omniApi(
+            omniService(
+                Array.from(addon.data.llmApis.map.values()),
+                service,
+                [],
+            ),
+        );
+        if (!api && !config.omniRetry?.compileOnly)
+            throw new Error(getString("omni-api"));
+        const pref =
+            config.omniRetry?.pref ??
+            "omniPending." +
+                item.libraryID +
+                "." +
+                item.key +
+                "." +
+                encodeURIComponent(
+                    config.omniArxiv! +
+                        "-" +
+                        config.targetLang +
+                        "-" +
+                        service +
+                        "-" +
+                        api!.model,
+                );
+        if (this.omniActive.has(pref)) throw new Error(getString("omni-busy"));
+        this.omniActive.add(pref);
+        try {
+            let saved = "";
+            let omniAction: JobProgressUpdate["omniAction"];
+            const isLocalHy =
+                (api as { provider?: string } | undefined)?.provider ===
+                "hymt-local";
+            const rawHyQps = isLocalHy ? Number(getPref("hymtQps")) : NaN;
+            const rawHyPool = isLocalHy ? Number(getPref("hymtPoolSize")) : NaN;
+            const omniQps =
+                isLocalHy && Number.isSafeInteger(rawHyQps) && rawHyQps > 0
+                    ? Math.min(20, rawHyQps)
+                    : undefined;
+            const omniConcurrency =
+                isLocalHy && Number.isSafeInteger(rawHyPool) && rawHyPool > 0
+                    ? Math.min(20, rawHyPool)
+                    : undefined;
+            let bilingual = config.omniBilingual === true;
+            const bytes = await translateArxiv({
+                automatic: !!autoPair,
+                diagnose: () => this.omniConnectionError(config.serverUrl),
+                onOutput: (actual) => {
+                    bilingual = actual;
+                },
+                font: config.omniFont,
+                bilingual,
+                host: Zotero.getMainWindow() as unknown as typeof globalThis,
+                pair,
+                api,
+                glossaryCsv: config.glossaryCsv || undefined,
+                qps: omniQps,
+                concurrency: omniConcurrency,
+                previous: String(getPref(pref) || ""),
+                retry: config.omniRetry,
+                offer: !JobProgressPopup.shouldShow()
+                    ? undefined
+                    : (retry, setup, claim) => {
+                          omniAction = {
+                              label: setup
+                                  ? retry.compileOnly
+                                      ? "omni-install-compile"
+                                      : "omni-install"
+                                  : retry.compileOnly
+                                    ? "omni-recompile"
+                                    : "omni-resume",
+                              fallback:
+                                  claim && original
+                                      ? async () => {
+                                            loadLLMApisFromPrefs();
+                                            const active = omniApi(
+                                                omniService(
+                                                    Array.from(
+                                                        addon.data.llmApis.map.values(),
+                                                    ),
+                                                    original.config
+                                                        .next_service || "",
+                                                    [],
+                                                ),
+                                            );
+                                            const source =
+                                                await this.validatePDFAttachment(
+                                                    original.item,
+                                                );
+                                            if (
+                                                source.attachment.id !==
+                                                    original.item.id ||
+                                                (source.attachment
+                                                    .parentItemID &&
+                                                    source.attachment
+                                                        .parentItemID !==
+                                                        item.id) ||
+                                                PathUtils.filename(
+                                                    source.filepath,
+                                                ) !== original.fileName ||
+                                                original.config.engine !==
+                                                    "pdf2zh_next" ||
+                                                original.endpoint !==
+                                                    "translate" ||
+                                                !active ||
+                                                active.model !== api?.model ||
+                                                active.apiUrl !== api?.apiUrl ||
+                                                active.apiKey !== api?.apiKey ||
+                                                getPref(pref) !== retry.job
+                                            )
+                                                throw new Error(
+                                                    getString(
+                                                        "omni-interrupted",
+                                                    ),
+                                                );
+                                            await claim();
+                                            await this.runBatch(
+                                                [
+                                                    {
+                                                        ...original,
+                                                        preferOmni: false,
+                                                    },
+                                                ],
+                                                original.config.serverUrl,
+                                            );
+                                        }
+                                      : undefined,
+                              run: async (notice) => {
+                                  if (setup) {
+                                      const outcome = await setup(notice);
+                                      setup = undefined;
+                                      if (!retry.compileOnly) {
+                                          notice(outcome);
+                                          return "omni-resume";
+                                      }
+                                  }
+                                  notice(
+                                      getString(
+                                          retry.compileOnly
+                                              ? "omni-typeset"
+                                              : "omni-checking",
+                                      ),
+                                  );
+                                  await this.runBatch(
+                                      [
+                                          {
+                                              item,
+                                              fileName,
+                                              endpoint: "translate",
+                                              config: {
+                                                  ...config,
+                                                  omniRetry: { ...retry, pref },
+                                              },
+                                          },
+                                      ],
+                                      config.serverUrl,
+                                  );
+                              },
+                          };
+                      },
+                remember: (id) => (id ? setPref(pref, id) : clearPref(pref)),
+                makeId: () =>
+                    Array.from(
+                        Zotero.getMainWindow().crypto.getRandomValues(
+                            new Uint8Array(20),
+                        ) as Uint8Array,
+                        (v) => v.toString(16).padStart(2, "0"),
+                    ).join(""),
+                saved: (message) => {
+                    saved = message;
+                },
+                confirm: (message) => Zotero.getMainWindow().confirm(message),
+                arxiv: config.omniArxiv!,
+                target: config.targetLang,
+                ignoreCache: this.isTrue(config.ignoreCache),
+                text: getString,
+                progress: (done, total, detail, omniControls) =>
+                    report({
+                        omniControls,
+                        phase: "running",
+                        percent: (100 * done) / total,
+                        detail:
+                            detail ||
+                            (done >= total
+                                ? getString("omni-typeset")
+                                : "OmniPaper · " + done + "/" + total),
+                    }),
+                choose: (roots) => {
+                    const answer = Zotero.getMainWindow().prompt(
+                        getString("omni-root") +
+                            "\n" +
+                            roots.map((r, i) => i + 1 + ". " + r).join("\n"),
+                        "1",
+                    );
+                    if (!answer) return;
+                    const trimmed = answer.trim();
+                    const root =
+                        roots.find((r) => r === trimmed) ||
+                        roots[Number(trimmed) - 1];
+                    if (!root) throw new Error(getString("omni-root"));
+                    return root;
+                },
+            });
+            if (!bytes) {
+                report({ phase: "file-cancelled", detail: saved, omniAction });
+                return "cancelled" as const;
+            }
+            report({ phase: "importing" });
+            const reader = new ReaderReport();
+            const outputType = bilingual ? PDFType.BILINGUAL : PDFType.MONO;
+            fileName = fileName.replace(
+                /\.(?:mono|bilingual)\.pdf$/i,
+                "." + outputType + ".pdf",
+            );
+            validatePDFBytes(bytes, fileName);
+            const filePath = await this.writeTempPdf(bytes);
+            try {
+                const attached = await this.addAttachment({
+                    item,
+                    fileName,
+                    filePath,
+                    service,
+                    type: outputType,
+                    options: this.getPDFOptions(outputType),
+                    reader,
+                    attachKeys: new Set(),
+                });
+                if (!attached)
+                    throw new Error(
+                        getString("operation-error-import-no-item"),
+                    );
+            } finally {
+                await IOUtils.remove(filePath).catch(() => {});
+            }
+            clearPref(pref);
+            report({ phase: "file-done", detail: reader.summary() });
+        } catch (error) {
+            const job = (error as { omniJob?: string })?.omniJob;
+            if (job && /^[a-f0-9]{40}$/.test(job))
+                throw new TaskFailure(errorMessage(error), job);
+            throw error;
+        } finally {
+            this.omniActive.delete(pref);
+        }
+    }
+
     static async processSingleFile(
-        params: {
-            fileName: string; // 文件名
-            item: Zotero.Item; // item
-            config: ServerConfig; // serverConfig
-            endpoint: string; // 请求类型
-        },
+        params: PDFOperation,
         onProgress?: (
             update: Omit<JobProgressUpdate, "current" | "total">,
         ) => void,
         options?: { suppressAlert?: boolean },
     ): Promise<"cancelled" | void> {
-        const { fileName, item, config, endpoint } = params; // config
+        const { item, endpoint } = params;
+        let { fileName, config } = params;
         ztoolkit.log("Processing PDF:", endpoint, config.engine);
         try {
+            const auto = params.preferOmni
+                ? await this.autoOmniTask(params)
+                : undefined;
+            if (auto) {
+                config = auto.config;
+                fileName = auto.fileName;
+            }
+            if (config.engine === "omni_paper") {
+                try {
+                    return await this.runOmni(
+                        auto?.item ?? item,
+                        config,
+                        fileName,
+                        (update) =>
+                            onProgress?.({
+                                ...update,
+                                fileName,
+                                endpoint,
+                                engine: "omni_paper",
+                            }),
+                        auto?.pair,
+                        auto ? params : undefined,
+                    );
+                } catch (omniErr) {
+                    if (auto && omniErr instanceof OmniSourceUnavailable) {
+                        ztoolkit.log(
+                            "OmniPaper source unavailable; using pdf2zh_next",
+                            omniErr.message,
+                        );
+                        return this.processSingleFile(
+                            { ...params, preferOmni: false },
+                            onProgress,
+                            options,
+                        );
+                    }
+                    const msg = errorMessage(omniErr);
+                    const isPdfFallbackCandidate =
+                        msg === getString("omni-pdf-only") ||
+                        msg === getString("omni-plain-tex");
+                    const found = isPdfFallbackCandidate
+                        ? await this.findOriginalPDFAttachment(item, item)
+                        : null;
+                    if (found && onProgress && JobProgressPopup.shouldShow()) {
+                        onProgress({
+                            phase: "file-cancelled",
+                            fileName,
+                            endpoint,
+                            detail: msg,
+                            omniAction: {
+                                label: "omni-use-pdf",
+                                run: async () => {
+                                    const cfg =
+                                        this.buildPdf2zhNextFallbackConfig(
+                                            true,
+                                        );
+                                    await this.runBatch(
+                                        [
+                                            {
+                                                fileName: PathUtils.filename(
+                                                    found.filepath,
+                                                ),
+                                                item: found.attachment,
+                                                config: cfg,
+                                                endpoint: "translate",
+                                            },
+                                        ],
+                                        cfg.serverUrl,
+                                    );
+                                },
+                            },
+                        });
+                        return "cancelled";
+                    }
+                    throw omniErr;
+                }
+            }
             if (config.engine === "wenyi" && endpoint !== "translate") {
                 throw new Error(
                     getString("operation-error-wenyi-translate-only"),
                 );
             }
             const fileData = await this.prepareFileData(item);
-            onProgress?.({ phase: "submitting", fileName, endpoint });
+            onProgress?.({
+                phase: "submitting",
+                fileName,
+                endpoint,
+                engine: config.engine,
+            });
             const response = await this.sendRequest(
                 fileData,
                 config,
@@ -506,9 +1435,15 @@ export class PDF2zhHelperFactory {
                     excludeNames,
                 );
             }
-            await this.handleResponse(response, item, config, preservedService);
+            const detail = await this.handleResponse(
+                response,
+                item,
+                config,
+                preservedService,
+            );
             onProgress?.({
                 phase: "file-done",
+                detail,
                 fileName,
                 endpoint,
                 effects: response.effects as JobProgressUpdate["effects"],
@@ -516,26 +1451,46 @@ export class PDF2zhHelperFactory {
         } catch (error) {
             ztoolkit.log("PDF operation failed:", endpoint, config.engine);
             const message = this.userFacingError(error);
+            const summary = errorDialogSummary(message, getString);
             onProgress?.({
                 phase: "file-failed",
                 fileName,
                 endpoint,
-                error: message,
+                error: summary,
             });
             if (!options?.suppressAlert) {
                 // alert 是模态框: 多篇批量时由进度窗行内标红汇总, 单篇时弹出带操作按钮的清晰提示。
-                const summary = errorDialogSummary(message, getString);
                 const alertMessage =
                     summary.length > 500
                         ? `${summary.slice(0, 500).trimEnd()}…\n\n${getString("operation-error-detail-truncated")}`
                         : summary;
+                const omniJob =
+                    error instanceof TaskFailure
+                        ? error.taskId
+                        : (error as { omniJob?: string })?.omniJob || "";
+                const omniBaseUrl =
+                    config.engine === "omni_paper"
+                        ? this.normalizeServerUrl(config.serverUrl)
+                        : "";
                 showActionableErrorDialog({
                     text: getString,
                     message: getString("operation-error-single-file", {
                         args: { fileName, message: alertMessage },
                     }),
                     serverUrl: config.serverUrl,
-                    copyText: `${fileName}\n\n${message}`,
+                    webUrl: omniBaseUrl
+                        ? `${omniBaseUrl}/paper${/^[a-f0-9]{40}$/.test(omniJob) ? `#${omniJob}` : ""}`
+                        : undefined,
+                    openWebLabel:
+                        config.engine === "omni_paper"
+                            ? getString("dialog-open-omni")
+                            : undefined,
+                    copyText: await this.taskCopyText(
+                        config.serverUrl,
+                        error,
+                        fileName,
+                        message,
+                    ),
                     fallbackAlert: (msg) => ztoolkit.getGlobal("alert")(msg),
                     openUrl: (url) => Zotero.launchURL(url),
                 });
@@ -584,13 +1539,58 @@ export class PDF2zhHelperFactory {
                 // 没带这个标记的旧插件（含 DCC 4.0.3）会走 Server 同步返回 fileList。
                 asyncJob: true,
             };
-            let llmApiConfig = this.getActiveLLMApiConfig(
-                config.engine === "wenyi"
-                    ? "deepseek"
-                    : config.engine === "pdf2zh"
-                      ? config.service
-                      : config.next_service,
-            );
+            delete requestBody.hybridPool;
+            const localLimits = () => {
+                const qps = Number(getPref("hymtQps"));
+                const workers = Number(getPref("hymtPoolSize"));
+                return {
+                    qps: String(
+                        Number.isSafeInteger(qps) && qps > 0 ? qps : 10,
+                    ),
+                    poolSize: String(
+                        Number.isSafeInteger(workers) && workers >= 0
+                            ? workers
+                            : 1,
+                    ),
+                };
+            };
+            const localHy =
+                config.engine === "pdf2zh_next" &&
+                config.next_service === "hymt-local";
+            let llmApiConfig = localHy
+                ? null
+                : this.getActiveLLMApiConfig(
+                      config.engine === "wenyi"
+                          ? "deepseek"
+                          : config.engine === "pdf2zh"
+                            ? config.service
+                            : config.next_service,
+                  );
+            if (
+                llmApiConfig &&
+                llmApiConfig.apiType !== "openai-compatible" &&
+                ["silicon", "siliconflow"].includes(llmApiConfig.service)
+            ) {
+                // Older profiles have no thinking settings. Fill them on the
+                // request only, so users need not reopen or resave their keys.
+                const extra = { ...llmApiConfig.extraData };
+                if (config.engine === "pdf2zh_next") {
+                    const defaults = {
+                        siliconflow_enable_thinking: "false",
+                        siliconflow_send_enable_thinking_param: "true",
+                    };
+                    for (const [key, value] of Object.entries(defaults)) {
+                        if (!String(extra[key] ?? "").trim()) {
+                            extra[key] = value;
+                        }
+                    }
+                } else {
+                    // The 1.x adapter uses SILICON_* environment variables.
+                    delete extra.siliconflow_enable_thinking;
+                    delete extra.siliconflow_send_enable_thinking_param;
+                }
+                llmApiConfig = { ...llmApiConfig, extraData: extra };
+            }
             if (config.engine === "wenyi") {
                 if (
                     llmApiConfig?.service !== "deepseek" ||
@@ -611,8 +1611,13 @@ export class PDF2zhHelperFactory {
                     apiKey: llmApiConfig.apiKey.trim(),
                 };
             }
+            const preserveVerified =
+                config.tableMode === "preserve" &&
+                this.verifiedPreserveConfigs.has(config);
             const wantsTableMode =
-                config.engine === "pdf2zh_next" && Boolean(config.tableMode);
+                config.engine === "pdf2zh_next" &&
+                Boolean(config.tableMode) &&
+                !preserveVerified;
             const wantsReferenceSkip =
                 config.engine === "pdf2zh_next" &&
                 config.skipReferences === "true";
@@ -622,6 +1627,51 @@ export class PDF2zhHelperFactory {
             const wantsCustomService =
                 llmApiConfig?.apiType === "openai-compatible";
             if (
+                llmApiConfig &&
+                (wantsCustomService ||
+                    ["openailiked", "openaicompatible"].includes(
+                        llmApiConfig.service,
+                    )) &&
+                /^(?:null|none)?$/i.test(
+                    String(llmApiConfig.model ?? "").trim(),
+                )
+            ) {
+                throw new Error(
+                    getString("engine-API_MODEL_REQUIRED-title") +
+                        "\n\n" +
+                        getString("engine-API_MODEL_REQUIRED-hint"),
+                );
+            }
+            const provider = String(config.next_service || "");
+            const wantsProvider =
+                config.engine === "pdf2zh_next" &&
+                !wantsCustomService &&
+                [
+                    "hymt-local",
+                    "hybrid-free",
+                    "index-translate",
+                    "opencode-go",
+                ].includes(provider);
+            if (
+                wantsProvider &&
+                provider === "opencode-go" &&
+                (!llmApiConfig?.apiKey?.trim() || !llmApiConfig?.model?.trim())
+            ) {
+                throw new Error(getString("go-config-required"));
+            }
+            // Resolve on every submission, even before the settings pane is opened.
+            const legacyBing = config.engine === "pdf2zh";
+            const wantsBingEdge =
+                !wantsCustomService &&
+                (legacyBing || config.engine === "pdf2zh_next") &&
+                ["bing", "bing-edge"].includes(
+                    legacyBing
+                        ? config.service
+                        : config.next_service || config.service,
+                );
+            if (
+                wantsProvider ||
+                wantsBingEdge ||
                 wantsTableMode ||
                 wantsReferenceSkip ||
                 wantsFlashPatch ||
@@ -657,6 +1707,70 @@ export class PDF2zhHelperFactory {
                     );
                 }
                 if (
+                    wantsProvider &&
+                    !capabilities.chatProviders?.includes(provider)
+                ) {
+                    const upgrade = serverUpdateHint(
+                        serverUrl,
+                        capabilities.version,
+                        pluginVersion,
+                    );
+                    const reason = getString(
+                        localHy
+                            ? "hymt-required"
+                            : "chat-provider-server-required",
+                    );
+                    throw new Error(
+                        upgrade ? reason + "\n" + getString(upgrade) : reason,
+                    );
+                }
+                if (wantsProvider && provider === "hybrid-free") {
+                    // Old per-document prompt preferences do not grant ongoing access.
+                    const local = getPref("poolEnableLocal") === true;
+                    const flash = getPref("poolEnableFlash") === true;
+                    if (local || flash) {
+                        if (
+                            !isLocalServerUrl(serverUrl) ||
+                            (local &&
+                                !capabilities.hybridPool?.includes("hymt")) ||
+                            (flash &&
+                                !capabilities.hybridPool?.includes("glmFlash"))
+                        ) {
+                            throw new Error(getString("pool-server-required"));
+                        }
+                        const pool: {
+                            hymt?: boolean;
+                            glmFlash?: boolean;
+                            apiKey?: string;
+                        } = {};
+                        if (local)
+                            Object.assign(pool, { hymt: true }, localLimits());
+                        if (flash) {
+                            const glm = this.getActiveLLMApiConfig("zhipu");
+                            if (
+                                !glm?.apiKey?.trim() ||
+                                glm.apiType === "openai-compatible"
+                            ) {
+                                throw new Error(getString("pool-key-required"));
+                            }
+                            pool.glmFlash = true;
+                            pool.apiKey = glm.apiKey.trim();
+                        }
+                        requestBody.hybridPool = pool;
+                    }
+                }
+                if (wantsBingEdge) {
+                    const supported = legacyBing
+                        ? capabilities.bingEdgeLegacy
+                        : capabilities.bingEdge;
+                    if (supported !== true) {
+                        throw new Error(getString("bing-edge-server-required"));
+                    }
+                    // Existing 4.3.x Servers only enable the hook for this wire ID.
+                    if (legacyBing) requestBody.service = "bing";
+                    else requestBody.next_service = "bing-edge";
+                }
+                if (
                     wantsCustomService &&
                     capabilities?.customServices !== true
                 ) {
@@ -675,7 +1789,10 @@ export class PDF2zhHelperFactory {
                         this.tableFallbackNotices.delete(serverUrl);
                     } else {
                         delete requestBody.tableMode;
-                        if (!this.tableFallbackNotices.has(serverUrl)) {
+                        if (
+                            config.tableMode !== "preserve" &&
+                            !this.tableFallbackNotices.has(serverUrl)
+                        ) {
                             this.tableFallbackNotices.add(serverUrl);
                             new ztoolkit.ProgressWindow(
                                 getString("operation-progress-title"),
@@ -690,7 +1807,7 @@ export class PDF2zhHelperFactory {
                                 .show();
                         }
                     }
-                } else {
+                } else if (!preserveVerified) {
                     delete requestBody.tableMode;
                 }
                 if (wantsReferenceSkip) {
@@ -717,11 +1834,24 @@ export class PDF2zhHelperFactory {
                     delete requestBody.skipReferences;
                 }
             } else {
-                delete requestBody.tableMode;
+                if (!preserveVerified) {
+                    delete requestBody.tableMode;
+                }
                 delete requestBody.skipReferences;
             }
             // 如果有激活的 LLM API 配置，添加到请求中
-            if (llmApiConfig) {
+            delete requestBody.hybridUseGLM;
+            if (localHy) {
+                delete requestBody.llm_api;
+                requestBody.disableGlossary = "true";
+                requestBody.saveGlossary = "false";
+                Object.assign(requestBody, localLimits());
+            } else if (wantsProvider && provider === "hybrid-free") {
+                delete requestBody.llm_api;
+                delete requestBody.glossaryCsv;
+                requestBody.disableGlossary = "true";
+                requestBody.saveGlossary = "false";
+            } else if (llmApiConfig) {
                 requestBody.llm_api = llmApiConfig;
             }
             const options = {
@@ -781,7 +1911,10 @@ export class PDF2zhHelperFactory {
             ) {
                 ztoolkit.log("Server request failed:", response.status);
                 if (result.message || result.userMessage || result.errorCode)
-                    throw new Error(this.formatJobError(result));
+                    throw new TaskFailure(
+                        this.formatJobError(result),
+                        this.taskIdFromPayload(result),
+                    );
                 throw new ServerRequestError(
                     "http",
                     config.serverUrl,
@@ -850,23 +1983,41 @@ export class PDF2zhHelperFactory {
             )
                 continue;
             const noticeKey = `${serverUrl}|${warning}`;
-            if (this.serverWarningsShown.has(noticeKey)) {
+            const incompleteHybrid =
+                warning.startsWith("Hybrid Free 有部分请求");
+            const lowMemory = warning.startsWith("[HYMT_MEMORY]");
+            const incompleteHy =
+                lowMemory || warning.startsWith("[HYMT_PARTIAL]");
+            if (
+                !incompleteHy &&
+                !incompleteHybrid &&
+                this.serverWarningsShown.has(noticeKey)
+            ) {
                 continue;
             }
             this.serverWarningsShown.add(noticeKey);
             const savedKey = warning.match(
                 /^未收到插件下发的 (.+?) API Key.*复用/,
             );
-            const text = savedKey
-                ? getString("warning-saved-key", {
-                      args: { service: savedKey[1] },
-                  })
-                : warning;
+            const text = incompleteHy
+                ? lowMemory
+                    ? getString("hymt-partial-memory")
+                    : getString("hymt-partial")
+                : incompleteHybrid
+                  ? getString("hybrid-check-result")
+                  : savedKey
+                    ? getString("warning-saved-key", {
+                          args: { service: savedKey[1] },
+                      })
+                    : warning;
             ztoolkit.log("[server warning]", text);
             new ztoolkit.ProgressWindow(getString("operation-progress-title"), {
                 closeOtherProgressWindows: false,
             })
-                .createLine({ text, type: "fail" })
+                .createLine({
+                    text,
+                    type: incompleteHy || incompleteHybrid ? "default" : "fail",
+                })
                 .show();
         }
     }
@@ -912,6 +2063,66 @@ export class PDF2zhHelperFactory {
         return value.filter(
             (item): item is string =>
                 typeof item === "string" && item.length > 0,
+        );
+    }
+
+    // Fetch only the failed task before opening the native (synchronous)
+    // clipboard dialog. Never include logs from the global doctor or history.
+    private static async taskCopyText(
+        serverUrl: string,
+        error: unknown,
+        fileName: string,
+        message: string,
+    ) {
+        const fallback = fileName + "\n\n" + message;
+        if (
+            !(error instanceof TaskFailure) ||
+            !/^[a-zA-Z0-9_-]{1,128}$/.test(error.taskId)
+        )
+            return fallback;
+        const id = error.taskId;
+        const lang = /^zh/i.test(Zotero.locale || "") ? "zh" : "en";
+        try {
+            const { data } = await axios.get(
+                this.normalizeServerUrl(serverUrl) +
+                    "/api/task/" +
+                    encodeURIComponent(id) +
+                    "/log?full=1&lang=" +
+                    lang,
+                { timeout: 5000, headers: { "Cache-Control": "no-cache" } },
+            );
+            if (
+                data?.status === "success" &&
+                data.taskId === id &&
+                typeof data.logText === "string" &&
+                data.logText.trim()
+            ) {
+                return data.logText;
+            }
+            // Older servers may return only the final engine lines. Keep
+            // their order, whitespace and duplicates, never a generated report.
+            if (
+                data?.status === "success" &&
+                data.taskId === id &&
+                Array.isArray(data.lines) &&
+                data.lines.length &&
+                data.lines.every((line: unknown) => typeof line === "string")
+            ) {
+                return (
+                    getString("dialog-log-partial") +
+                    "\n" +
+                    data.lines.join("\n")
+                );
+            }
+        } catch {
+            // A Server restart or missing route must not hide the original error.
+        }
+        return (
+            getString("dialog-log-unavailable") +
+            "\nTask ID: " +
+            id +
+            "\n" +
+            fallback
         );
     }
 
@@ -1101,8 +2312,9 @@ export class PDF2zhHelperFactory {
                 if (payload.status === "cancelled") return payload;
                 if (payload.status === "error") {
                     ztoolkit.log("Server task failed:", taskId);
-                    throw new Error(
+                    throw new TaskFailure(
                         payload.message || getString("operation-error-unknown"),
+                        taskId,
                     );
                 }
                 this.notifyServerWarnings(
@@ -1136,9 +2348,24 @@ export class PDF2zhHelperFactory {
             }
             if (task && task.finished !== true) {
                 const raw = Number(task.progress);
+                const fallback = new Map([
+                    ["bing-edge", "Bing"],
+                    ["glm-flash", "GLM-4.7-Flash"],
+                    ["hymt-local", "Hy-MT3"],
+                ]).get(String(task.hybridRoute));
                 onRunning?.({
                     percent: Number.isFinite(raw) ? raw : 0,
-                    message: String(task.message || task.status || ""),
+                    message:
+                        fallback && raw < 95
+                            ? getString("hybrid-fallback", {
+                                  args: { provider: fallback },
+                              })
+                            : typeof task.retryNotice === "string" &&
+                                task.retryNotice
+                              ? task.retryNotice +
+                                " " +
+                                getString("engine-retrying")
+                              : String(task.message || task.status || ""),
                 });
             }
             await Zotero.Promise.delay(1000);
@@ -1176,6 +2403,7 @@ export class PDF2zhHelperFactory {
             typeof response.outputDir === "string" ? response.outputDir : "";
         const errors = new Set<string>();
         let attached = 0;
+        const reader = new ReaderReport();
         const attachKeys = new Set<string>();
         for (const fileName of fileList) {
             const fileType = this.getFileType(fileName);
@@ -1189,6 +2417,7 @@ export class PDF2zhHelperFactory {
                     type: fileType,
                     localPath: paths.get(fileName),
                     outputDir,
+                    reader,
                     attachKeys,
                     preservedService,
                 });
@@ -1205,8 +2434,13 @@ export class PDF2zhHelperFactory {
                       args: { attached, total: fileList.length },
                   })
                 : getString("operation-error-no-attachments");
-            throw new Error([summary, ...errors].join("\n\n"));
+            throw new Error(
+                [summary, reader.summary(), ...errors]
+                    .filter(Boolean)
+                    .join("\n\n"),
+            );
         }
+        return reader.summary();
         if (attached > 0) {
             return;
         }
@@ -1271,7 +2505,11 @@ export class PDF2zhHelperFactory {
     static getPDFOptions(type: string): PDFOperationOptions {
         return {
             rename: this.isTrue(getPref("rename")),
-            openAfterProcess: this.isTrue(getPref(`${type}-open`)),
+            openAfterProcess: this.isTrue(
+                getPref(
+                    `${type === PDFType.BILINGUAL ? PDFType.MONO : type}-open`,
+                ),
+            ),
         };
     }
     // *************** PDF文件类型管理 ***************
@@ -1395,6 +2633,7 @@ export class PDF2zhHelperFactory {
     }
 
     static async attachFromLocalPath(params: {
+        reader?: ReaderReport;
         localPath: string;
         fileName: string;
         item: Zotero.Item;
@@ -1427,6 +2666,7 @@ export class PDF2zhHelperFactory {
                 options,
                 type,
                 service,
+                reader: params.reader,
                 attachKeys,
             });
             if (!attached)
@@ -1443,6 +2683,7 @@ export class PDF2zhHelperFactory {
     }
 
     static async fetchAndAttachPDF(params: {
+        reader?: ReaderReport;
         fileName: string;
         config: ServerConfig;
         item: Zotero.Item;
@@ -1496,6 +2737,7 @@ export class PDF2zhHelperFactory {
                 options,
                 type,
                 service,
+                reader: params.reader,
                 attachKeys: params.attachKeys,
             });
             if (!attached) {
@@ -1523,6 +2765,7 @@ export class PDF2zhHelperFactory {
     }
 
     static async addAttachment(params: {
+        reader?: ReaderReport;
         item: Zotero.Item;
         filePath: string; // 文件路径(已经保存到Zotero临时文件夹)
         fileName: string;
@@ -1579,10 +2822,16 @@ export class PDF2zhHelperFactory {
             return false;
         }
         attachKeys.add(attachKey);
+        ztoolkit.log(`[Zotero] 已导入附件 #${attachment.id} · ${leafName}`);
         if (options.openAfterProcess) {
             try {
                 await Zotero.Reader.open(attachment.id);
+                if (params.reader) params.reader.opened++;
+                ztoolkit.log(
+                    `[Zotero] 已打开附件 #${attachment.id} · ${leafName}`,
+                );
             } catch (error) {
+                if (params.reader) params.reader.failed++;
                 ztoolkit.log(
                     `附件已添加，但打开阅读器失败: ${newTitle}`,
                     error,
@@ -1593,7 +2842,9 @@ export class PDF2zhHelperFactory {
     }
 
     // ************* Config *************
-    static getServerConfig(): ServerConfig {
+    static getServerConfig(forceOmni = false): ServerConfig {
+        const disableGlossary =
+            getPref("disableGlossary")?.toString() !== "false";
         const config: ServerConfig = {
             serverUrl: getPref("new_serverip")?.toString() || "",
 
@@ -1630,8 +2881,10 @@ export class PDF2zhHelperFactory {
             ocr: getPref("ocr")?.toString() || "",
             autoOcr: getPref("autoOcr")?.toString() || "",
             noWatermark: getPref("noWatermark")?.toString() || "",
-            saveGlossary: getPref("saveGlossary")?.toString() || "",
-            disableGlossary: getPref("disableGlossary")?.toString() || "",
+            saveGlossary: String(
+                !disableGlossary && getPref("saveGlossary") === true,
+            ),
+            disableGlossary: String(disableGlossary),
             noDual: getPref("noDual")?.toString() || "",
             noMono: getPref("noMono")?.toString() || "",
             skipClean: getPref("skipClean")?.toString() || "",
@@ -1653,6 +2906,21 @@ export class PDF2zhHelperFactory {
             onlyIncludeTranslatedPage:
                 getPref("onlyIncludeTranslatedPage")?.toString() || "",
         };
+        if (forceOmni || config.engine === "omni_paper") {
+            return {
+                ...config,
+                engine: "omni_paper",
+                serverUrl: OMNI_URL,
+                omniBilingual: getPref("omniBilingual") === true,
+                omniFont:
+                    getPref("omniFont") === "sans"
+                        ? "sans"
+                        : getPref("omniFont") === "kai"
+                          ? "kai"
+                          : "serif",
+                targetLang: omniTarget(config.targetLang),
+            };
+        }
         return translationConfig(config, getPref, () =>
             getString("operation-error-no-output-selected"),
         );
@@ -1779,10 +3047,20 @@ class JobProgressPopup {
     private fileStarted = 0;
     private highWater = 0;
     private lastAdvance = 0;
+    private modelStage = "";
     private taskId = "";
     private cancelState = "";
     private readonly rendered = new Map<number, string>();
+    private omni?: JobProgressUpdate["omniControls"];
+    private savedOmni = false;
+    private readonly actions = new Map<
+        number,
+        { name: string; action: NonNullable<JobProgressUpdate["omniAction"]> }
+    >();
+    private renderActions?: () => void;
     private controls?: {
+        pause: HTMLButtonElement;
+        stop: HTMLButtonElement;
         cancel: HTMLButtonElement;
         detail: HTMLElement;
         notice: HTMLElement;
@@ -1802,13 +3080,18 @@ class JobProgressPopup {
         return PDF2zhHelperFactory.isTrue(raw);
     }
 
-    static open(fileNames: string[], urls: string[] = []): JobProgressPopup {
-        return new JobProgressPopup(fileNames, urls);
+    static open(
+        fileNames: string[],
+        urls: string[] = [],
+        engines: string[] = [],
+    ): JobProgressPopup {
+        return new JobProgressPopup(fileNames, urls, engines);
     }
 
     private constructor(
         fileNames: string[],
         private urls: string[],
+        private engines: string[] = [],
     ) {
         this.compact = fileNames.length > 3;
         this.entries = fileNames.map((fileName) =>
@@ -1871,6 +3154,17 @@ class JobProgressPopup {
         );
     }
 
+    private get monitorUrl() {
+        const base = this.base;
+        if (!base) return "";
+        const idx = Math.max(this.active, 0);
+        const isOmni =
+            this.engines[idx] === "omni_paper" ||
+            Boolean(this.omni) ||
+            base === OMNI_URL;
+        return base + (isOmni ? "/paper" : "/");
+    }
+
     // The native window loads asynchronously. Keep the standard progress
     // lines usable even in Zotero builds without a compatible DOM.
     private attachControls(attempt = 0) {
@@ -1909,6 +3203,7 @@ class JobProgressPopup {
                     "button",
                 ) as HTMLButtonElement;
                 el.type = "button";
+                el.setAttribute("data-pdf2zh-action", label);
                 el.textContent = getString(label);
                 el.style.cssText =
                     "font:inherit;margin:2px 4px 2px 0;padding:2px 6px;cursor:pointer;";
@@ -1934,9 +3229,10 @@ class JobProgressPopup {
             });
             toggle.setAttribute("aria-expanded", "false");
             if (this.base)
-                button("progress-monitor", () =>
-                    Zotero.launchURL(this.base + "/"),
-                );
+                button("progress-monitor", () => {
+                    const url = this.monitorUrl;
+                    if (url) Zotero.launchURL(url);
+                });
             const cancel = button(
                 "progress-cancel",
                 () => void this.cancelCurrent(),
@@ -1947,8 +3243,72 @@ class JobProgressPopup {
             );
             notice.setAttribute("role", "status");
             panel.append(notice, detail);
+            const rendered = new Set<number>();
+            this.renderActions = () => {
+                for (const [index, { name, action }] of this.actions) {
+                    if (rendered.has(index)) continue;
+                    rendered.add(index);
+                    const status = doc.createElementNS(
+                        "http://www.w3.org/1999/xhtml",
+                        "div",
+                    );
+                    const submit = async (usePdf = false) => {
+                        if (el.disabled) return;
+                        el.disabled = true;
+                        if (pdf) pdf.disabled = true;
+                        try {
+                            const next = usePdf
+                                ? await action.fallback?.()
+                                : await action.run((value) => {
+                                      status.textContent = value;
+                                  });
+                            if (next) {
+                                el.textContent = getString(next);
+                                el.setAttribute("data-pdf2zh-action", next);
+                            } else {
+                                el.remove();
+                                pdf?.remove();
+                                status.remove();
+                            }
+                        } catch (error) {
+                            status.textContent = errorMessage(error);
+                        } finally {
+                            el.disabled = false;
+                            if (pdf) pdf.disabled = false;
+                            resizeProgressWindow(this.window);
+                        }
+                    };
+                    const el = button(action.label, () => void submit());
+                    const pdf = action.fallback
+                        ? button("omni-use-pdf", () => void submit(true))
+                        : undefined;
+                    if (pdf) pdf.title = name;
+                    if (this.total > 1)
+                        el.textContent = index + 1 + ". " + el.textContent;
+                    el.title = name;
+                    panel.append(status);
+                }
+            };
+            this.renderActions();
             box.parentNode.insertBefore(panel, box.nextSibling);
-            this.controls = { detail, cancel, notice };
+            const send = async (action: "pause" | "stop" | "resume") => {
+                const task = this.omni;
+                if (!task) return;
+                try {
+                    await task.run(action);
+                } catch (error) {
+                    notice.textContent = errorMessage(error);
+                }
+            };
+            const pause = button(
+                "omni-pause",
+                () =>
+                    void send(
+                        this.omni?.state === "paused" ? "resume" : "pause",
+                    ),
+            );
+            const stop = button("omni-stop", () => void send("stop"));
+            this.controls = { detail, cancel, notice, pause, stop };
             this.refreshControls();
             resizeProgressWindow(this.window);
         } catch (error) {
@@ -1959,6 +3319,18 @@ class JobProgressPopup {
     private refreshControls() {
         if (!this.controls || this.closed) return;
         const { cancel, detail, notice } = this.controls;
+        const { pause, stop } = this.controls;
+        const state = this.omni?.state || "";
+        pause.hidden = !["queued", "running", "paused", "pausing"].includes(
+            state,
+        );
+        pause.disabled = state === "pausing";
+        pause.textContent = getString(
+            state === "paused" ? "omni-resume" : "omni-pause",
+        );
+        stop.hidden = !["queued", "running", "pausing", "compiling"].includes(
+            state,
+        );
         cancel.hidden = !this.taskId || !this.base;
         cancel.disabled =
             this.cancelState === "progress-cancelling" ||
@@ -2108,6 +3480,7 @@ class JobProgressPopup {
             i < this.active
         )
             return;
+        if (update.engine) this.engines[i] = update.engine;
         const terminal = [
             "file-done",
             "file-failed",
@@ -2119,6 +3492,20 @@ class JobProgressPopup {
             this.highWater = 0;
             this.taskId = this.cancelState = "";
         }
+        if (update.omniAction) {
+            this.actions.set(i, {
+                name: update.fileName,
+                action: update.omniAction,
+            });
+            this.renderActions?.();
+        }
+        this.omni = update.omniControls;
+        if (
+            update.phase === "file-cancelled" &&
+            update.detail &&
+            this.total === 1
+        )
+            this.savedOmni = true;
         if (update.phase === "accepted") this.taskId = update.taskId || "";
         if (terminal || update.phase === "importing")
             this.taskId = this.cancelState = "";
@@ -2127,6 +3514,15 @@ class JobProgressPopup {
             current: 1,
             total: 1,
         });
+        const modelStage =
+            update.phase === "running" &&
+            update.detail &&
+            (update.detail.startsWith("Hy-MT3 ·") || !update.percent)
+                ? update.detail
+                : "";
+        if (modelStage && modelStage !== this.modelStage)
+            this.lastAdvance = Date.now();
+        this.modelStage = modelStage;
         if (computed > this.highWater) {
             this.highWater = computed;
             this.lastAdvance = Date.now();
@@ -2140,6 +3536,7 @@ class JobProgressPopup {
         const waiting =
             update.phase === "running" &&
             Date.now() - this.lastAdvance >= 60000 &&
+            !update.detail?.includes("时间较长，") &&
             !update.detail?.includes(
                 getString("operation-progress-reconnecting"),
             );
@@ -2194,7 +3591,7 @@ class JobProgressPopup {
             type: "default",
             progress: overall,
         });
-        if (changed || summary) {
+        if (changed || summary || this.omni) {
             this.refreshControls();
             resizeProgressWindow(this.window);
         }
@@ -2203,24 +3600,27 @@ class JobProgressPopup {
     complete(succeeded: number, failed: number, cancelled = 0) {
         if (!this.enabled || this.closed) return;
         this.taskId = this.cancelState = "";
+        this.omni = undefined;
         this.refreshControls();
         this.changeLine(this.summaryIdx, {
             text:
-                getString("operation-batch-completed", {
-                    args: {
-                        succeeded,
-                        failed,
-                        cancelled,
-                        kind:
-                            cancelled > 0
-                                ? "cancelled"
-                                : failed > 0 && succeeded === 0
-                                  ? "failed"
-                                  : failed > 0
-                                    ? "mixed"
-                                    : "success",
-                    },
-                }) +
+                (this.savedOmni
+                    ? "OmniPaper"
+                    : getString("operation-batch-completed", {
+                          args: {
+                              succeeded,
+                              failed,
+                              cancelled,
+                              kind:
+                                  cancelled > 0
+                                      ? "cancelled"
+                                      : failed > 0 && succeeded === 0
+                                        ? "failed"
+                                        : failed > 0
+                                          ? "mixed"
+                                          : "success",
+                          },
+                      })) +
                 " · " +
                 this.elapsed(this.started, true),
             type:
@@ -2236,7 +3636,7 @@ class JobProgressPopup {
         if (!shared || shared.window !== this.window) {
             return;
         }
-        if (failed > 0) {
+        if (failed > 0 || this.actions.size || this.savedOmni) {
             shared.hasFailures = true;
         }
         shared.batches = Math.max(0, shared.batches - 1);

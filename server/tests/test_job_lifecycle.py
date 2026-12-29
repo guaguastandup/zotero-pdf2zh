@@ -1,9 +1,11 @@
 """Controlled races between cancellation, post-processing and result publication."""
 import base64
+import io
 import json
 import os
 import subprocess
 import sys
+import re
 import tempfile
 import threading
 import unittest
@@ -16,7 +18,7 @@ from uuid import uuid4
 import pymupdf
 
 import server
-from utils import cropper
+from utils import cropper, execute
 from utils.task_manager import task_manager
 from utils.venv import VirtualEnvManager
 
@@ -68,6 +70,21 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertEqual(len(history), 1)
         self.assertFalse(list(self.output.glob('.job-*')))
         return cancelled, result, history[0], len(task_ids)
+
+    def test_result_with_spaces_downloads_after_workspace_cleanup(self):
+        from urllib.parse import quote
+        name = "Example 等 - 2019 - Case report.pdf"
+        with patch.object(server.logger, "info") as info:
+            response = self.client.post("/crop", json={**self.data, "fileName": name})
+        leaf = name[:-4] + ".cut.pdf"
+        path = self.output.resolve() / leaf
+        self.assertEqual(response.json["fileList"], [leaf])
+        self.assertEqual(response.json["filePaths"], [str(path)])
+        self.assertFalse(list(self.output.glob(".job-*")))
+        self.assertTrue(any(server.redact_command([str(path)]) in str(c.args[-1]) for c in info.call_args_list))
+        with self.client.get("/translatedFile/" + quote(leaf)) as result:
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.data, path.read_bytes())
 
     def test_cancel_after_crop_before_publish_leaves_previous_result_untouched(self):
         cancelled, result, history, _ = self.cancel_during(self.translator, '_complete_job_files')
@@ -273,6 +290,382 @@ class JobLifecycleTest(unittest.TestCase):
         self.assertNotIn(secret, json.dumps(response.json))
         self.assertNotIn(secret, json.dumps(self.client.get('/api/history').json))
         self.assertNotIn(secret, json.dumps(self.client.get('/api/tasks').json))
+
+    def run_compare(self, child, outputs=(), service='google', *, endpoint='/compare'):
+        config_path = self.root / 'config.toml'
+        config_path.write_text('')
+        def launch(cmd, task_id, *args):
+            self.assertIn('--no-mono', cmd)
+            self.assertNotIn('--no-dual', cmd)
+            directory = Path(cmd[cmd.index('--output') + 1])
+            for name, data in outputs:
+                (directory / name).write_bytes(data)
+            execute.execute_with_pipes([sys.executable, '-c', child], os.environ, task_id, echo=False)
+
+        with patch.object(server, 'config_path', {'pdf2zh_next': str(config_path)}), \
+                patch.object(server, 'execute_with_progress', side_effect=launch) as run, \
+                patch.object(server, 'logger'):
+            response = self.client.post(endpoint, json={**self.data, 'next_service': service, 'targetLang': 'zh-CN'},
+                                        headers={'X-PDF2zh-Plugin-Version': '4.3.1'})
+        self.assertEqual(run.call_count, 1, response.json)
+        return response.json
+
+    def test_self_managed_crop_compare_preflight(self):
+        from utils.error_catalog import EngineSetupError
+        config_path = self.root / "config.toml"
+        config_path.write_text("")
+        data = dict(self.data, next_service="openailiked", qps=1000,
+                    llm_api={"configMode": "replace", "model": "", "apiKey": "example-only"})
+        with patch.dict(server.config_path, pdf2zh_next=str(config_path)), \
+                patch.object(execute.shutil, "which", return_value=None), \
+                patch.object(execute, "external_next_python", side_effect=EngineSetupError("NEXT_ENGINE_MISSING")) as probe, \
+                patch.object(execute, "execute_with_pipes") as pipes, patch.object(execute, "_execute_with_pty") as pty:
+            response = self.client.post("/crop-compare", json=data)
+            self.assertEqual(response.json["errorCode"], "API_MODEL_REQUIRED")
+            probe.assert_not_called()
+            data["llm_api"]["model"] = "model-id"
+            result = self.client.post("/crop-compare", json=data).json
+            self.assertEqual(result["errorCode"], "NEXT_ENGINE_MISSING")
+            self.assertIn("Start-Server", result["hint"])
+            log = self.client.get('/api/task/' + result["taskId"] + '/log?full=1').json
+            self.assertIn(result["errorCode"], log["logText"])
+            self.assertNotIn("example-only", log["logText"])
+            pipes.assert_not_called()
+            pty.assert_not_called()
+
+    def test_aliyun_stdout_before_zero_exit(self):
+        from utils import log_tee
+        self.data.update(mono=False, noMono=True, dual=True, llm_api={
+            'model': 'qwen3-max', 'apiKey': 'example-only',
+            'apiUrl': 'https://example.cn-beijing.maas.aliyuncs.com/compatible-mode/v1',
+        })
+        path = self.root / 'server.log'
+        raw = 'Error code: 404 - ModelNotFound: Model can not be found.'
+        with patch.object(log_tee, '_ACTIVE_SINK', log_tee._RotatingLogSink(str(path))):
+            result = self.run_compare(
+                f"print('translate 0/100'); print({raw!r}, end='')",
+                service='AliyunDashScope', endpoint='/translate')
+            self.assertEqual(result['exitCode'], 0)
+            self.assertEqual(result['errorCode'], 'API_MODEL_NOT_FOUND')
+            self.assertEqual(result['serviceLabel'], 'AliyunDashScope (qwen3-max)')
+            report = self.client.get('/api/task/' + result['taskId'] + '/log?full=1').json
+            for text in (report['logText'], path.read_text(encoding='utf-8')):
+                self.assertIn(raw, text)
+                self.assertNotIn('example-only', text)
+
+    def test_translation_failure_matrix(self):
+        # Real child pipes + HTTP route + missing output check + task log export.
+        cases = [
+            ("siliconflowfree", "Retrying SiliconFlowFreeTranslator.do_llm_translat\ne in 120 seconds as it raised\nRateLimitError: .", "FREE_RATE_LIMIT"),
+            ("google", "HTTPError: 429 Client Error: Too Many Requests", "FREE_RATE_LIMIT"),
+            ("bing", "HTTPError: 403 Client\nError: Forbidden", "FREE_FORBIDDEN"),
+            ("deepseek", "Error code: 402 - Insufficient Balance", "API_QUOTA_EXCEEDED"),
+            ("deepseek", "429 Too Many Requests: insufficient_quota", "API_QUOTA_EXCEEDED"),
+            ("qwen-mt", "ModelNotFound", "API_MODEL_NOT_FOUND"),
+            ("deepseek", "Error code: 404 - model_not_found", "API_MODEL_NOT_FOUND"),
+            ("deepseek", "Error code: 401 - invalid_api_key", "API_AUTH_FAILED"),
+            ("deepseek", "HTTP 429 Too Many Requests", "API_RATE_LIMIT"),
+            ("deepseek", "KeyError: 'OPENAI_API_KEY'", "API_KEY_MISSING"),
+            ("deepseek", "TranslateEngineSettingError: api key is required", "API_CONFIG_MISSING"),
+            ("deepseek", "HTTP 405 Method Not Allowed", "API_ENDPOINT_INVALID"),
+            ("deepseek", "ContentFilterError: content_filter", "API_CONTENT_FILTERED"),
+            ("deepseek", "SSL: UNEXPECTED_EOF_WHILE_READING", "NETWORK_CONNECTION_FAILED"),
+            ("deepseek", "httpx.ReadTimeout", "NETWORK_CONNECTION_FAILED"),
+            ("deepseek", "Ollama 11434: connection refused", "LOCAL_SERVICE_UNREACHABLE"),
+            ("google", "The document contains no paragraphs.", "PDF_NO_PARAGRAPHS"),
+            ("google", "The document contents no para\ngraphs.", "PDF_NO_PARAGRAPHS"),
+            ("google", "Scanned PDF detected.", "PDF_UNREADABLE_TEXT"),
+            ("google", "InputFileGeneratedByBabelDOCError", "PDF_ALREADY_TRANSLATED"),
+            ("google", "Babeldoc translation error: d expected 2 operands, got 1.", "PDF_OPERATOR_INVALID"),
+            ("google", "Babeldoc translation error: d expected 2 oper\nands, got 1.", "PDF_OPERATOR_INVALID"),
+            ("silicon", "KeyError: 'SILICON_API_KEY'", "API_KEY_MISSING"),
+            ("google", "Google HTTP 429", "FREE_RATE_LIMIT"),
+            ("google", "GoogleInvalidResponse: no translated text", "FREE_INVALID_RESPONSE"),
+            ("hybrid-free", "HybridFreeUnavailable Bilibili=timeout Bing=HTTP-503", "FREE_POOL_UNAVAILABLE"),
+            ("bing-edge", "BingEdgeInvalidResponse: no translated text", "FREE_INVALID_RESPONSE"),
+            ("index-translate", "HTTP 429 Too Many Requests", "FREE_RATE_LIMIT"),
+            ("opencode-go", "HTTP 401 Unauthorized", "API_AUTH_FAILED"),
+            ("opencode-go", "HTTP 403 Forbidden", "API_GO_FORBIDDEN"),
+            ("bing-edge", "HTTP 403 Forbidden", "FREE_FORBIDDEN"),
+            ("google", "Translate process did not finish in time, terminate it\nSubprocessCrashError", "ENGINE_STOP_TIMEOUT"),
+            ("google", "ParserResourceLimitError", "PDF_RESOURCE_LIMIT"),
+            ("google", "FileNotDecryptedError", "PDF_ENCRYPTED_OR_CORRUPTED"),
+            ("google", "WinError 32", "DISK_OR_FILE_LOCKED"),
+            ("google", "No space left on device", "DISK_OR_FILE_LOCKED"),
+            ("google", "SubprocessCrashError", "ENGINE_SUBPROCESS_CRASHED"),
+            ("google", "cannot import name 'Document' from 'pymupdf'", "PYMUPDF_IMPORT_FAILED"),
+            ("google", "cannot import name 'BitStream' from 'bitstring'", "BITSTRING_INCOMPATIBLE"),
+            ("google", "cannot import name 'TextTranslateRequest' from 'tencentcloud'", "LEGACY_TENCENT_SDK_INCOMPATIBLE"),
+        ]
+        for service, output, expected in cases:
+            with self.subTest(service=service, output=output):
+                # The traceback after the root cause can fill the entire log buffer.
+                child = f"print({output!r}); [print('stack frame', i) for i in range(180)]"
+                with patch.dict(self.data, llm_api={"model": "glm-5.3", "apiKey": "test-only"} if service == "opencode-go" else {}):
+                    result = self.run_compare(child, service=service)
+                self.assertEqual(result.get("errorCode"), expected, result)
+                if expected.startswith(("FREE_", "API_")):
+                    if service in ("bing", "bing-edge"):
+                        self.assertTrue(result["userMessage"].startswith("Bing · "))
+                    else:
+                        self.assertIn(service.replace("-", ""), re.sub(r"[ ()-]", "", result["userMessage"].lower()))
+                data = self.client.get('/api/task/' + result["taskId"] + '/log').json
+                for field in ("userMessage", "hint", "errorCode"):
+                    self.assertIn(result[field], data["reportText"])
+                    self.assertIn(result[field], data["lines"][-1])
+
+    def test_bing_aliases_and_legacy_requests_cannot_select_the_web_translator(self):
+        from utils.bing_edge import FLAG, LEGACY_FLAG
+        from utils.table_runtime import prepare_table_runtime_command
+        self.assertTrue(self.client.get("/health").json["bingEdgeLegacy"])
+        for alias in ("bing", "bing-edge"):
+            for key in ("service", "next_service"):
+                config = server.Config({"engine": "pdf2zh_next", key: alias})
+                with patch.object(server, "execute_with_progress", side_effect=InterruptedError) as run, \
+                        patch.object(self.translator, "_supports_bing_edge", return_value=True):
+                    with self.assertRaises(InterruptedError):
+                        self.translator._translate_pdf_next("paper.pdf", config, None, None, "test.toml")
+                    self.assertIn(FLAG, run.call_args.args[0])
+                with patch.object(self.translator, "_supports_bing_edge", return_value=False):
+                    with self.assertRaisesRegex(ValueError, "Bing"):
+                        self.translator._translate_pdf_next("paper.pdf", config, None, None, "test.toml")
+            config = server.Config({"engine": "pdf2zh", "service": alias, "ignoreCache": True})
+            with patch.object(server, "execute_legacy_pdf_with_font_fallback", side_effect=InterruptedError) as run:
+                with self.assertRaises(InterruptedError):
+                    self.translator._translate_pdf("paper.pdf", config, None, "test.json")
+                cmd = run.call_args.args[0]
+                self.assertIn(LEGACY_FLAG, cmd)
+                self.assertIn("--ignore-cache", cmd)
+                resolved = prepare_table_runtime_command([sys.executable, "-u", "-m", *cmd])
+                self.assertTrue(resolved[2].endswith("bing_edge.py"))
+                self.assertEqual(resolved[resolved.index("--service") + 1], "bing")
+
+    def test_bing_edge_capability_excludes_standalone_and_delegated_engines(self):
+        with patch.object(self.translator, "_uses_winexe", return_value=True):
+            self.assertFalse(self.client.get("/health").json["bingEdge"])
+        with patch.dict(os.environ, ZOTERO_PDF2ZH_DELEGATED_NEXT="1"):
+            self.assertFalse(self.client.get("/health").json["bingEdge"])
+        with patch.dict(os.environ, ZOTERO_PDF2ZH_DELEGATED_NEXT="0"):
+            self.assertTrue(self.client.get("/health").json["bingEdge"])
+
+    def test_full_log_preserves_early_unknown_lines_repeats_and_job_boundaries(self):
+        from utils import log_tee
+        from utils.logging_setup import task_log_context
+        sink = log_tee._RotatingLogSink(str(self.root / "server.log"), max_bytes=12000)
+        with patch.object(log_tee, "_ACTIVE_SINK", sink):
+            result = self.run_compare(
+                'print("unfamiliar first error"); print("    " + "z"*3000); '
+                'print("api_key=private-example"); [print("same warning") for _ in range(210)]')
+            tid = result["taskId"]
+            with task_log_context(tid[:8] + str(uuid4())[8:]):
+                sink.write_text("private other task\n")
+            self.assertTrue((self.root / "server.log.1").exists())
+            url = f"/api/task/{tid}/log?full=1&lang=en"
+            output = self.client.get(url).json["logText"]
+            self.assertIn("unfamiliar first error", output)
+            self.assertIn("    " + "z"*3000, output)
+            self.assertEqual(output.count("same warning"), 210)
+            self.assertNotIn("private", output)
+            self.assertNotIn("Partial log", output)
+            for _ in range(5):
+                sink.write_text("x"*13000 + "\n")
+            self.assertIn("Partial log", self.client.get(url).json["logText"])
+
+    def test_warning_recovery_never_blocks_a_delivered_file(self):
+        result = self.run_compare(
+            'print("Retrying in 120 seconds as it raised RateLimitError: ."); '
+            'print("ERROR: translation failed, falling back to original text"); print("translate 100/100")',
+            [('paper.zh_cn.dual.pdf', self.pdf)], service="siliconflowfree")
+        self.assertEqual(result["status"], "success", result)
+        self.assertNotIn("errorCode", result)
+
+    def test_throttling_is_running_until_exit_and_clears_on_progress(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, dict(taskId=task_id, service="siliconflowfree", progress=0))
+        self.addCleanup(task_manager.complete_task, task_id, "failed")
+        stream = execute._EngineStream(task_id, echo=False)
+        stream.feed(b"Retrying SiliconFlowFreeTranslator.do_llm_translate in 120 seconds as it raised RateLimitError: .\ntranslate 0/100\r")
+        task = task_manager.get_task(task_id)
+        self.assertEqual(task["status"], "running")
+        self.assertIn("120 s", task["message"])
+        stream.feed(b"translate 10/100\r")
+        self.assertIsNone(task_manager.get_task(task_id)["engineEvidence"])
+        self.assertIsNone(task_manager.get_task(task_id)["retryNotice"])
+
+    def test_zero_exit_without_dual_has_actionable_single_task_report(self):
+        result = self.run_compare(
+            'print("Downloading NotoSans.ttf"); print("translate 0/100", end="\\r")',
+            [('paper.zh-CN.dual.pdf', b''), ('paper.fr.dual.pdf', self.pdf), ('paper.zh-CN.mono.pdf', self.pdf)],
+        )
+        self.assertEqual(result["errorCode"], "ENGINE_EXIT_WITHOUT_OUTPUT")
+        self.assertEqual(result["lastStage"], "translate 0/100")
+        self.assertEqual(result["exitCode"], 0)
+        self.assertNotIn("请先查看 Server", result["message"])
+        self.assertNotIn("paper.pdf", repr(result["outputCheck"]["observed"]))
+        report = self.client.get('/api/task/' + result["taskId"] + '/log?lang=en').json['reportText']
+        for text in ('Exit', 'paper.zh-CN.dual.pdf (0 B)', 'paper.fr.dual.pdf', 'Plugin: 4.3.1',
+                     'Endpoint: /compare', 'Last stage: translate 0/100 (0%)', 'ENGINE_EXIT_WITHOUT_OUTPUT'):
+            self.assertIn(text.lower(), report.lower())
+        self.assertNotIn("Traceback", report)
+        self.assertFalse(list(self.output.glob('.job-*')))
+
+    def test_known_stdout_error_takes_priority_over_missing_files_and_retry_noise(self):
+        result = self.run_compare(
+            'import sys; print("HTTP 429 retrying in 1 seconds", file=sys.stderr); '
+            'print("translate 0/100\\rKeyError: \'OPENAI_API_KEY\'", end="")'
+        )
+        self.assertEqual(result['errorCode'], 'API_KEY_MISSING')
+        self.assertEqual(result['exitCode'], 0)
+        self.assertEqual(result["outputCheck"]["observed"], [])
+        self.assertIn('OPENAI_API_KEY', execute.last_child_output(result['taskId']))
+
+    def test_failed_process_keeps_last_stderr_and_redacts_secret(self):
+        secret = 'sk-' + 'j' * 26
+        result = self.run_compare(
+            f'import sys; print("token={secret}"); '
+            'print("HTTP 401 Unauthorized", file=sys.stderr, end=""); sys.exit(9)'
+        )
+        self.assertEqual(result['exitCode'], 9)
+        self.assertEqual(result['errorCode'], 'API_AUTH_FAILED')
+        self.assertNotIn(secret, json.dumps(result))
+        report = self.client.get('/api/task/' + result["taskId"] + '/log').json['reportText']
+        self.assertIn('401 Unauthorized', report)
+        self.assertNotIn(secret, report)
+        self.assertNotIn('CalledProcessError: Command', report)
+
+    def test_only_an_unambiguous_locale_variant_is_accepted(self):
+        result = self.run_compare('pass', [('paper.zh_cn.dual.pdf', self.pdf)])
+        self.assertEqual(result['status'], 'success', result)
+        self.assertEqual(result['fileList'], ['paper.compare.pdf'])
+        result = self.run_compare('pass', [('paper.zh_cn.dual.pdf', self.pdf),
+                                           ('paper.no_watermark.zh_cn.dual.pdf', self.pdf)])
+        self.assertEqual(result['errorCode'], 'ENGINE_EXIT_WITHOUT_OUTPUT')
+
+    def test_unknown_exit_does_not_report_success_or_borrow_another_job(self):
+        task_id = str(uuid4())
+        execute._record_engine_text("HTTP 401 Unauthorized", "other-" + task_id)
+        execute.append_task_log(task_id, 'HTTP 402 payment required.pdf')
+        with self.assertRaises(server.OutputIncompleteError) as failure:
+            self.translator._require_output_files([self.output / "HTTP 402 payment required.pdf"], task_id)
+        payload = self.translator._exception_payload(failure.exception, task_id=task_id)
+        self.assertEqual(payload['errorCode'], 'OUTPUT_INCOMPLETE')
+        self.assertNotIn('exitCode', payload)
+        self.assertIsNone(payload['outputCheck']['observed'])
+
+    def test_hybrid_switch_recovery_and_exhaustion(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, dict(taskId=task_id, service="hybrid-free", progress=0))
+        self.addCleanup(task_manager.complete_task, task_id, "failed")
+        stream = execute._EngineStream(task_id)
+        stream.observe("translate 50/100[Hybrid Free] Bilibili HTTP-429 -> Bing (Edge)")
+        task = task_manager.get_task(task_id)
+        self.assertEqual(task["hybridRoute"], "bing-edge")
+        self.assertEqual(task["hybridReason"], "HTTP-429")
+        self.assertIsNone(task["engineEvidence"])
+        stream.observe("[Hybrid Free] Bilibili ready")
+        self.assertEqual(task_manager.get_task(task_id)["hybridRoute"], "index-translate")
+        stream.observe("[Hybrid Free] totals Bilibili=5 Bing=1 unresolved=0")
+        self.assertEqual(task_manager.get_task(task_id)["hybridStats"],
+                         {"bilibili": 5, "bing": 1, "unresolved": 0})
+        stream.observe("[Hybrid Free] totals Bilibili=1 Bing=2 unresolved=1 GLM=0 HyMT=0 repaired=2")
+        self.assertEqual(task_manager.get_task(task_id)["hybridStats"],
+                         {"bilibili": 6, "bing": 3, "unresolved": 1, "glm": 0, "hymt": 0, "repaired": 2})
+        self.assertTrue(task_manager.get_task(task_id)["warnings"])
+        stream.observe("[Hybrid Free] unavailable Bilibili=timeout Bing=HTTP-503")
+        self.assertEqual(task_manager.get_task(task_id)["engineEvidence"], "FREE_POOL_UNAVAILABLE")
+
+    def test_rich_redraws_do_not_bury_errors_or_repeat_completed_steps(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, dict(taskId=task_id, service="siliconflowfree", progress=0))
+        self.addCleanup(task_manager.complete_task, task_id, "failed")
+        stream = execute._EngineStream(task_id)
+        out = io.StringIO()
+        with patch.object(execute.sys, "stdout", out):
+            stream.feed(b"translate 77/100\r")
+            for i in range(50):
+                frame = (f"\x1b[2K\x1b[1Atranslate ━━╸ 77/… 0:00:{i:02} -:--:--\r\n"
+                         "Parse PDF and Create Intermediate Representation (1/1) ━━━ 8/8 0:00:00\n"
+                         "DetectScannedFile (1/1) --- 8/8 0:00:00\r")
+                for byte in frame.encode():
+                    stream.feed(bytes([byte]))
+                if i == 1:
+                    stream.feed(b"WARNING: translate 77/100 HTTP 429\n" * 2)
+                    stream.feed(b"Retrying in 120 seconds as it raised RateLimitError: .\n")
+            self.assertEqual(task_manager.get_task(task_id)["engineEvidence"], "FREE_RATE_LIMIT")
+            self.assertIn("RateLimitError", execute.last_child_output(task_id))
+            stream.feed(b"translate 78/100\r\nERROR: translate 78/100 failed")
+            stream.flush()
+        output = out.getvalue()
+        self.assertEqual(output.count("DetectScannedFile"), 1)
+        self.assertEqual(output.count("Parse PDF"), 1)
+        self.assertEqual(output.count("WARNING:"), 2)
+        self.assertEqual(output.count("\n"), 8)
+        self.assertNotIn("\x1b", output)
+        self.assertIn("ERROR: translate 78/100 failed", output)
+        self.assertEqual(task_manager.get_task(task_id)["progress"], 78)
+        self.assertEqual(sum("DetectScannedFile" in x for x in execute.get_task_log_lines(task_id)), 1)
+
+    def test_pipe_progress_preserves_changes_and_resets_between_engines(self):
+        out = io.StringIO()
+        with patch.object(execute.sys, "stdout", out):
+            for _ in range(2):
+                execute.execute_with_pipes(
+                    [sys.executable, "-c", "print('Parse Page Layout (1/1) ━ 1/2\\n' * 3 + 'Parse Page Layout (1/1) ━ 2/2')"],
+                    os.environ, None)
+        self.assertEqual(out.getvalue().splitlines(), ["Parse Page Layout (1/1) 1/2", "Parse Page Layout (1/1) 2/2"] * 2)
+
+    def test_stream_preserves_chunked_errors_and_keeps_secrets_out_of_reports(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, {'taskId': task_id})
+        stream = execute._EngineStream(task_id, echo=False)
+        secret = 'private-synthetic-value'
+        data = (f"token={secret}\ntranslate 3/10\r中文 KeyError: 'OPENAI_API_KEY'").encode()
+        with patch.object(execute, 'log_raw_text') as log:
+            for byte in data:
+                stream.feed(bytes([byte]))
+            stream.flush()
+            self.assertNotIn(secret, str(log.call_args_list))
+        self.assertEqual(task_manager.get_task(task_id)['progress'], 30)
+        self.assertIn("中文 KeyError: 'OPENAI_API_KEY'", execute.last_child_output(task_id))
+        self.assertNotIn(secret, self.client.get('/api/task/' + task_id + '/log').json['reportText'])
+        task_manager.complete_task(task_id, 'failed')
+
+    def test_child_scope_excludes_warmup_and_prior_retry(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, {'taskId': task_id})
+        execute._record_engine_text("HTTP 401 Unauthorized", task_id)
+        execute.execute_with_pipes([sys.executable, '-c', "print('HTTP 429 retrying in 1 seconds')"],
+                                   os.environ, task_id, echo=False)
+        self.assertNotIn("401", execute.last_child_output(task_id))
+        self.assertIn("401", execute.recent_engine_output(task_id=task_id))
+        with self.assertRaises(server.OutputIncompleteError) as failure:
+            self.translator._require_output_files([self.output / "missing.dual.pdf"], task_id)
+        payload = self.translator._exception_payload(failure.exception, task_id=task_id)
+        self.assertEqual(payload['errorCode'], 'ENGINE_EXIT_WITHOUT_OUTPUT')
+        self.assertIn("双语", payload["userMessage"])
+        task_manager.complete_task(task_id, 'failed')
+
+    def test_matching_never_substitutes_input_or_a_shared_directory_variant(self):
+        folder = self.output
+        source = folder / "paper.pdf"
+        source.write_bytes(self.pdf)
+        variant = folder / "paper.zh_cn.dual.pdf"
+        variant.write_bytes(self.pdf)
+        expected = folder / "paper.zh-CN.dual.pdf"
+        self.assertEqual(server._next_output_path(folder, source, ('',), 'zh-CN', 'dual', False), expected)
+        os.link(source, expected)
+        with self.assertRaises(server.OutputIncompleteError):
+            self.translator._require_output_files([expected], source=source)
+
+    @unittest.skipIf(sys.platform == 'win32', 'POSIX PTY only')
+    def test_pty_also_captures_zero_exit_and_unterminated_error(self):
+        task_id = str(uuid4())
+        task_manager.add_task(task_id, {'taskId': task_id})
+        execute._execute_with_pty([sys.executable, '-c', 'print("HTTP 402", end="")'],
+                                  os.environ, task_id, 90, 20)
+        self.assertEqual(task_manager.get_task(task_id)['engineExitCode'], 0)
+        self.assertIn("HTTP 402", execute.last_child_output(task_id))
+        task_manager.complete_task(task_id, 'failed')
 
     def test_cancel_stops_real_child_in_both_standalone_executable_modes(self):
         for attach in (False, True):

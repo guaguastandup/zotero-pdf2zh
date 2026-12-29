@@ -42,25 +42,32 @@ export default defineConfig({
             {
               text: '入门',
               items: [
-                { text: '安装指南', link: '/zh/guide/installation' },
                 { text: '快速开始', link: '/zh/guide/quick-start' },
+                { text: '让 AI Agent 帮你安装', link: '/zh/guide/agent-install' },
+                { text: '安装指南', link: '/zh/guide/installation' },
                 { text: '进度、取消与任务详情', link: '/zh/guide/progress' },
-                { text: '让 Agent 帮你安装', link: '/zh/guide/agent-install' },
                 { text: 'Docker 部署', link: '/zh/guide/docker' },
                 { text: 'Homebrew 部署', link: '/zh/guide/homebrew' }
               ]
             },
             {
-              text: '配置',
+              text: '翻译引擎',
               items: [
-                { text: '基础配置', link: '/zh/guide/configuration' },
+                { text: 'PDF2ZH Next（推荐）', link: '/zh/guide/pdf2zh-next' },
+                { text: 'PDF2ZH（旧版 1.x）', link: '/zh/guide/pdf2zh' },
+                { text: '文译（Wenyi）', link: '/zh/guide/wenyi' }
+              ]
+            },
+            {
+              text: '配置与使用',
+              items: [
+                { text: '基础配置与 API', link: '/zh/guide/configuration' },
+                { text: '翻译选项与模式', link: '/zh/guide/translation-options' },
                 { text: '设置字段说明', link: '/zh/guide/settings-reference' },
                 { text: '附件标题', link: '/zh/guide/attachment-naming' },
-                { text: '文译（Wenyi）', link: '/zh/guide/wenyi' },
-                { text: '功能对照与语言支持', link: '/zh/guide/compatibility' },
-                { text: '翻译选项', link: '/zh/guide/translation-options' },
                 { text: '额外参数', link: '/zh/guide/extra-params' },
-                { text: '包更新', link: '/zh/guide/package-update' },
+                { text: '包更新与维护', link: '/zh/guide/package-update' },
+                { text: '功能对照与语言支持', link: '/zh/guide/compatibility' },
                 { text: 'BabelDOC 0.8.2 适配', link: '/zh/guide/babeldoc-0.8.2' }
               ]
             },
@@ -161,16 +168,23 @@ export default defineConfig({
               ]
             },
             {
+              text: 'Engines',
+              items: [
+                { text: 'PDF2ZH Next (Recommended)', link: '/en/guide/pdf2zh-next' },
+                { text: 'PDF2ZH (Legacy 1.x)', link: '/en/guide/pdf2zh' },
+                { text: 'Wenyi', link: '/en/guide/wenyi' }
+              ]
+            },
+            {
               text: 'Configuration',
               items: [
                 { text: 'Basic Configuration', link: '/en/guide/configuration' },
+                { text: 'Translation Options', link: '/en/guide/translation-options' },
                 { text: 'Settings Reference', link: '/en/guide/settings-reference' },
                 { text: 'Attachment Titles', link: '/en/guide/attachment-naming' },
-                { text: 'Wenyi', link: '/en/guide/wenyi' },
-                { text: 'Features and Languages', link: '/en/guide/compatibility' },
-                { text: 'Translation Options', link: '/en/guide/translation-options' },
                 { text: 'Extra Parameters', link: '/en/guide/extra-params' },
                 { text: 'Package Update', link: '/en/guide/package-update' },
+                { text: 'Features and Languages', link: '/en/guide/compatibility' },
                 { text: 'BabelDOC 0.8.2 Compatibility', link: '/en/guide/babeldoc-0.8.2' }
               ]
             },

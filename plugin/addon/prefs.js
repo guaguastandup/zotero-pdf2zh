@@ -16,6 +16,10 @@ pref("__prefsPrefix__.next_serviceSelect", "siliconflowfree");
 
 pref("__prefsPrefix__.skipLastPages", 0);
 pref("__prefsPrefix__.threadNum", 4);
+pref("__prefsPrefix__.poolEnableLocal", false);
+pref("__prefsPrefix__.hymtQps", 10);
+pref("__prefsPrefix__.hymtPoolSize", 0);
+pref("__prefsPrefix__.poolEnableFlash", false);
 pref("__prefsPrefix__.qps", 10);
 pref("__prefsPrefix__.poolSize", 0);
 pref("__prefsPrefix__.rename", true);
@@ -41,7 +45,8 @@ pref("__prefsPrefix__.saveGlossary", false);
 pref("__prefsPrefix__.glossaryFile", "");
 // 选择文件那一刻就把内容存进设置; 翻译时不再读磁盘, 原文件移动/删除均不影响。
 pref("__prefsPrefix__.glossaryCsv", "");
-pref("__prefsPrefix__.disableGlossary", false);
+// Opt in to extra model requests. Imported CSV glossaries work independently.
+pref("__prefsPrefix__.disableGlossary", true);
 pref("__prefsPrefix__.noDual", false);
 pref("__prefsPrefix__.noMono", false);
 pref("__prefsPrefix__.skipClean", false);
@@ -50,6 +55,7 @@ pref("__prefsPrefix__.enhanceCompatibility", false);
 pref("__prefsPrefix__.translateTableText", false);
 // Keep new features opt-in for existing installations.
 pref("__prefsPrefix__.prettierTables", false);
+pref("__prefsPrefix__.preferOmniPaper", false);
 pref("__prefsPrefix__.skipReferences", false);
 pref("__prefsPrefix__.ignoreCache", false);
 pref("__prefsPrefix__.onlyIncludeTranslatedPage", false);
@@ -80,6 +86,11 @@ pref("__prefsPrefix__.mono-cut-open", false);
 pref("__prefsPrefix__.dual-cut-open", false);
 pref("__prefsPrefix__.crop-compare-open", false);
 pref("__prefsPrefix__.compare-open", false);
+
+pref("__prefsPrefix__.omniService", "");
+pref("__prefsPrefix__.omniFont", "serif");
+pref("__prefsPrefix__.omniBilingual", false);
+pref("__prefsPrefix__.quickConfigShortcut", "Alt+P");
 
 // llmapi
 pref("__prefsPrefix__.dialog-service", "openaliked");

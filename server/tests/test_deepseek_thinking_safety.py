@@ -10,6 +10,7 @@ import toml
 
 from utils import execute
 from utils.config import Config
+from utils.deepseek_thinking import flash_concurrency
 from utils.deepseek_thinking import normalize_deepseek_extra_data
 from utils.deepseek_thinking import prepare_deepseek_runtime_command
 from utils.deepseek_thinking import thinking_runtime_policy
@@ -256,8 +257,56 @@ class DeepSeekThinkingSafetyTest(unittest.TestCase):
                 Config(request).update_config_file(path)
             detail = toml.load(path)["deepseek_detail"]
             self.assertEqual(detail["deepseek_thinking_mode"], "disabled")
+            self.assertIs(detail["deepseek_enable_json_mode"], True)
             self.assertNotIn("deepseek_reasoning_effort", detail)
             self.assertNotIn("deepseek_thinking_explicit_opt_in", detail)
+
+    def test_flash_stock_defaults_use_measured_concurrency(self):
+        self.assertEqual(flash_concurrency(10, 0, "deepseek-flash"), (16, 0))
+        self.assertEqual(flash_concurrency(4, 0, "deepseek-flash"), (16, 0))
+        self.assertEqual(flash_concurrency(8, 0, "deepseek-flash"), (8, 0))
+        self.assertEqual(flash_concurrency(10, 2, "deepseek-flash"), (10, 2))
+        self.assertEqual(flash_concurrency(10, 0, "deepseek-v4-flash"), (10, 0))
+        self.assertEqual(flash_concurrency(10, 0, "deepseek-v4-pro"), (10, 0))
+        self.assertEqual(flash_concurrency(10, 0, "DeepSeek-Flash"), (10, 0))
+
+    def test_config_applies_flash_concurrency_for_the_exact_model(self):
+        with redirect_stdout(StringIO()):
+            tuned = Config({
+                "engine": "pdf2zh_next",
+                "next_service": "deepseek",
+                "qps": 10,
+                "poolSize": 0,
+                "llm_api": {"model": "deepseek-flash", "apiKey": "k", "extraData": {}},
+            })
+            kept = Config({
+                "engine": "pdf2zh_next",
+                "next_service": "deepseek",
+                "qps": 6,
+                "poolSize": 0,
+                "llm_api": {"model": "deepseek-flash", "apiKey": "k", "extraData": {}},
+            })
+            other = Config({
+                "engine": "pdf2zh_next",
+                "next_service": "deepseek",
+                "qps": 10,
+                "poolSize": 0,
+                "llm_api": {"model": "deepseek-v4-pro", "apiKey": "k", "extraData": {}},
+            })
+        self.assertEqual(tuned.qps, 16)
+        self.assertEqual(kept.qps, 6)
+        self.assertEqual(other.qps, 10)
+
+    def test_explicit_json_mode_off_is_preserved(self):
+        llm_api = {
+            "model": "deepseek-flash",
+            "extraData": {
+                "deepseek_thinking_mode": "disabled",
+                "deepseek_enable_json_mode": "false",
+            },
+        }
+        normalize_deepseek_extra_data(llm_api, {})
+        self.assertEqual(llm_api["extraData"]["deepseek_enable_json_mode"], "false")
 
     def test_cli_disabled_overrides_saved_enabled_and_removes_effort(self):
         with tempfile.TemporaryDirectory() as temp_dir:

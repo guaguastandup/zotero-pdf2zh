@@ -44,6 +44,61 @@ for (const name of [
     vm.runInContext(`var ${name} = ${definition(name)};`, context);
 }
 
+test("SiliconFlow editor round-trips off, on and explicit provider defaults", () => {
+    const readMode = source.slice(
+        source.indexOf("function siliconFlowThinkingMode"),
+        source.indexOf("function syncThinkingFields"),
+    );
+    const save = source.slice(
+        source.indexOf("function saveLLMApi()"),
+        source.indexOf("window.saveLLMApi = saveLLMApi;"),
+    );
+    for (const [extra, mode, enabled, send] of [
+        [{}, "disabled", "false", "true"],
+        [{ siliconflow_enable_thinking: false }, "disabled", "false", "true"],
+        [{ siliconflow_enable_thinking: "true" }, "enabled", "true", "true"],
+        [
+            { siliconflow_send_enable_thinking_param: false },
+            "provider",
+            "false",
+            "false",
+        ],
+    ] as const) {
+        const value = vm.runInNewContext(
+            readMode + "\nsiliconFlowThinkingMode(extra)",
+            { extra },
+        );
+        assert.equal(value, mode);
+        const fields = {
+            service: { value: "silicon" },
+            model: { value: "deepseek-ai/DeepSeek-V3.2" },
+            apiKey: { value: "fixture" },
+            apiUrl: { value: "https://example.test/v1" },
+            activate: { checked: true },
+            "siliconflow-thinking": { value },
+            "extra-fields-container": { getElementsByClassName: () => [] },
+        };
+        const output: any = {};
+        vm.runInNewContext(save + "\nsaveLLMApi();", {
+            document: {
+                getElementById: (id: keyof typeof fields) => fields[id],
+            },
+            window: { arguments: [output], close: () => {} },
+            DEFAULT_SERVICES: { silicon: {} },
+            saveUserHistory: () => {},
+            isEditMode: true,
+            currentData: { extraData: extra },
+        });
+        assert.deepEqual(
+            { ...output.result.data.extraData },
+            {
+                siliconflow_enable_thinking: enabled,
+                siliconflow_send_enable_thinking_param: send,
+            },
+        );
+    }
+});
+
 test("all locales include the same messages, variables, select arms and menu attributes", () => {
     for (const locale of ["en-US", "zh-CN", "fr-FR", "ja-JP", "ko-KR"])
         assert.ok(locales.includes(locale));
@@ -101,6 +156,7 @@ test("API editor and connection tests share Fluent messages in all languages", (
         }
         for (const key of [
             "customServiceChoice",
+            "openaiCompatible",
             "getApiKey",
             "openModelList",
             "showApiKey",
@@ -150,4 +206,20 @@ test("editor preset extra fields and service aliases exist in the Server map", (
             `Unknown alias target: ${canonical}`,
         );
     }
+});
+
+test("DashScope chat presets omit retired and translation-only models", () => {
+    const services = vm.runInNewContext(
+        "(" + definition("DEFAULT_SERVICES") + ")",
+    );
+    assert.ok(services.AliyunDashScope.models.includes("qwen-plus"));
+    assert.ok(
+        !services.AliyunDashScope.models.some(
+            (id: string) => id === "qwen3-max" || id.startsWith("qwen-mt-"),
+        ),
+    );
+    assert.deepEqual(
+        [...services["qwen-mt"].models],
+        ["qwen-mt-plus", "qwen-mt-flash", "qwen-mt-lite"],
+    );
 });

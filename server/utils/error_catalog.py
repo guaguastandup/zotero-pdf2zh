@@ -33,9 +33,27 @@ _RETRY_NOISE_RE = re.compile(
     re.IGNORECASE,
 )
 _HOME_PATH_RE = re.compile(
-    r"(?:/Users/[^/\s'\":]+|/home/[^/\s'\":]+|[A-Za-z]:\\Users\\[^\\\s'\":]+)"
+    r"""(?:/(?:Users|home)/|[A-Za-z]:[\\/]+Users[\\/]+)[^\\/'":\r\n]+""", re.IGNORECASE
 )
 _HEX_OR_NUM_RE = re.compile(r"\b(?:0x[0-9a-fA-F]+|\d{2,})\b")
+
+
+_WORKER_EXIT = re.compile(
+    r"(?:\[ZOTERO:WORKER-EXIT\]|subprocess\s+crashed\s+with\s+exit\s+code|"
+    r"\(exit\s+code:)\s*(-?\d{1,10}|0x[0-9a-f]{8})\b", re.I
+)
+
+
+def worker_exit(text):
+    match = _WORKER_EXIT.search(text)
+    if match:
+        value = match[1]
+        return int(value, 16 if value.lower().startswith("0x") else 10)
+    return None
+
+
+def access_violation(code):
+    return code in (3221225477, -1073741819)
 
 
 def _any(lower: str, *parts: str) -> bool:
@@ -75,17 +93,76 @@ def compute_error_fingerprint(text: str) -> str:
 # - API_QUOTA_EXCEEDED 必须在 API_RATE_LIMIT 前（OpenAI 欠费会返回 HTTP 429 + insufficient_quota）
 # - LOCAL_SERVICE_UNREACHABLE 必须在 NETWORK_CONNECTION_FAILED 前（区分本地 Ollama 未启动与外部网络代理问题）
 ERROR_RULES: list[dict] = [
+    _rule("NEXT_ENGINE_MISSING", "自管 Python 环境中找不到 pdf2zh_next 翻译引擎。",
+          "请关闭 Server，用对应系统的 Start-Server 启动，或在装有 pdf2zh_next 的环境中启动 Server。",
+          lambda t, l: False),
+    _rule("NEXT_PYTHON_MISMATCH", "找到了 pdf2zh_next 启动程序，但无法确认它对应的 Python 环境。",
+          "请关闭 Server，直接用 Start-Server 启动。若自行维护环境，请检查 Python 和 pdf2zh_next 的安装路径。",
+          lambda t, l: "cannot locate the python interpreter beside pdf2zh_next" in l),
+    _rule("NEXT_PROBE_FAILED", "无法完成 pdf2zh_next 环境检查，翻译尚未开始。",
+          "请用 Start-Server 重启。若仍失败，请在终端检查 Python 路径及依赖错误。",
+          lambda t, l: False),
+    _rule("API_MODEL_REQUIRED", "OpenAI 兼容服务缺少模型名称，尚未调用 API。",
+          "请在「LLM API 配置管理」中填写服务商提供的完整模型 ID，测试连接并保存。",
+          lambda t, l: False),
+    _rule("DEEPSEEK_THINKING_UNSUPPORTED", "当前 pdf2zh_next 缺少 DeepSeek 思考控制支持，已在调用 API 前停止。",
+          "请用 Start-Server 启动并更新引擎（托管环境可运行 python update_packages.py）。自管环境请升级实际使用的 pdf2zh_next。",
+          lambda t, l: False),
+    # These diagnoses require task context, not a raw status code from any host.
+    _rule("FREE_POOL_UNAVAILABLE", "免费池中本次可用的服务均未返回有效译文。",
+          "请稍后重试或选择其他服务。无需填写 API Key。", lambda t, l: "hybridfreeunavailable" in l),
+    _rule("FREE_RATE_LIMIT", "免费翻译请求受到限流（HTTP 429）。",
+          "请稍后重试或切换翻译服务。无需填写 API Key 或重装插件。",
+          lambda t, l: False),
+    _rule("API_GO_FORBIDDEN", "请求被拒绝（HTTP 403）。", "请确认 Go 订阅是否允许文档翻译，或换用其他服务。", lambda t, l: False),
+    _rule("FREE_FORBIDDEN", "免费翻译请求被拒绝（HTTP 403）。",
+          "请稍后重试或切换翻译服务。无需重装插件。",
+          lambda t, l: False),
+    _rule("ASSET_DISK_FULL", "磁盘空间不足，BabelDOC 无法保存排版资源。",
+          "请在存放资源缓存的磁盘上腾出空间后重试。正文尚未开始翻译。", lambda t, l: False),
+    _rule("ASSET_PERMISSION_DENIED", "BabelDOC 准备排版资源时访问被拒绝。",
+          "请检查当前账户能否读写日志中提示的缓存目录，再重试。", lambda t, l: False),
+    _rule("LAYOUT_TEMP", "无法创建或写入临时目录。", "请检查 TEMP 目录的写入权限和可用空间，再重试自检。", lambda t, l: False),
+    _rule("LAYOUT_ORT_CRASH", "Windows 在加载 ONNX Runtime 时发生访问违规（0xC0000005）。",
+          "请查看 Windows 应用程序错误中的故障模块。若为 MSVCP140.dll，先使用微软官方安装程序更新或修复对应架构的 Visual C++ v14 运行库，再重启 Server。", lambda t, l: False),
+    _rule("LAYOUT_IMPORT", "本地版面分析依赖加载失败。", "请检查 Server 日志中的 [layout]，确认 ONNX Runtime、OpenCV 和运行库可用。", lambda t, l: False),
+    _rule("LAYOUT_MODEL", "本地版面模型加载或推理失败。", "请查看 [layout] 的失败阶段和退出码，确认模型文件完整。无需更换翻译服务。", lambda t, l: False),
+    _rule("LAYOUT_TIMEOUT", "本地版面分析自检超时。", "请提供 [layout] 自检日志和最后的检查阶段。未提交翻译请求。", lambda t, l: False),
+    _rule("ASSET_TIMEOUT", "BabelDOC 排版资源准备超时，正文尚未开始翻译。",
+          "请检查网络后重试。已下载的资源会重新校验，无需删除缓存。", lambda t, l: False),
+    _rule("PDF_OPERATOR_INVALID", "引擎无法解析这份 PDF 中的绘图指令，参数数量不符。",
+          "请保留原件，用阅读器将文档重新导出为 PDF，再翻译新文件。", lambda t, l: bool(re.search(r"\b[a-z*]{1,3}\s+expected\s+\d+\s+operands?,\s*got\s+\d+\b", l))),
+    _rule("ENGINE_STOP_TIMEOUT", "翻译进程未按时结束，引擎已尝试停止它。",
+          "请先检查输出目录，避免重复计费。若一直停在同一页，可单独导出该页测试。", lambda t, l: "translate process did not finish in time" in l),
+    _rule("FREE_INVALID_RESPONSE", "免费翻译接口没有返回可用的译文。",
+          "请稍后重试或切换翻译服务，无需填写 API Key。", lambda t, l: "bingedgeinvalidresponse" in l or "googleinvalidresponse" in l),
+    _rule("ASSET_NETWORK_FAILED", "下载 BabelDOC 排版资源时网络连接失败。",
+          "请检查网络和代理设置后重试。此时还没有开始翻译正文。",
+          lambda t, l: False),
+    _rule(
+        "PYMUPDF_IMPORT_FAILED",
+        "翻译引擎无法加载 PyMuPDF。",
+        "请检查翻译引擎环境中的 PyMuPDF 安装。使用托管环境时，先重启 Server 尝试自动修复。",
+        lambda t, l: ("cannot import name 'document' from 'pymupdf'" in l
+                      or "no module named 'pymupdf'" in l),
+    ),
+    _rule(
+        "OPENAI_SDK_INCOMPLETE",
+        "翻译环境无法加载 OpenAI Python 包的内部模块。",
+        "请重启新版 Server，让它检查并修复托管环境。仍失败时请复制本次安装日志，无需更换 API Key。",
+        lambda t, l: "no module named 'openai.types." in l,
+    ),
     _rule(
         "ASSET_PREPARATION_FAILED",
         "首次翻译所需资源尚未准备完成。",
-        "请稍后重试；若仍失败，打开本次任务日志检查资源下载。",
+        "请保持 Server 窗口打开，确认网络和磁盘空间后重试。此时还没有开始翻译正文。",
         lambda t, l: bool(re.search(r"babeldoc assets 资源准备(?:未完成|超时)", l)),
     ),
     _rule(
         "API_KEY_MISSING",
         "翻译引擎未收到当前服务的 API Key。",
         "请打开 Zotero 设置 → PDF2zh → LLM API 配置，填写当前翻译服务的 API Key 并激活配置。若已填写，请确认选中了对应服务；OpenAI 兼容接口应填写实际服务商的 Key，无需申请 OpenAI 官方 Key。",
-        lambda t, l: bool(re.search(r"\bKeyError:\s*['\"](?:OPENAI|DEEPSEEK|SILICONFLOW|GEMINI|ZHIPU|AZURE_OPENAI)_API_KEY['\"]", t, re.IGNORECASE)),
+        lambda t, l: bool(re.search(r"\bKeyError:\s*['\"](?:OPENAI|DEEPSEEK|SILICON|SILICONFLOW|GEMINI|ZHIPU|AZURE_OPENAI)_API_KEY['\"]", t, re.IGNORECASE)),
     ),
     _rule(
         "LEGACY_TENCENT_SDK_INCOMPATIBLE",
@@ -116,6 +193,7 @@ ERROR_RULES: list[dict] = [
                 l,
                 "insufficient_quota",
                 "insufficient_balance",
+                "insufficient balance",
                 "account_overdue",
                 "accessdenied.arrearage",
                 '"arrearage"',
@@ -133,6 +211,8 @@ ERROR_RULES: list[dict] = [
         lambda t, l: bool(
             re.search(r"\b(?:http|status(?:\s+code)?|error\s+code)\s*[:=]?\s*429\b", l)
             or "429 too many requests" in l
+            or "429 client error" in l
+            or "rpm limit exceeded" in l
             or "rate_limit_exceeded" in l
             or "ratelimiterror" in l
         ),
@@ -166,12 +246,14 @@ ERROR_RULES: list[dict] = [
     ),
     _rule(
         "API_MODEL_NOT_FOUND",
-        "所填写的模型名称不存在，或当前账号无权调用该模型。",
-        "请在「LLM API 配置」中核对模型名称拼写（可在编辑弹窗点击「获取模型列表」或「测试连接」验证）。",
+        "模型不可用，可能已下线、名称有误或当前账号没有访问权限。",
+        "请在服务商控制台确认当前地域可用的模型，在「LLM API 配置」中填写对应的模型 ID，再点「测试连接」。",
         lambda t, l: bool(
             _any(
                 l,
                 "model_not_found",
+                "modelnotfound",
+                "model can not be found",
                 "model not exist",
                 "does not exist or you do not have access to it",
                 "not supported for generatecontent",
@@ -235,6 +317,9 @@ ERROR_RULES: list[dict] = [
             "apitimeouterror",
             "connection reset by peer",
             "remotedisconnected",
+            "unexpected_eof_while_reading",
+            "nameresolutionerror",
+            "temporary failure in name resolution",
             "servernotavailableerror",
         ),
     ),
@@ -275,9 +360,16 @@ ERROR_RULES: list[dict] = [
         ),
     ),
     _rule(
+        "PDF_NO_PARAGRAPHS",
+        "所选页面没有识别出可翻译的正文段落。",
+        "请检查页码是否只选了封面、空白页或图片。若正文无法选中复制，请先做 OCR。",
+        lambda t, l: _any(l, "contains no paragraph", "contents no paragraph",
+                          "no paragraphs found", "no paragraphs detected"),
+    ),
+    _rule(
         "PDF_UNREADABLE_TEXT",
         "这份 PDF 的文字无法提取。",
-        "请换一份可选中文字的 PDF，或先做 OCR 再翻译。",
+        "可能是扫描件或所选页没有正文。请尝试选中并复制正文，无法复制时先做 OCR，或换用带文字层的 PDF。",
         lambda t, l: _any(
             l,
             "scannedpdferror",
@@ -304,17 +396,51 @@ ERROR_RULES: list[dict] = [
             "being used by another process",
         ),
     ),
+    _rule("ENGINE_ACCESS_VIOLATION", "Windows 翻译进程发生访问违规（0xC0000005）。",
+          "请复制本次日志，查看 Windows 应用程序错误中的故障模块名称。仅凭此退出码无法判断内存是否不足。",
+          lambda t, l: access_violation(worker_exit(t))),
     _rule(
         "ENGINE_SUBPROCESS_CRASHED",
-        "翻译引擎子进程意外崩溃或通信中断（常见于内存不足或安全软件拦截）。",
-        "请先关闭部分占用内存的程序、检查杀毒软件是否拦截，或点击网页端「查看运行日志」定位原因。",
+        "翻译引擎子进程异常退出或通信中断。",
+        "请复制本次日志，保留最后的处理阶段和子进程退出码，以便定位原因。",
         lambda t, l: _any(
             l,
-            "subprocesscrasherror",
+            "subprocesscrasherror", "translation subprocess crashed", "[zotero:worker-exit]",
             "ipcerror",
         ),
     ),
+    _rule(
+        "ENGINE_EXIT_WITHOUT_OUTPUT",
+        "翻译引擎已结束，但未找到全部所需的译文 PDF。",
+        "引擎没有返回明确原因。请先检查输出目录，避免重复计费。反馈时可用「复制本次日志」。",
+        lambda t, l: t == "ENGINE_EXIT_WITHOUT_OUTPUT",
+    ),
+    _rule(
+        "OUTPUT_INCOMPLETE",
+        "所需的译文 PDF 缺失或为空。",
+        "引擎没有返回明确原因。请先检查输出目录，避免重复计费。反馈时可用「复制本次日志」。",
+        lambda t, l: t == "OUTPUT_INCOMPLETE" or t.startswith("翻译结果不完整。"),
+    ),
 ]
+
+
+FREE_SERVICES = {"hybrid-free": "Hybrid Free", "index-translate": "Bilibili Index-Translate", "siliconflowfree": "SiliconFlow Free", "bing-edge": "Bing", "bing": "Bing", "google": "Google"}
+
+
+def failure_diagnosis(code):
+    for rule in ERROR_RULES:
+        if rule["code"] == code:
+            return dict(errorCode=code, userMessage=rule["user"], hint=rule["hint"])
+    return classify_error_message(None)
+
+
+class EngineSetupError(ValueError):
+    """A preflight failure with a known remedy, before any engine request."""
+
+    def __init__(self, code):
+        self.code = code
+        info = failure_diagnosis(code)
+        super().__init__(info["userMessage"] + " " + info["hint"])
 
 
 def classify_error_message(message: Optional[str]) -> dict:
@@ -365,6 +491,10 @@ def classify_error_blob(blob: Optional[str]) -> dict:
 
     # 真正的致命错误在日志末尾，从最后一行往前匹配（最多看末尾 25 行）。
     tail_lines = interesting[-25:]
+    # Rich wraps the exit code and prints a generic error type on the next line.
+    # Do not let that generic trailer hide the native status.
+    if access_violation(worker_exit(" ".join(tail_lines))):
+        return failure_diagnosis("ENGINE_ACCESS_VIOLATION")
     for line in reversed(tail_lines):
         lowered = line.lower()
         for rule in ERROR_RULES:

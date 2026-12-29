@@ -167,40 +167,9 @@ npm run docs:dev
 
 ---
 
-## TODO List
+## Roadmap & Issues
 
-::: warning Development Notes
-The following features are being planned or already have implementation plans. Please do not develop them independently to avoid conflicts with project planning.
-:::
-
-### Pending Tasks
-
-| Status | Feature | Notes |
-|--------|---------|-------|
-| ⏳ | HTML translation page (with candidates) | Under planning |
-| ⏳ | Add thread_num parameter for services | Performance optimization |
-| ⏳ | Add Command+, shortcut key to README | Documentation update |
-| ⏳ | Add dropdown for URL in LLMEditor | UI improvement |
-| ⏳ | Extra field settings issue | Configuration optimization |
-| ⏳ | Preserve original service for dual-cut based files | Logic improvement |
-
-### Completed
-
-| Status | Feature |
-|--------|---------|
-| ✅ | Windows terminal emoji display issue |
-| ✅ | Automatic server.zip update command |
-| ✅ | Table field length adjustment |
-
-### Not Planned
-
-| Status | Feature | Reason |
-|--------|---------|--------|
-| ❌ | llmapi-table double-click popup | Not implementing at this time |
-
-::: tip Suggestion
-If you have new feature suggestions, please submit a [Feature Request](https://github.com/guaguastandup/zotero-pdf2zh/issues) first for discussion to avoid duplicate development.
-:::
+Active tasks, bug reports, and feature discussions are tracked in [GitHub Issues](https://github.com/guaguastandup/zotero-pdf2zh/issues). Please open an issue before working on large features to align with project direction.
 
 ---
 

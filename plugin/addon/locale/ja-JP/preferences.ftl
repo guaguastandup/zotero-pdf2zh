@@ -65,6 +65,7 @@ pref-ocr = OCR 互換モードを強制（非推奨）
 pref-autoOcr = OCR 互換モードを自動で有効化
 pref-transFirst = 対訳では訳文を先に表示（左右表示では左側）
 pref-next-output = レイアウトと出力ファイル
+pref-prefer-omni-paper = LaTeX ソースのある arXiv 論文では OmniPaper を優先
 pref-next-content = 表、数式、参考文献
 pref-next-glossary = 用語集
 pref-next-scans = スキャン文書と OCR
@@ -80,6 +81,7 @@ pref-dualMode-tb =
     .label = 原文と訳文を交互に表示
 pref-saveGlossary = 自動抽出した用語集を保存
 pref-disableGlossary = 用語の自動抽出を無効化
+pref-glossary-auto-help = 用語の自動抽出は初期設定でオフです。読み込んだ CSV 用語集はそのまま使えます。チェックを外すと自動抽出が有効になり、API の使用量や料金が増える場合があります。
 
 pref-glossary-file-choose = CSV を選択
 pref-glossary-file-template = テンプレート
@@ -137,3 +139,51 @@ pref-notice-docs-label = 🌷 ドキュメント
 pref-notice-free = 🌷 このプラグインは無料のオープンソースです。コミュニティへのリンクはプロジェクトページにあります。
 
 pref-ocrConflict = 強制 OCR 中は表の最適化と数式互換を一時停止し、設定は保持します。標準の表テキスト翻訳は使用できます。
+
+pref-openai-compatible =
+    .label = OpenAI 互換
+pref-load-error = PDF2zh の一部の設定を読み込めませんでした。設定画面を閉じて開き直してください。解決しない場合は、ヘルプメニューのエラー報告をご確認ください。
+
+pref-hymt-local =
+    .label = テンセント Hy-MT3（ローカル）
+pref-hymt-local-note = 初回翻訳時に Server 側の server/hymt-local/ に約 1.93 GB をダウンロードし、次回から再利用します。API キーや Ollama は不要です。CSV 用語集に対応し、用語の自動抽出とクラウドへの切り替えは行いません。
+pref-hybrid-free-note = Bilibili、選択した GLM と混元、Bing の順に試します。オフライン利用は混元単体を選択してください。
+pref-index-translate-note = 試験機能。抽出したテキストを Bilibili に送信します。キー不要、思考は無効です。 推奨は 3～5 QPS です。QPS またはプールサイズが 5 を超える場合、両方に 5 と正の設定値のうち最小の値を適用します。プールサイズ 0 は QPS に従います。
+
+pref-opencode-go-note = 試験機能。Go はコーディング用です。文書翻訳が許可されているかご確認ください。Go キーと利用枠を使用します。
+
+pref-pool-local =
+    .label = ローカル混元 Hy-MT3 を追加（初回約 1.9 GB のダウンロード）
+pref-pool-flash =
+    .label = GLM-4.7-Flash を追加（有効な智譜キーを自動使用）
+pref-hymt-rate-note = QPS の初期値は 10 です。Pool Size は 0 で自動調整、正の整数で並列数の上限を指定します。複数の PDF でモデルを共有し、メモリとデバイスの空きに応じて並列数を制限します。Hybrid Free は最大 3 並列です。3 分間使わないとモデルを解放します。
+
+pref-changelog = 更新履歴と Server の更新
+pref-update-both = プラグインを更新しても Server は更新されません。翻訳が終わったら両方を更新してください。
+pref-changes-442 = 4.4.2 · 無料サービスと多言語組版を追加。中国語は明朝体が既定です。TeX の準備と Windows の診断を改善。
+pref-changes-441 = 4.4.1 · pdf2zh_next で LaTeX ソースのある arXiv 論文に OmniPaper を優先できます。初期設定はオフです。
+pref-changes-440 = 4.4.0 · OmniPaper が arXiv の組版と段落対訳に対応。Server も更新してください。
+pref-changes-436 = 4.3.6　Hybrid Free のフェイルオーバーと BabelDOC 事前準備リトライを強化し、テーブル重なり・原文保持モード修正と DeepSeek Flash 対応を改善しました。
+pref-changes-435 = 4.3.5　Windows での Python の検出を修正し、Hy-MT3 のメモリ管理と設定チェックを改善しました。
+pref-changes-434 = 4.3.4　Hy-MT3 のローカル翻訳に対応し、Hybrid Free に Hy-MT3 と GLM-4.7-Flash を追加できるようになりました。
+pref-changes-433 = 4.3.3　Hybrid Free を追加し、Windows で進捗バーが繰り返し表示される問題を修正しました。
+pref-upgrade-guide = 更新方法
+pref-all-releases = すべての更新履歴
+
+pref-omni-service = OmniPaper 翻訳サービス
+
+pref-omni-workbench = リクエスト設定、タスクとキャッシュ
+pref-quick-shortcut-label = クイック設定のショートカット
+pref-quick-shortcut-reset = 既定値に戻す
+pref-quick-shortcut-clear = 無効化
+pref-open-quick-config = クイック設定を開く
+pref-quick-shortcut-note = 初期値は 2 キーの Alt+P（macOS は Option+P）です。入力欄をクリックして任意のキー組み合わせを押すと変更でき、Backspace または「無効化」でオフにできます。
+pref-omni-bilingual =
+    .label = 段落ごとに対訳を表示
+pref-omni-font = 中国語フォント
+pref-omni-sans =
+    .label = ゴシック体
+pref-omni-serif =
+    .label = 明朝体（既定）
+pref-omni-kai =
+    .label = LXGW WenKai

@@ -41,11 +41,15 @@ def read_json(path):
 
 def language_code(value):
     value = {"zh-CN": "zh", "zh-TW": "zh-Hant", "zh-HK": "zh-Hant"}.get(value, value)
+    # Mirrors wenyi_core.i18n.languages.supported_languages() of the minimum
+    # managed Wenyi release, plus auto-detection for the source.
     if value not in {
         "auto",
         "zh",
         "zh-Hant",
         "en",
+        "en-US",
+        "en-GB",
         "ja",
         "ko",
         "fr",
@@ -53,6 +57,8 @@ def language_code(value):
         "es",
         "it",
         "pt",
+        "pt-BR",
+        "pt-PT",
         "ru",
         "vi",
     }:

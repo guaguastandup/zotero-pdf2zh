@@ -65,6 +65,7 @@ pref-ocr             = 强制开启OCR版临时解决方案（不推荐）
 pref-autoOcr         = 自动开启OCR版临时解决方案
 pref-transFirst      = 双语(Dual)译文在前（左右模式时译文在左）
 pref-next-output = 版式与输出文件
+pref-prefer-omni-paper = arXiv 论文有 LaTeX 源码时优先使用 OmniPaper
 pref-next-content = 表格、公式与参考文献
 pref-next-glossary = 术语表
 pref-next-scans = 扫描件与 OCR
@@ -80,6 +81,7 @@ pref-dualMode-tb =
     .label = 上下对照（原文/译文交替页）
 pref-saveGlossary    = 保存自动提取术语表
 pref-disableGlossary = 禁用自动术语提取
+pref-glossary-auto-help = 自动提取默认关闭，不影响导入的 CSV 术语表。取消勾选后会自动提取术语，可能增加 API 用量和费用。
 
 pref-glossary-file-choose = 选择 CSV
 pref-glossary-file-template = 下载模板
@@ -137,3 +139,51 @@ pref-notice-docs-label = 🌷 文档：
 pref-notice-free = 🌷 本插件免费开源，请勿在任何渠道付费购买；QQ 群号与入群口令见仓库主页。
 
 pref-ocrConflict = 强制 OCR 期间暂停增强表格和数学兼容，保留原有设置。仍可使用原生表格文本翻译。
+
+pref-openai-compatible =
+    .label = OpenAI 兼容接口
+pref-load-error = PDF2zh 的部分设置未能加载。请关闭设置窗口后重新打开。可在「帮助 → 报告错误」中查看详情，无需提交。
+
+pref-hymt-local =
+    .label = 腾讯混元 Hy-MT3（本地）
+pref-hymt-local-note = 首次翻译会在运行 Server 的电脑上下载约 1.93 GB 到 server/hymt-local/，以后复用。无需 API Key 或 Ollama。支持 CSV 术语表，关闭自动术语提取，不切换在线服务。
+pref-hybrid-free-note = 每篇优先使用哔哩哔哩，服务不可用时本篇切换至 Bing。已勾选的 GLM、混元会在 Bing 前尝试。文本可能发往在线服务。仅限本地翻译请单选混元。
+pref-index-translate-note = 实验性服务。提取的文本将发送至 Bilibili 公网翻译，无需密钥，默认关闭思考。 建议 3–5 QPS。QPS 或 Pool Size 超过 5 时，两项均取 5 与两项正数设置中的最小值。Pool Size 为 0 时跟随 QPS。
+
+pref-opencode-go-note = 实验性服务。OpenCode Go 面向编程助手，请确认订阅允许文档翻译。使用 Go 专用密钥，可能消耗额度。
+
+pref-pool-local =
+    .label = 加入本地混元 Hy-MT3（首次下载约 1.9 GB）
+pref-pool-flash =
+    .label = 加入 GLM-4.7-Flash（自动使用已启用的智谱 Key）
+pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整数指定并发上限。多篇 PDF 共享一个模型，实际并发受可用内存和设备余量限制。免费池最多 3 路。空闲 3 分钟后释放。
+
+pref-changelog = 更新日志与 Server 升级
+pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-442 = 4.4.2 · OmniPaper 新增免费翻译服务和多语言排版，默认使用宋体。改进 TeX 宏包准备和 Windows 版面分析自检。
+pref-changes-441 = 4.4.1 · pdf2zh_next 可选在 arXiv 论文有 LaTeX 源码时优先使用 OmniPaper。默认关闭。
+pref-changes-440 = 4.4.0 · 新增 OmniPaper，支持 arXiv 论文原生排版与段落双语对照。请同步更新 Server。
+pref-changes-436 = 4.3.6　增强 Hybrid Free 故障切换与 BabelDOC 预热重试，修复原生表格重叠与保留原文模式，优化 DeepSeek Flash 兼容。
+pref-changes-435 = 4.3.5　修复 Windows 下 Python 解释器识别问题，优化混元内存保护和翻译前的配置检查。
+pref-changes-434 = 4.3.4　支持腾讯混元 Hy-MT3 本地翻译，可将混元和 GLM-4.7-Flash 加入免费池。
+pref-changes-433 = 4.3.3　新增 Hybrid Free 免费翻译池，修复 Windows 进度条重复刷屏。
+pref-upgrade-guide = 如何更新
+pref-all-releases = 完整更新日志
+
+pref-omni-service = OmniPaper 翻译服务
+
+pref-omni-workbench = 请求设置、任务与缓存
+pref-quick-shortcut-label = 快速配置弹窗快捷键
+pref-quick-shortcut-reset = 恢复默认
+pref-quick-shortcut-clear = 禁用
+pref-open-quick-config = 打开快速配置
+pref-quick-shortcut-note = 默认两键组合 Alt+P（macOS 为 Option+P）。点击输入框后按下任意两键组合（如 Alt+P、Ctrl+E）即可修改，按 Backspace 或点「禁用」可关闭。
+pref-omni-bilingual =
+    .label = 段落双语对照
+pref-omni-font = 中文字体
+pref-omni-sans =
+    .label = 黑体
+pref-omni-serif =
+    .label = 宋体（默认）
+pref-omni-kai =
+    .label = 霞鹜文楷

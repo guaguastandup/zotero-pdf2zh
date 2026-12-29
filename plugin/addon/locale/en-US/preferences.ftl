@@ -65,6 +65,7 @@ pref-ocr             = Force OCR workaround (experimental)
 pref-autoOcr         = Automatically use the OCR workaround for scanned documents
 pref-transFirst      = Put translation first in Dual output (left side in side-by-side mode)
 pref-next-output = Layout and output files
+pref-prefer-omni-paper = Prefer OmniPaper for arXiv papers with LaTeX source
 pref-next-content = Tables, formulas and references
 pref-next-glossary = Glossaries
 pref-next-scans = Scanned pages and OCR
@@ -80,6 +81,7 @@ pref-dualMode-tb =
     .label = Top-Bottom (Alternating Pages)
 pref-saveGlossary    = Save automatically extracted glossary
 pref-disableGlossary = Disable automatic glossary extraction
+pref-glossary-auto-help = Automatic extraction is off by default. Imported CSV glossaries still work. Clearing this checkbox enables extraction and may increase API usage and cost.
 
 pref-glossary-file-choose = Choose CSV
 pref-glossary-file-template = Download template
@@ -137,3 +139,51 @@ pref-notice-docs-label = 🌷 Docs:
 pref-notice-free = 🌷 This plugin is free and open source. Visit the repository for community links.
 
 pref-ocrConflict = Forced OCR pauses enhanced tables and math compatibility. Your preferences are saved. Native table text translation remains available.
+
+pref-openai-compatible =
+    .label = OpenAI-compatible
+pref-load-error = Some PDF2zh settings could not load. Close and reopen Settings. If the problem persists, check Help → Report Errors for details.
+
+pref-hymt-local =
+    .label = Tencent Hy-MT3 (Local)
+pref-hymt-local-note = The first translation downloads about 1.93 GB to server/hymt-local/ on the Server computer. Later jobs reuse it. No API key or Ollama needed. CSV glossaries are supported. Automatic term extraction and cloud fallback are off.
+pref-hybrid-free-note = Hybrid Free tries Bilibili, enabled GLM and Hy-MT3, then Bing. Text may go online. For offline use select Hy-MT3 alone.
+pref-index-translate-note = Experimental. Extracted text goes to Bilibili. No key needed. Thinking is off. Try 3–5 QPS. If QPS or Pool Size exceeds 5, both use the lowest of 5 and the positive settings. Pool Size 0 follows QPS.
+
+pref-opencode-go-note = Experimental. Go is intended for coding agents. Check that your plan allows document translation. Requires a Go key and uses quota.
+
+pref-pool-local =
+    .label = Include local Hy-MT3 (initial download of about 1.9 GB)
+pref-pool-flash =
+    .label = Include GLM-4.7-Flash (automatically uses the active Zhipu key)
+pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tuning or a positive number for a custom limit. PDFs share one model. Memory and device budgets limit concurrency. Hybrid Free allows up to 3 workers. The model unloads after 3 idle minutes.
+
+pref-changelog = Release notes and Server updates
+pref-update-both = Updating the plugin does not update the Server. Update both after your translations finish.
+pref-changes-442 = 4.4.2 · OmniPaper adds free services, more languages and a serif default for Chinese. Improved TeX setup and Windows layout checks.
+pref-changes-441 = 4.4.1 · pdf2zh_next can now prefer OmniPaper for arXiv papers with LaTeX sources. Off by default.
+pref-changes-440 = 4.4.0 · OmniPaper adds native arXiv typesetting and bilingual paragraphs. Update Server too.
+pref-changes-436 = 4.3.6 · Hardened Hybrid Free failover and BabelDOC warmup retries, fixed native table overlap and preserve mode, and improved DeepSeek Flash support.
+pref-changes-435 = 4.3.5 · Fixed Python detection on Windows and improved Hy-MT3 memory handling and configuration checks.
+pref-changes-434 = 4.3.4 · Added local Hy-MT3 translation and optional Hy-MT3 and GLM-4.7-Flash support in Hybrid Free.
+pref-changes-433 = 4.3.3 · Added Hybrid Free and fixed repeated progress bars on Windows.
+pref-upgrade-guide = How to update
+pref-all-releases = All releases
+
+pref-omni-service = OmniPaper translation service
+
+pref-omni-workbench = Request settings, tasks and cache
+pref-quick-shortcut-label = Quick setup shortcut
+pref-quick-shortcut-reset = Reset default
+pref-quick-shortcut-clear = Disable
+pref-open-quick-config = Open quick setup
+pref-quick-shortcut-note = Defaults to the 2-key shortcut Alt+P (Option+P on macOS). Click the field and press a 2-key shortcut (such as Alt+P or Ctrl+E) to customize, or press Backspace / Disable to turn off.
+pref-omni-bilingual =
+    .label = Bilingual paragraphs
+pref-omni-font = Chinese font
+pref-omni-sans =
+    .label = Sans
+pref-omni-serif =
+    .label = Serif (default)
+pref-omni-kai =
+    .label = LXGW WenKai

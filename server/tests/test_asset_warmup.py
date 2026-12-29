@@ -15,7 +15,7 @@ from utils.task_manager import task_manager
 class AssetWarmupTests(unittest.TestCase):
     def test_success_cache_is_scoped_to_runtime_and_failed_checks_are_retryable(self):
         warmer = AssetWarmup()
-        with patch('utils.asset_warmup._runtime_key', side_effect=['old', 'old', 'new', 'new']), \
+        with patch('utils.asset_warmup._runtime_key', side_effect=['old', 'old', 'old', 'new', 'new', 'new']), \
                 patch.object(warmer, '_run', side_effect=[None, AssetWarmupError('unavailable'), None]) as run:
             warmer.prepare(Path(sys.executable), {})
             warmer.prepare(Path(sys.executable), {})
@@ -58,6 +58,48 @@ class AssetWarmupTests(unittest.TestCase):
                 warmer.prepare(Path(sys.executable), os.environ.copy(), task_id=task)
         self.assertEqual(captured[0][0], [sys.executable, '-I', '-u', '-X', 'utf8', '-m', 'babeldoc.main', '--warmup'])
         self.assertIn('resource download failed', '\n'.join(get_task_log_lines(task)))
+        self.assertIsNone(warmer._ready_key)
+
+    def test_warmup_failure_reaches_server_diagnosis(self):
+        import server
+        translator = server.PDFTranslator.__new__(server.PDFTranslator)
+        real_popen = subprocess.Popen
+        for script, expected in [
+            ("print('httpx.ConnectTimeout: download failed'); exit(1)", "ASSET_NETWORK_FAILED"),
+            ("print(\"cannot import name 'Document' from 'pymupdf'\"); exit(1)", "PYMUPDF_IMPORT_FAILED"),
+            ("print(\"ModuleNotFoundError: No module named 'openai.types.responses.response_computer_tool_call_output_screenshot_param'\"); exit(1)", "OPENAI_SDK_INCOMPLETE"),
+            ("import time; time.sleep(10)", "ASSET_TIMEOUT"),
+            ("print('httpx.ConnectTimeout'); print('OSError: [Errno 28] No space left on device'); exit(1)", "ASSET_DISK_FULL"),
+            ("print('PermissionError: [WinError 5] Access denied'); exit(1)", "ASSET_PERMISSION_DENIED"),
+            ("print('unknown warmup issue'); exit(1)", "ASSET_PREPARATION_FAILED"),
+        ]:
+            with self.subTest(script=script):
+                warmer = AssetWarmup(timeout=0.35 if "sleep" in script else 5)
+                def launch(command, **kwargs):
+                    return real_popen([sys.executable, '-c', script], **kwargs)
+                with patch("utils.asset_warmup.subprocess.Popen", side_effect=launch):
+                    with self.assertRaises(AssetWarmupError) as failed:
+                        warmer.prepare(Path(sys.executable), os.environ.copy())
+                with patch.object(server, "logger"):
+                    result = translator._exception_payload(failed.exception)
+                self.assertEqual(result["errorCode"], expected)
+                self.assertIsNone(warmer._ready_key)
+
+    def test_document_import_failure_is_not_a_download_error(self):
+        from utils.error_catalog import classify_error_blob
+        warmer = AssetWarmup()
+        real_popen = subprocess.Popen
+        error = "ImportError: cannot import name 'Document' from 'pymupdf' (unknown location)"
+
+        def launch(command, **kwargs):
+            return real_popen([sys.executable, "-c", f"raise SystemExit({error!r})"], **kwargs)
+
+        with patch("utils.asset_warmup.subprocess.Popen", side_effect=launch):
+            with self.assertRaisesRegex(AssetWarmupError, "PyMuPDF") as failure:
+                warmer.prepare(Path(sys.executable), os.environ.copy())
+        message = str(failure.exception)
+        self.assertNotIn("BabelDOC assets", message)
+        self.assertEqual(classify_error_blob(message)["errorCode"], "PYMUPDF_IMPORT_FAILED")
         self.assertIsNone(warmer._ready_key)
 
     def test_close_terminates_active_resource_process(self):
@@ -107,6 +149,8 @@ class ServerAssetWarmupTests(unittest.TestCase):
         translator.env_manager = Mock()
         translator.env_manager.get_python_and_env.return_value = (Path('managed/python'), {'cache': 'same'})
         translator.asset_warmup = Mock()
+        translator._check_next_runtime = Mock()
+        translator.next_runtime = {"state": "checking"}
         translator._prepare_next_assets('task')
         translator.env_manager.get_python_and_env.assert_called_once_with('pdf2zh_next')
         translator.asset_warmup.prepare.assert_called_once_with(Path('managed/python'), {'cache': 'same'}, task_id='task')

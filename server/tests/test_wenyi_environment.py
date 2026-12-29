@@ -26,8 +26,8 @@ class WenyiEnvironmentTests(unittest.TestCase):
             self.assertEqual(
                 requirements,
                 [
-                    "wenyi-cli",
-                    "wenyi-core",
+                    "wenyi-cli>=1.9.0",
+                    "wenyi-core>=1.9.0",
                     "wenyi-babeldoc-bridge",
                 ],
             )
@@ -50,7 +50,12 @@ class WenyiEnvironmentTests(unittest.TestCase):
                 packages = refreshed["wenyi"][tool]["packages"]
                 self.assertEqual(
                     packages,
-                    ["wenyi-cli", "wenyi-core", "wenyi-babeldoc-bridge", "my-helper==1"],
+                    [
+                        "wenyi-cli>=1.9.0",
+                        "wenyi-core>=1.9.0",
+                        "wenyi-babeldoc-bridge",
+                        "my-helper==1",
+                    ],
                 )
         self.assertEqual(_merge_defaults(defaults, refreshed), refreshed)
 
@@ -158,7 +163,8 @@ class WenyiEnvironmentTests(unittest.TestCase):
             self.assertFalse(manager._requirements_ok("wenyi", "uv", Path(sys.executable)))
         self.assertEqual(validate.call_args.args[0], "wenyi")
         self.assertEqual(
-            validate.call_args.args[2], ["wenyi-cli", "wenyi-core", "wenyi-babeldoc-bridge"]
+            validate.call_args.args[2],
+            ["wenyi-cli>=1.9.0", "wenyi-core>=1.9.0", "wenyi-babeldoc-bridge"],
         )
 
     def test_healthy_wenyi_is_reused_without_checking_for_updates(self):

@@ -5,7 +5,7 @@
 本文档介绍各个翻译服务的额外配置参数。额外参数用于设置不同服务的特定选项。
 
 ::: tip 参数格式
-额外配置参数名需要与配置文件中的字段相同。在 Zotero 插件 LLM API 编辑器的「额外参数」中填写。打开编辑器后会列出当前服务支持的字段；点「添加参数」可从列表选择，也可手动输入未列出的字段。不填则使用上游默认值。不要默认打开 JSON mode。
+额外配置参数名需要与配置文件中的字段相同。在 Zotero 插件 LLM API 编辑器的「额外参数」中填写。打开编辑器后会列出当前服务支持的字段；点「添加参数」可从列表选择，也可手动输入未列出的字段。未填写的字段按下文标注的默认值处理。不要默认打开 JSON mode。
 :::
 
 ---
@@ -137,10 +137,18 @@ DeepLX 通过旧版 `pdf2zh` 引擎配置。`pdf2zh` 1.x 的 `DEEPLX_ACCESS_TOKE
 
 ## SiliconFlow
 
+从 4.3.1 起，使用 `pdf2zh_next` 和内置的 **SiliconFlow** 时，在「LLM API 配置管理」中直接选择「思考模式」，无需手填下面两个参数。
+
+- **关闭（默认）** 会发送 `enable_thinking: false`。未设置过思考参数的旧配置也会采用此模式。
+- **开启** 会发送 `enable_thinking: true`，可能增加耗时和费用。
+- **跟随模型默认值** 会省略该参数，模型可能自行开启思考。仅在需要使用平台默认行为时选择。
+
+具体支持情况取决于[硅基流动的模型和接口](https://docs.siliconflow.cn/docs/api/chat-completions-post)。SiliconFlow Free、DeepSeek 官方接口和自定义 OpenAI 兼容服务使用各自的设置。
+
 | 参数 | 说明 |
 |------|------|
-| `siliconflow_enable_thinking` | 启用思考模式 |
-| `siliconflow_send_enable_thinking_param` | 是否发送思考模式参数 |
+| `siliconflow_enable_thinking` | 是否启用思考，默认 `false` |
+| `siliconflow_send_enable_thinking_param` | 是否发送思考参数，默认 `true`，这样关闭设置才会发给模型 |
 | `siliconflow_enable_json_mode` | 是否启用 JSON mode，默认关闭 |
 
 ## SiliconFlow Free

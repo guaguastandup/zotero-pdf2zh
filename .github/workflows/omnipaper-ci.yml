@@ -1,0 +1,451 @@
+name: OmniPaper Cross-Platform Verification
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - "gemini/**"
+      - "dev/omnipaper-*"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omnipaper-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUTF8: "1"
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  plugin-and-packaging:
+    name: Plugin (Node 22) & Server Packaging (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: plugin/package-lock.json
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install, test, lint, and build Zotero plugin
+        run: cd plugin && npm ci && npm test && npm run lint:check && npm run build
+
+      - name: Run packaging, launcher, and release boundary unit tests
+        run: python -m unittest discover -s tools/tests -v
+
+      - name: Build and verify distributable Server archive
+        run: |
+          python tools/package_server.py --output /tmp/server.zip
+          test -s /tmp/server.zip
+          test -s /tmp/server.manifest.json
+          python tools/check_omni_release.py plugin/build /tmp/server.zip
+
+  linux-native-tex:
+    name: Linux Native TeX + bubblewrap Sandbox (Ubuntu)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+
+      - name: Install Server Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r server/requirements.txt
+
+      - name: Install TeX Live XeTeX, Chinese fonts, Ghostscript, and bubblewrap
+        run: |
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            texlive-xetex \
+            texlive-lang-chinese \
+            texlive-latex-recommended \
+            texlive-fonts-recommended \
+            texlive-bibtex-extra \
+            biber \
+            ghostscript \
+            bubblewrap
+          xelatex --version | sed -n '1,2p'
+          xdvipdfmx --version | sed -n '1,2p'
+          kpsewhich xeCJK.sty
+          kpsewhich FandolSong-Regular.otf
+          biber --version
+          gs --version
+          bwrap --version
+
+      - name: Configure and verify unprivileged user namespaces for bubblewrap
+        run: |
+          echo "Kernel userns sysctls before setup:"
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone 2>/dev/null || true
+          if sudo sysctl -a 2>/dev/null | grep -q '^kernel\.apparmor_restrict_unprivileged_userns'; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          if sudo sysctl -a 2>/dev/null | grep -q '^kernel\.unprivileged_userns_clone'; then
+            sudo sysctl -w kernel.unprivileged_userns_clone=1
+          fi
+          bwrap --unshare-all --ro-bind /usr /usr --ro-bind /bin /bin --ro-bind /lib /lib \
+            --ro-bind-try /lib64 /lib64 --dev /dev --proc /proc --tmpfs /tmp \
+            /bin/sh -c 'echo "Linux bubblewrap unprivileged userns verified"'
+
+      - name: Verify managed TinyTeX first use before other TeX checks
+        run: python tools/check_omni_setup.py
+
+      - name: Run OmniPaper unit and local Server integration tests
+        run: |
+          PYTHONPATH=server python -m unittest discover -s tests/omnipaper -v
+          PYTHONPATH=server python -m unittest discover -s server/tests -p "test_omni_local.py" -v
+
+      - name: Verify bubblewrap-sandboxed Chinese PDF, BibTeX, and EPS compilation
+        run: |
+          python tools/check_omni_tex.py --fixture-log
+          python -c '
+          import io, subprocess, sys, tarfile, tempfile
+          from pathlib import Path
+          tex = (
+              "\\documentclass{article}\n\\usepackage{graphicx}\n\\title{Linux Bib EPS}\n"
+              "\\begin{document}\n\\maketitle\n\\section{Intro}\n"
+              "中文隔离排版与参考文献测试 \\cite{vaswani2017}，公式 $E=mc^2$。\n"
+              "\\includegraphics[width=2cm]{fig.eps}\n"
+              "\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n"
+          ).encode("utf-8")
+          bib = b"@article{vaswani2017, author={Vaswani, Ashish}, title={Attention Is All You Need}, journal={NeurIPS}, year={2017}}\n"
+          eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 50 50\n0 0 50 50 rectfill\nshowpage\n%%EOF\n"
+          with tempfile.TemporaryDirectory() as tmp:
+              pkg = Path(tmp) / "linux_bib_eps.tar.gz"
+              with tarfile.open(pkg, "w:gz") as tf:
+                  for name, data in [("main.tex", tex), ("refs.bib", bib), ("fig.eps", eps)]:
+                      ti = tarfile.TarInfo(name)
+                      ti.size = len(data)
+                      tf.addfile(ti, io.BytesIO(data))
+              subprocess.run([sys.executable, "tools/check_omni_tex.py", str(pkg)], check=True)
+          '
+
+  macos-native-tex:
+    name: macOS Native TeX + sandbox-exec (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+
+      - name: Install Server Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r server/requirements.txt
+
+      - name: Verify managed TinyTeX first use before other TeX checks
+        run: python tools/check_omni_setup.py
+
+      - name: Install macOS TinyTeX, Chinese packages, and Ghostscript
+        run: |
+          mkdir -p "$HOME/Library"
+          rm -rf "$HOME/Library/TinyTeX"
+          curl -fL --retry 5 --retry-delay 5 \
+            "https://github.com/rstudio/tinytex-releases/releases/download/daily/TinyTeX-1-darwin.tar.xz" \
+            -o "$RUNNER_TEMP/TinyTeX-1-darwin.tar.xz"
+          tar -xJf "$RUNNER_TEMP/TinyTeX-1-darwin.tar.xz" -C "$HOME/Library"
+          rm -f "$RUNNER_TEMP/TinyTeX-1-darwin.tar.xz"
+          TEXBIN="$(cd "$HOME/Library/TinyTeX/bin"/* && pwd)"
+          echo "$TEXBIN" >> "$GITHUB_PATH"
+          export PATH="$TEXBIN:$PATH"
+          python tools/ci_omni_fonts.py "$HOME/Library/TinyTeX"
+          "$TEXBIN/mktexlsr"
+          "$TEXBIN/tlmgr" update --self --repository https://mirrors.rit.edu/CTAN/systems/texlive/tlnet || echo "Trying alternate installation mirrors"
+          installed=0
+          for mirror in "" \
+            "https://mirrors.rit.edu/CTAN/systems/texlive/tlnet" \
+            "https://mirrors.mit.edu/CTAN/systems/texlive/tlnet" \
+            "https://mirror.ctan.org/systems/texlive/tlnet"; do
+            if [ -n "$mirror" ]; then
+              "$TEXBIN/tlmgr" install --repository "$mirror" xetex xecjk ctex biber && installed=1 && break
+            else
+              "$TEXBIN/tlmgr" install xetex xecjk ctex biber && installed=1 && break
+            fi
+          done
+          [ "$installed" = "1" ]
+          "$TEXBIN/tlmgr" postaction install script xetex
+          if ! command -v gs >/dev/null 2>&1; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install ghostscript
+          fi
+          test -x /usr/bin/sandbox-exec
+          "$TEXBIN/xelatex" --version | sed -n '1,2p'
+          "$TEXBIN/xdvipdfmx" --version | sed -n '1,2p'
+          "$TEXBIN/kpsewhich" xeCJK.sty
+          "$TEXBIN/kpsewhich" FandolSong-Regular.otf
+          gs --version
+
+      - name: Run OmniPaper unit tests and macOS sandbox-exec Chinese PDF compilation
+        run: |
+          PYTHONPATH=server python -m unittest discover -s tests/omnipaper -v
+          PYTHONPATH=server python -m unittest discover -s server/tests -p "test_omni_local.py" -v
+          python tools/check_omni_tex.py
+          python -c '
+          import io, subprocess, sys, tarfile, tempfile
+          from pathlib import Path
+          tex = (
+              "\\documentclass{article}\n\\usepackage{graphicx}\n\\title{macOS Bib EPS}\n"
+              "\\begin{document}\n\\maketitle\n\\section{Intro}\n"
+              "苹果沙盒中文排版与参考文献测试 \\cite{vaswani2017}，公式 $E=mc^2$。\n"
+              "\\includegraphics[width=2cm]{fig.eps}\n"
+              "\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n"
+          ).encode("utf-8")
+          bib = b"@article{vaswani2017, author={Vaswani, Ashish}, title={Attention Is All You Need}, journal={NeurIPS}, year={2017}}\n"
+          eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 50 50\n0 0 50 50 rectfill\nshowpage\n%%EOF\n"
+          with tempfile.TemporaryDirectory() as tmp:
+              pkg = Path(tmp) / "macos_bib_eps.tar.gz"
+              with tarfile.open(pkg, "w:gz") as tf:
+                  for name, data in [("main.tex", tex), ("refs.bib", bib), ("fig.eps", eps)]:
+                      ti = tarfile.TarInfo(name)
+                      ti.size = len(data)
+                      tf.addfile(ti, io.BytesIO(data))
+              subprocess.run([sys.executable, "tools/check_omni_tex.py", str(pkg)], check=True)
+          '
+
+  windows-plugin:
+    name: Windows plugin (Node 22, NTFS)
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: plugin/package-lock.json
+
+      - name: Install plugin dependencies
+        working-directory: plugin
+        timeout-minutes: 7
+        env:
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: url.https://github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: ssh://git@github.com/
+        run: npm ci --prefer-offline --no-audit --fetch-retries=2 --loglevel=http
+
+      - name: Run Zotero plugin unit tests on Windows NTFS
+        working-directory: plugin
+        timeout-minutes: 4
+        run: npm test
+
+  windows-native-tex:
+    name: Windows Native TeX + Win32 Job Sandbox + Full Suite (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements.txt
+
+      - name: Install Python dependencies, engine baseline, and preload uv offline cache
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --upgrade pip uv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r server/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python server/utils/dependency_compat.py install --tool conda
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r server/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python server/utils/dependency_compat.py check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --isolated --no-project --python 3.12 --with-requirements server/requirements.txt python -E -s -X utf8 -c "import flask, toml, pypdf, pymupdf, packaging; print('uv offline cache preloaded')"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify managed TinyTeX first use before other TeX checks
+        run: python tools/check_omni_setup.py
+
+      - name: Install native Windows TeX (TinyTeX + XeTeX + xeCJK + ctex + Fandol + Biber + Ghostscript)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $installer = Join-Path $env:RUNNER_TEMP 'TinyTeX-1-windows.exe'
+          curl.exe -fL --retry 5 --retry-delay 5 -o $installer 'https://github.com/rstudio/tinytex-releases/releases/download/daily/TinyTeX-1-windows.exe'
+          if ($LASTEXITCODE -ne 0) { throw "TinyTeX download failed ($LASTEXITCODE)" }
+
+          $targetBase = $env:APPDATA
+          $tinyRoot = Join-Path $targetBase 'TinyTeX'
+          if (Test-Path $tinyRoot) { Remove-Item -Recurse -Force $tinyRoot }
+          Push-Location $targetBase
+          try {
+            & $installer -y
+            if ($LASTEXITCODE -ne 0) { throw "TinyTeX extraction failed ($LASTEXITCODE)" }
+          } finally {
+            Pop-Location
+            Remove-Item -Force $installer -ErrorAction SilentlyContinue
+          }
+
+          $tlmgrBat = Get-ChildItem -Path (Join-Path $tinyRoot 'bin') -Filter 'tlmgr.bat' -Recurse | Select-Object -First 1
+          if (-not $tlmgrBat) { throw "tlmgr.bat not found under $tinyRoot" }
+          $texBin = $tlmgrBat.Directory.FullName
+          Add-Content -Path $env:GITHUB_PATH -Value $texBin -Encoding utf8
+          $env:PATH = "$texBin;$env:PATH"
+
+          $mirrors = @(
+            '',
+            'https://mirrors.rit.edu/CTAN/systems/texlive/tlnet',
+            'https://mirrors.mit.edu/CTAN/systems/texlive/tlnet',
+            'https://mirror.ctan.org/systems/texlive/tlnet'
+          )
+          $kpse = Join-Path $texBin 'kpsewhich.exe'
+
+          function Install-TlPkgVerified {
+            param(
+              [string[]]$Packages,
+              [scriptblock]$Verify,
+              [string]$Label
+            )
+            if (& $Verify) { return }
+            foreach ($m in $mirrors) {
+              if ($m) {
+                Write-Host "Installing $Label via mirror $m ..."
+                & $tlmgrBat.FullName install --repository $m @Packages
+              } else {
+                Write-Host "Installing $Label via default mirror ..."
+                & $tlmgrBat.FullName install @Packages
+              }
+              & (Join-Path $texBin 'mktexlsr.exe') | Out-Null
+              if (& $Verify) { return }
+            }
+            throw "Failed to install and verify $Label across all TeX Live mirrors"
+          }
+
+          & $tlmgrBat.FullName update --self --repository https://mirrors.rit.edu/CTAN/systems/texlive/tlnet
+          # TinyTeX's tlmgr.bat runs fc-cache at the end and overwrites $LASTEXITCODE with 0 even when tlmgr.pl fails;
+          # install in small groups and verify actual files on disk instead of trusting tlmgr.bat's exit code.
+          Install-TlPkgVerified -Packages @('xetex') -Label 'xetex' -Verify {
+            & $tlmgrBat.FullName postaction install script xetex | Out-Null
+            (Test-Path (Join-Path $texBin 'xelatex.exe')) -and (Test-Path (Join-Path $texBin 'xdvipdfmx.exe'))
+          }
+          Install-TlPkgVerified -Packages @('xecjk') -Label 'xecjk' -Verify {
+            $p = & $kpse xeCJK.sty 2>$null
+            ($LASTEXITCODE -eq 0) -and [bool]$p
+          }
+          python tools/ci_omni_fonts.py $tinyRoot
+          if ($LASTEXITCODE -ne 0) { throw 'Fandol setup failed' }
+          & (Join-Path $texBin 'mktexlsr.exe') | Out-Null
+          # Optional biber binary (BibTeX is already in base TinyTeX)
+          & $tlmgrBat.FullName install biber | Out-Null
+
+          $bundledGs64 = Join-Path $tinyRoot 'tlpkg\tlgs\bin\gswin64c.exe'
+          $bundledGs32 = Join-Path $tinyRoot 'tlpkg\tlgs\bin\gswin32c.exe'
+          $hasGs = (Test-Path $bundledGs64) -or (Test-Path $bundledGs32) -or [bool](Get-Command gswin64c.exe, gswin32c.exe, mgs.exe -ErrorAction SilentlyContinue)
+          if (-not $hasGs) {
+            choco install ghostscript -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "choco install ghostscript failed ($LASTEXITCODE)" }
+            $gsSearchRoots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}) | Where-Object { $_ -and (Test-Path (Join-Path $_ 'gs')) } | ForEach-Object { Join-Path $_ 'gs' }
+            $gsCand = $gsSearchRoots | ForEach-Object { Get-ChildItem -LiteralPath $_ -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -in @('gswin64c.exe', 'gswin32c.exe') } } | Select-Object -First 1
+            if ($gsCand) {
+              Add-Content -Path $env:GITHUB_PATH -Value $gsCand.Directory.FullName -Encoding utf8
+              $env:PATH = "$($gsCand.Directory.FullName);$env:PATH"
+            }
+          }
+          $verifiedGs = (Test-Path $bundledGs64) -or (Test-Path $bundledGs32) -or [bool](Get-Command gswin64c.exe, gswin32c.exe, mgs.exe -ErrorAction SilentlyContinue)
+          if (-not $verifiedGs) { throw 'Ghostscript (gswin64c.exe / gswin32c.exe / bundled tlgs) not found after setup' }
+
+          $xeVer = & (Join-Path $texBin 'xelatex.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'xelatex.exe check failed' }
+          $xeVer | Select-Object -First 2
+          $xdvVer = & (Join-Path $texBin 'xdvipdfmx.exe') --version
+          if ($LASTEXITCODE -ne 0) { throw 'xdvipdfmx.exe check failed' }
+          $xdvVer | Select-Object -First 2
+          & $kpse xeCJK.sty
+          if ($LASTEXITCODE -ne 0) { throw 'xeCJK.sty not found' }
+          & $kpse FandolSong-Regular.otf
+          if ($LASTEXITCODE -ne 0) { throw 'FandolSong-Regular.otf not found' }
+
+      - name: Verify Prepare-Omni-Paper-Windows.cmd batch launcher under cmd.exe
+        shell: cmd
+        run: |
+          cmd.exe /d /c "server\Prepare-Omni-Paper-Windows.cmd < nul" > "%RUNNER_TEMP%\prepare-omni-win.log" 2>&1
+          set "PREP_RC=%ERRORLEVEL%"
+          type "%RUNNER_TEMP%\prepare-omni-win.log"
+          if not "%PREP_RC%"=="0" exit /b %PREP_RC%
+          findstr /C:"Sandboxed Chinese PDF smoke test OK" "%RUNNER_TEMP%\prepare-omni-win.log" >nul || exit /b 1
+          findstr /C:"Native Windows TeX verified and isolated via Job Object" "%RUNNER_TEMP%\prepare-omni-win.log" >nul || exit /b 1
+
+      - name: Verify Win32 Job Object sandboxed Chinese PDF, BibTeX, and EPS compilation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python tools/check_omni_tex.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $script = @'
+          import io, subprocess, sys, tarfile, tempfile
+          from pathlib import Path
+          sys.path.insert(0, str(Path("server").resolve()))
+          from omni_paper.runtime import discover_windows_tex
+          tc = discover_windows_tex()
+          assert tc is not None, "discover_windows_tex() returned None"
+          print("Windows TeX toolchain:", tc)
+          tex = (
+              "\\documentclass{article}\n\\usepackage{graphicx}\n\\title{Windows Job Sandbox}\n"
+              "\\begin{document}\n\\maketitle\n\\section{Intro}\n"
+              "Windows 原生作业对象沙盒中文排版与参考文献测试 \\cite{vaswani2017}，公式 $E=mc^2$。\n"
+              "\\includegraphics[width=2cm]{fig.eps}\n"
+              "\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n"
+          ).encode("utf-8")
+          bib = b"@article{vaswani2017, author={Vaswani, Ashish}, title={Attention Is All You Need}, journal={NeurIPS}, year={2017}}\n"
+          eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 50 50\n0 0 50 50 rectfill\nshowpage\n%%EOF\n"
+          with tempfile.TemporaryDirectory(prefix="omni-中文-") as tmp:
+              pkg = Path(tmp) / "windows_bib_eps.tar.gz"
+              with tarfile.open(pkg, "w:gz") as tf:
+                  for name, data in [("main.tex", tex), ("refs.bib", bib), ("fig.eps", eps)]:
+                      ti = tarfile.TarInfo(name)
+                      ti.size = len(data)
+                      tf.addfile(ti, io.BytesIO(data))
+              subprocess.run([sys.executable, "tools/check_omni_tex.py", str(pkg)], check=True)
+          '@
+          $script | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run OmniPaper, Tools, and Server Python unit tests on Windows NTFS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:PYTHONPATH = 'server'
+          python -m unittest discover -s tests/omnipaper -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item Env:PYTHONPATH -ErrorAction SilentlyContinue
+          python -m unittest discover -s tools/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:PYTHONPATH = 'server'
+          python -m unittest discover -s server/tests -v
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

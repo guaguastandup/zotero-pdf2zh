@@ -8,6 +8,8 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from importlib.metadata import distribution
+from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -35,6 +37,7 @@ class DeepSeekFlashTests(unittest.TestCase):
             "deepseek-flash",
         )
         self.assertEqual(user["extraData"]["deepseek_thinking_mode"], "disabled")
+        self.assertIs(user["extraData"]["deepseek_enable_json_mode"], True)
 
     def _prepare(self, available):
         with tempfile.TemporaryDirectory() as directory:
@@ -157,6 +160,21 @@ class FlashWorkerLifecycleTests(unittest.TestCase):
 
 
 class RealTransformTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if os.environ.get("PDF2ZH_TEST_CONFIG_ONLY") != "1":
+            return
+        # The --no-deps CI wheel's __init__ imports the full PDF engine.
+        # Load its standalone Pydantic models directly for these offline tests.
+        name = "pdf2zh_next.config.translate_engine_model"
+        path = distribution("pdf2zh-next").locate_file(
+            "pdf2zh_next/config/translate_engine_model.py"
+        )
+        spec = spec_from_file_location(name, path)
+        module = module_from_spec(spec)
+        cls.enterClassContext(patch.dict(sys.modules, {name: module}))
+        spec.loader.exec_module(module)
+
     def test_upstream_2_9_0_transform_disabled_enabled_and_restored(self):
         try:
             from pdf2zh_next.config.translate_engine_model import DeepSeekSettings
@@ -174,9 +192,18 @@ class RealTransformTests(unittest.TestCase):
             )
 
         self.assertIsNone(settings("disabled").transform()._openai_extra_body)
+        il_translator = None
+        try:
+            from babeldoc.format.pdf.document_il.midend.il_translator import (
+                ILTranslator as il_translator,
+            )
+        except ImportError:
+            pass
         with patch.object(deepseek_flash_patch, "version", return_value="2.9.0"):
             restore = deepseek_flash_patch.install_deepseek_flash_patch()
             try:
+                if il_translator is not None:
+                    self.assertTrue(il_translator.translate_paragraph._zotero_source_echo)
                 disabled = settings("disabled").transform()
                 self.assertEqual(disabled.openai_model, "deepseek-flash")
                 self.assertEqual(
@@ -205,6 +232,8 @@ class RealTransformTests(unittest.TestCase):
                 restore()
         self.assertIs(DeepSeekSettings.transform, original)
         self.assertIsNone(settings("disabled").transform()._openai_extra_body)
+        if il_translator is not None:
+            self.assertFalse(getattr(il_translator.translate_paragraph, "_zotero_source_echo", False))
 
     def test_patched_validate_accepts_low_effort_only_for_api_tiers(self):
         """2.10.2 原生启动校验硬拒 low; 补丁只对 API 支持的档位放行。"""

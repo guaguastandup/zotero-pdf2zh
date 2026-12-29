@@ -24,6 +24,7 @@ from utils.environment_lifecycle import load_requirements
 from utils.environment_lifecycle import managed_python_env
 from utils.environment_lifecycle import managed_runtime_health
 from utils.environment_lifecycle import maybe_prompt_existing_user_update
+from utils.environment_lifecycle import repair_uv_pymupdf
 from utils.environment_lifecycle import resolve_environment_python
 from utils.environment_lifecycle import transactional_install_or_update
 from utils.environment_lifecycle import validate_environment
@@ -91,6 +92,7 @@ class VirtualEnvManager:
         enable_mirror=True,
         skip_install=False,
         mirror_source=None,
+        prompt_update=True,
     ):
         self._environment_lock = threading.RLock()
         self.is_windows = platform.system() == "Windows"
@@ -113,7 +115,7 @@ class VirtualEnvManager:
 
         # Respect the user's selected manager when checking the existing env.
         # Only explicit `auto` may discover either uv or conda.
-        if not self.skip_install:
+        if not self.skip_install and prompt_update:
             try:
                 maybe_prompt_existing_user_update(
                     env_tool=self.default_env_tool,
@@ -330,11 +332,19 @@ class VirtualEnvManager:
             return False
 
         if repair_candidates:
-            repair_tool, _ = repair_candidates[0]
+            repair_tool, candidate = repair_candidates[0]
             print(f"🔧 检测到 {repair_tool} 环境不完整，将直接安装缺失依赖。")
             task_manager.report_stage(
                 f"检测到 {engine} 环境缺少依赖，正在自动修复（可能需要数分钟）..."
             )
+            if engine == "pdf2zh_next" and repair_tool == "uv":
+                repaired = repair_uv_pymupdf(candidate[2], self.config_path, self._preferred_index())
+                if repaired is not None:
+                    if not repaired or not self._requirements_ok(engine, repair_tool, candidate[2]):
+                        print("❌ PyMuPDF 修复或环境复检未通过，请查看上方报错。")
+                        return False
+                    self._remember_environment(engine, repair_tool, candidate[1])
+                    return True
             if self.install_packages(engine, repair_tool, force_reinstall=True):
                 return True
 
@@ -429,6 +439,8 @@ class VirtualEnvManager:
             if index + 1 < len(command):
                 module_index = index + 1
         module = str(command[module_index]) if module_index is not None else executable_name
+        if module == "pdf2zh_next.main":
+            module = "pdf2zh_next"
         engine = "pdf2zh_next" if module == "pdf2zh_next" else "pdf2zh"
         if not self.ensure_env(engine):
             raise RuntimeError(
@@ -448,7 +460,11 @@ class VirtualEnvManager:
         if module in {"pdf2zh", "pdf2zh_next"}:
             arguments = command[module_index + 1:] if module_index is not None else command[1:]
             executable = bin_dir / (module + (".exe" if self.is_windows else ""))
-            if executable.exists():
+            if module == "pdf2zh_next":
+                # Keep the validated interpreter across preflight, policies and launch.
+                # Next ships main.py, not a package __main__.py.
+                final_cmd = [str(python_path), "-u", "-m", "pdf2zh_next.main", *arguments]
+            elif executable.exists():
                 final_cmd = [str(executable), *arguments]
             else:
                 final_cmd = [str(python_path), "-u", "-m", module, *arguments]

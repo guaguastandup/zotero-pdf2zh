@@ -7,6 +7,7 @@ export default tseslint.config(
     {
         ignores: [
             "build/**",
+            ".scaffold/**",
             "dist/**",
             "node_modules/**",
             "scripts/",

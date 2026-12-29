@@ -19,4 +19,4 @@ Before asking, please:
 
 ### 4.2.0: task diagnostics
 
-Use **Copy Task Diagnostics** beside the failed task or history entry. The report includes task identity, time, selected output options, retained engine output, exit code and output checks. Environment reports also attach recent failed-task logs and filter successful web requests. The buffer retains up to 160 lines and may omit earlier or terminal-only output. If unavailable after restart or eviction, use the corresponding time range from `server/logs/server.log`. Do not enable debug or mix evidence from different attempts. Review personal information before sharing.
+Select **Copy task log** in the Zotero error dialog or beside a task or history entry. The plugin and dashboard read the matching job from `server/logs/server.log` and its rotated files, including repeated retries and tracebacks. A missing start is marked as partial. Older Servers may provide only an excerpt. Check for secrets, filenames, paths and document content before sharing.

@@ -1,4 +1,10 @@
-"""Request-level table policy. Missing modes keep the legacy engine behavior."""
+"""Request-level table policy.
+
+An explicit mode is kept. A missing mode stays on the engine's own table path,
+including when table text translation is requested. The plugin sends ``fixed``
+only with the prettier-tables option, and ``preserve`` when that translation
+is off. OCR and the Windows executable do not use the adapter.
+"""
 
 TABLE_MODES = ("preserve", "fixed")
 
@@ -12,6 +18,28 @@ def parse_table_mode(value):
             "Adaptive table layout is not implemented yet."
         )
     return value
+
+
+def resolve_table_mode(value, *, translate_table_text, engine):
+    """Return ``(mode, inferred)``.
+
+    ``inferred`` stays false. Cell-stable layout is only an explicit ``fixed``
+    request. Turning table text on without a mode must not select it.
+    """
+    del translate_table_text, engine
+    return parse_table_mode(value), False
+
+
+def runnable_table_mode(mode, *, translate_table_text, adapter_available):
+    """Keep source table glyphs only where the adapter can run.
+
+    Forced OCR and the Windows executable cannot load it. They drop
+    ``preserve`` and leave the experimental table reflow off, instead of
+    translating the table or failing the job.
+    """
+    if mode == "preserve" and not adapter_available:
+        return None, False
+    return mode, translate_table_text
 
 
 def validate_table_runtime(mode, *, engine, winexe=False):

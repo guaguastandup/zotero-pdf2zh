@@ -1,6 +1,6 @@
 DONE: 基础字段为 model、url、apikey，用户输入这三个字段（有些字段可以为空）。
 额外字段白名单与 `server/utils/config_map.py` 的 `pdf2zh_next_config_map` 保持同步，对照上游 `pdf2zh_next` `translate_engine_model.py`。
-插件 LLM 编辑器会展示当前服务支持的额外字段；不填则使用上游默认值。不要默认打开 JSON mode。
+插件 LLM 编辑器会展示当前服务支持的额外字段；未填写的字段按下文标注的默认值处理。不要默认打开 JSON mode。
 
 ## openai
 
@@ -100,8 +100,8 @@ uv run pdf2zh_next input.pdf \
 
 **额外字段**
 
-- siliconflow_enable_thinking: Enable thinking for SiliconFlow service
-- siliconflow_send_enable_thinking_param: Send enable thinking param for SiliconFlow service
+- `siliconflow_enable_thinking` 默认 `false`，启用思考可能增加费用。
+- `siliconflow_send_enable_thinking_param` 默认 `true`，让 pdf2zh_next 明确发送 `enable_thinking: false`。请求中显式设为 `false` 时，模型自行决定是否思考。
 - siliconflow_enable_json_mode: Enable JSON mode for SiliconFlow service（默认关闭）
 
 ## siliconflowfree

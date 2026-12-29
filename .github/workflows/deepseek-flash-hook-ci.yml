@@ -33,4 +33,5 @@ jobs:
             - name: Verify thinking controls without model API requests
               env:
                   PYTHONPATH: server
+                  PDF2ZH_TEST_CONFIG_ONLY: "1"
               run: python -m unittest discover -s server/tests -p 'test_deepseek_flash_patch.py'
