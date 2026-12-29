@@ -323,6 +323,8 @@ class TaskManager:
             for key in ("pluginVersion", "endpoint", "hybridRoute", "hybridReason", "hybridStats"):
                 if key in task:
                     history_item[key] = task[key]
+            if isinstance(result, dict) and isinstance(result.get("translationStats"), dict):
+                history_item["translationStats"] = copy.deepcopy(result["translationStats"])
             if result:
                 history_item["result"] = result
             if error:

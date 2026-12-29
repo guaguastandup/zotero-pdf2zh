@@ -79,6 +79,7 @@ from utils.execute import (
     recent_engine_output,
 )
 from utils.log_tee import active_log_file, install_log_tee, sanitize_log_text, task_output, log_raw_text
+from utils.translation_stats import parse_usage_from_task_log, provider_from_endpoint
 from utils.table_mode import TABLE_MODES, runnable_table_mode, validate_table_runtime
 from utils.pdf2zh_font_retry import execute_legacy_pdf_with_font_fallback
 from utils.wenyi import WenyiAdapter
@@ -518,6 +519,7 @@ class PDFTranslator:
             'chatProviders': (['index-translate', 'opencode-go', 'hybrid-free']
                               + ([HYMT] if runner_asset() else [])) if self._supports_bing_edge() else [],
             'requestScopedConfig': True,
+            'translationStats': {'supported': True, 'costIsEstimateNotBilling': True},
         }), 200
 
     ##################################################################
@@ -955,6 +957,11 @@ class PDFTranslator:
 
         def run_worker():
             started_at = time.monotonic()
+            if config is not None:
+                try:
+                    config._stats_started_at = started_at
+                except Exception:
+                    pass
             recover_outputs = False
             with task_log_context(task_id):
                 log_raw_text(f"PDF2zh task start | Server {__version__} | Plugin {task_info.get('pluginVersion', '-')}\n")
@@ -1082,6 +1089,22 @@ class PDFTranslator:
             append_task_log(task_id, f"[失败] {message}")
             task_manager.complete_task(task_id, 'failed', message, error=message)
             return {'status': 'error', 'message': message}
+        try:
+            started = getattr(config, "_stats_started_at", None)
+            elapsed = max(0.0, time.monotonic() - started) if started is not None else None
+            llm_api = getattr(config, "llm_api", {}) or {}
+            provider = provider_from_endpoint(
+                getattr(config, "service", None), llm_api.get("apiUrl") if isinstance(llm_api, dict) else None
+            )
+            stats = parse_usage_from_task_log(task_id, config_dir=config_folder,
+                task_record=current, server_seconds=elapsed, provider=provider)
+        except Exception:
+            logger.warning("task statistics unavailable")
+            stats = {"available": False, "usage": {"source": "unavailable",
+                "reason": "statistics_error"}, "timing": {"server_seconds": None,
+                "end_to_end_seconds": None, "engine_seconds": None, "reason": "statistics_error"},
+                "cost": {"estimated_usd": None, "is_estimate": False, "reason": "statistics_error"}}
+        payload["translationStats"] = stats
         append_task_log(task_id, f"[完成] {message}")
         task_manager.complete_task(
             task_id,
