@@ -160,6 +160,7 @@ pref-hymt-rate-note = QPS の初期値は 10 です。Pool Size は 0 で自動�
 
 pref-changelog = 更新履歴と Server の更新
 pref-update-both = プラグインを更新しても Server は更新されません。翻訳が終わったら両方を更新してください。
+pref-changes-441 = 4.4.1 · pdf2zh_next で LaTeX ソースのある arXiv 論文に OmniPaper を優先できます。初期設定はオフです。
 pref-changes-440 = 4.4.0 · OmniPaper が arXiv の組版と段落対訳に対応。Server も更新してください。
 pref-changes-436 = 4.3.6　Hybrid Free のフェイルオーバーと BabelDOC 事前準備リトライを強化し、テーブル重なり・原文保持モード修正と DeepSeek Flash 対応を改善しました。
 pref-changes-435 = 4.3.5　Windows での Python の検出を修正し、Hy-MT3 のメモリ管理と設定チェックを改善しました。

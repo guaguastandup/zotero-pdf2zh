@@ -23,7 +23,7 @@
 
 📝 **Other Languages:** [English](./i18n/README.en.md) | [日本語](./i18n/README.ja.md) | [한국어](./i18n/README.ko.md) | [Italiano](./i18n/README.it.md) | [Français](./i18n/README.fr.md)
 
-**4.4.0 新增 OmniPaper 和快速翻译配置。请[同时更新插件与 Server](#update)。**
+**4.4.1 支持在 pdf2zh_next 中优先使用 [OmniPaper](#omnipaper) 翻译有 LaTeX 源码的 arXiv 论文。请[同时更新插件与 Server](#update)。**
 
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
 

@@ -160,6 +160,7 @@ pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整�
 
 pref-changelog = 更新日志与 Server 升级
 pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-441 = 4.4.1 · pdf2zh_next 可选在 arXiv 论文有 LaTeX 源码时优先使用 OmniPaper。默认关闭。
 pref-changes-440 = 4.4.0 · 新增 OmniPaper，支持 arXiv 论文原生排版与段落双语对照。请同步更新 Server。
 pref-changes-436 = 4.3.6　增强 Hybrid Free 故障切换与 BabelDOC 预热重试，修复原生表格重叠与保留原文模式，优化 DeepSeek Flash 兼容。
 pref-changes-435 = 4.3.5　修复 Windows 下 Python 解释器识别问题，优化混元内存保护和翻译前的配置检查。

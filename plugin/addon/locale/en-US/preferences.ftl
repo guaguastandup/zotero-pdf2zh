@@ -160,6 +160,7 @@ pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tunin
 
 pref-changelog = Release notes and Server updates
 pref-update-both = Updating the plugin does not update the Server. Update both after your translations finish.
+pref-changes-441 = 4.4.1 · pdf2zh_next can now prefer OmniPaper for arXiv papers with LaTeX sources. Off by default.
 pref-changes-440 = 4.4.0 · OmniPaper adds native arXiv typesetting and bilingual paragraphs. Update Server too.
 pref-changes-436 = 4.3.6 · Hardened Hybrid Free failover and BabelDOC warmup retries, fixed native table overlap and preserve mode, and improved DeepSeek Flash support.
 pref-changes-435 = 4.3.5 · Fixed Python detection on Windows and improved Hy-MT3 memory handling and configuration checks.

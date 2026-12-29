@@ -160,6 +160,7 @@ pref-hymt-rate-note = QPS par défaut 10. Pour Pool Size, indiquez 0 pour le ré
 
 pref-changelog = Notes de version et mise à jour du serveur
 pref-update-both = La mise à jour de l’extension ne met pas à jour le serveur. Mettez les deux à jour après les traductions.
+pref-changes-441 = 4.4.1 · pdf2zh_next peut privilégier OmniPaper pour les articles arXiv avec sources LaTeX. Option désactivée par défaut.
 pref-changes-440 = 4.4.0 · OmniPaper ajoute la composition arXiv et les paragraphes bilingues. Mettez aussi à jour le Server.
 pref-changes-436 = 4.3.6 · Renforcement du basculement Hybrid Free et des reprises de préchauffage BabelDOC, correction du chevauchement et de la préservation des tableaux, et amélioration de DeepSeek Flash.
 pref-changes-435 = 4.3.5 · Correction de la détection de Python sous Windows et amélioration de la gestion mémoire de Hy-MT3 et des contrôles de configuration.
