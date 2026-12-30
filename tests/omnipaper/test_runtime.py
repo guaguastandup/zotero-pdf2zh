@@ -126,7 +126,7 @@ class RuntimeTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp, \
                     patch("sys.platform", plat), \
                     patch.dict(os.environ, {"OMNI_TEXMF": tmp}, clear=False), \
-                    patch.dict(paper_native._CTAN_ARCHIVES, {"truncate": valid_hash}), \
+                    patch.dict(paper_native._catalog(), {"truncate.sty": ("truncate", valid_hash)}), \
                     patch("urllib.request.urlopen", return_value=FakeResp(b"tampered")):
                 self.assertFalse(paper_native.prepare_missing("truncate.sty", lambda: None))
                 self.assertFalse(list(runtime.Path(tmp).rglob("*")))
@@ -134,7 +134,7 @@ class RuntimeTests(unittest.TestCase):
             with tempfile.TemporaryDirectory() as tmp, \
                     patch("sys.platform", plat), \
                     patch.dict(os.environ, {"OMNI_TEXMF": tmp}, clear=False), \
-                    patch.dict(paper_native._CTAN_ARCHIVES, {"truncate": valid_hash}), \
+                    patch.dict(paper_native._catalog(), {"truncate.sty": ("truncate", valid_hash)}), \
                     patch("urllib.request.urlopen", return_value=FakeResp(xz_payload)):
                 self.assertTrue(paper_native.prepare_missing("truncate.sty", lambda: None))
                 self.assertTrue((runtime.Path(tmp) / "tex/latex/truncate/truncate.sty").is_file())

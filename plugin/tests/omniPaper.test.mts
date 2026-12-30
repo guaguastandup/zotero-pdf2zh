@@ -790,3 +790,43 @@ test("OmniPaper accepts activated LLM editor presets and custom compatible endpo
         custom.apiUrl,
     );
 });
+
+test("Attachment recovery never submits, resumes or confirms a paused or missing job", async (t) => {
+    const calls: string[] = [];
+    const previous = "a".repeat(40);
+    let missing = false;
+    t.mock.method(globalThis, "fetch", async (url: string) => {
+        const action = url.split("/").pop()!;
+        calls.push(action);
+        if (action === "session")
+            return Response.json({ proof: opts.pair.proof });
+        return missing
+            ? Response.json({ error: "missing" }, { status: 404 })
+            : Response.json({
+                  job: previous,
+                  state: "paused",
+                  checkedOnly: true,
+              });
+    });
+    const read = {
+        ...opts,
+        api: undefined,
+        previous,
+        downloadOnly: true,
+        confirm: () => assert.fail("no dialog"),
+    };
+    assert.equal(await translateArxiv(read), undefined);
+    missing = true;
+    await assert.rejects(translateArxiv(read), /omni-missing/);
+    await assert.rejects(
+        translateArxiv({ ...read, previous: "" }),
+        /omni-missing/,
+    );
+    assert.deepEqual(calls, [
+        "session",
+        "result",
+        "session",
+        "result",
+        "session",
+    ]);
+});

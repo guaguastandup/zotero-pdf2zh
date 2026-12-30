@@ -335,6 +335,12 @@ def tex_files(data, assets=None):
             raise SourceError("paper_limit")
         if b"\x00" in raw:
             raise SourceError("paper_invalid")
+        # TikZ/PGF use their own loader. These libraries are not inlined
+        # by expand(), so retain the original bytes at the original path.
+        if assets is not None and re.fullmatch(
+            r"(?:tikz|pgf)library[\w.+-]+\.code\.tex", posixpath.basename(name)
+        ) and not any(part.startswith(".") for part in name.split("/")):
+            assets[name] = raw
         files[name] = _decode_tex(raw).replace("\r\n", "\n").replace("\r", "\n")
 
     if data.startswith(b"PK"):
@@ -448,14 +454,22 @@ def resolve_paths(text, inherited):
     return text, definitions
 
 
-def _rank_roots(roots, sources, files):
-    """Auto-disambiguate obvious supplement/rebuttal files only when a single canonical main exists."""
-    if len(roots) <= 1:
-        return roots
-    # Check if one file inputs/includes the others (already filtered by _SUBFILE).
-    # Never auto-pick when multiple independent top-level papers exist unless
-    # there is a single canonical main.tex/ms.tex/paper.tex and all others are clearly non-main.
-    return roots
+def _complete_root(roots, files, native):
+    """Only disambiguate small projects with demonstrably missing includes."""
+    if len(roots) > 4:
+        return None
+    selected = None
+    for name in roots:
+        try:
+            expand(files, native=native, main=name)
+        except SourceError as exc:
+            if str(exc) == "paper_include":
+                continue
+            return None
+        if selected is not None:
+            return None
+        selected = name
+    return selected
 
 
 def expand(files, root_out=None, *, native=False, main=None):
@@ -489,7 +503,10 @@ def expand(files, root_out=None, *, native=False, main=None):
             raise SourceError("paper_root")
         roots = [main]
     if len(roots) > 1:
-        raise RootChoice(roots, files=files)
+        selected = None if declared else _complete_root(roots, files, native)
+        if not selected:
+            raise RootChoice(roots, files=files)
+        roots = [selected]
     if not roots:
         if not files and any(g.lower().endswith(".pdf") for g in getattr(files, "graphics", set())):
             raise SourceError("paper_pdf_only")

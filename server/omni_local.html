@@ -393,6 +393,7 @@
           ><button id="stop" hidden>立即停止</button>
         </div>
         <div id="issues" role="alert"></div>
+        <div id="delivery" role="status"></div>
         <div id="files" class="actions"></div>
         <details id="jobDetails" hidden>
           <summary>任务详情</summary>
@@ -973,7 +974,16 @@
         $("read").disabled = false;
       }
     });
+    let receiptChecks = 0;
+    window.addEventListener("hashchange", () => {
+      const id = location.hash.slice(1);
+      if (/^[a-f0-9]{40}$/.test(id) && id !== job) {
+        selectJob(id);
+        historyList().then(poll);
+      }
+    });
     function selectJob(id) {
+      receiptChecks = 0;
       generation++;
       clearTimeout(timer);
       job = id;
@@ -984,7 +994,9 @@
       $("segments").open = false;
       $("excerpt").textContent = "";
       $("pageInfo").textContent = "";
-      localStorage.setItem("omni.activeJob", job);
+      $("jobDetails").hidden = true;
+      $("delivery").replaceChildren();
+      $("files").replaceChildren();
       if (job) {
         history.replaceState(null, "", "#" + job);
       }
@@ -1019,9 +1031,8 @@
       );
       if (!job || !r.jobs.some((t) => t.job === job))
         selectJob(
-          r.jobs.find((t) => t.job === location.hash.slice(1))?.job ||
+          (/^#[a-f0-9]{40}$/.test(location.hash) && location.hash.slice(1)) ||
             r.active ||
-            r.jobs.find((t) => t.job === localStorage.getItem("omni.activeJob"))?.job ||
             r.jobs[0]?.job ||
             "",
         );
@@ -1315,6 +1326,19 @@
         ? "warn"
         : "";
       $("issues").textContent = lines.join("\n");
+      const delivery = $("delivery");
+      delivery.replaceChildren();
+      if (s === "complete") {
+        delivery.textContent = r.zoteroAttachment
+          ? tr("译文已生成 · 已导入 Zotero ", "PDF generated · Imported into Zotero ")
+          : tr("译文已生成 · 未收到 Zotero 导入确认", "PDF generated · No Zotero import confirmation");
+        if (/^(?:groups\/[1-9][0-9]{0,15}\/items\/)?[A-Z0-9]{8}$/.test(r.zoteroAttachment || "")) {
+          const link = document.createElement("a");
+          link.href = "zotero://select/" + (r.zoteroAttachment.startsWith("groups/") ? "" : "library/items/") + r.zoteroAttachment;
+          link.textContent = tr("在 Zotero 中查看", "View in Zotero");
+          delivery.append(link);
+        }
+      }
       $("files").replaceChildren();
       for (const [k, n] of Object.entries({
         pdf: tr("下载 PDF", "Download PDF"),
@@ -1347,6 +1371,8 @@
         render(r);
         if (!r.running) {
           await historyList();
+          if (current === generation && r.state === "complete" && !r.zoteroAttachment && receiptChecks++ < 6)
+            timer = setTimeout(poll, 2500);
           return;
         }
       } catch (e) {
@@ -1406,7 +1432,6 @@
         background: true,
         ignoreCache: $("skip").checked,
       };
-      localStorage.setItem("omni.activeJob", id);
       try {
         await api("translate", payload);
       } catch (e) {
@@ -1437,7 +1462,7 @@
       while (["download","fonts","extract"].includes(result.stage)) {
         if (job !== id || state.revision !== revision) return;
         say(result.stage === "extract" ? tr("正在解压 TinyTeX…", "Extracting TinyTeX…") :
-          (result.stage === "fonts" ? "Fandol " : "TinyTeX ") + result.percent + "%");
+          result.stage === "fonts" ? tr("正在准备常用宏包和字体…", "Preparing common packages and fonts…") : "TinyTeX " + result.percent + "%");
         await new Promise(resolve => setTimeout(resolve, 1500));
         result = await api("tex-setup", {});
       }

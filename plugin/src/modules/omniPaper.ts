@@ -446,6 +446,9 @@ type Options = {
         stream: boolean;
     };
     previous?: string;
+    // Pending attachment recovery is read-only, even for stale or paused jobs.
+    downloadOnly?: boolean;
+    identify?: (job: string) => void;
     retry?: { job: string; revision: number; compileOnly: boolean };
     offer?: (
         retry: NonNullable<Options["retry"]>,
@@ -496,6 +499,8 @@ export async function translateArxiv({
     pdfOutput,
     limits,
     previous,
+    downloadOnly,
+    identify,
     retry,
     offer,
     remember,
@@ -508,7 +513,7 @@ export async function translateArxiv({
         Object.assign(new Error(text("omni-" + key)), { omniReason: key });
     if (!/^[\w-]{43}$/.test(pair.token) || !/^[\w-]{43}$/.test(pair.proof))
         throw failure("offline");
-    if (!api && !retry?.compileOnly) throw failure("api");
+    if (!api && !retry?.compileOnly && !downloadOnly) throw failure("api");
     const base = omniBase(pair);
     async function request(path: string, body?: object) {
         const controller = new host.AbortController();
@@ -642,6 +647,8 @@ export async function translateArxiv({
     }
     let job = previous && /^[a-f0-9]{40}$/.test(previous) ? previous : "";
     if (retry && (!job || retry.job !== job)) throw failure("missing");
+    if (downloadOnly && !job) throw failure("missing");
+    if (job) identify?.(job);
     const recovering = !!job;
     let submittedPlan: PdfOutput | undefined;
     async function submitNew() {
@@ -689,6 +696,7 @@ export async function translateArxiv({
                 crypto.getRandomValues(new Uint8Array(20)) as Uint8Array,
                 (v) => v.toString(16).padStart(2, "0"),
             ).join("");
+        identify?.(job);
         remember?.(job);
         submittedPlan = supportsOutputs ? pdfOutput : undefined;
         try {
@@ -743,6 +751,7 @@ export async function translateArxiv({
             result = await call("result", { job });
             failures = 0;
         } catch (err) {
+            if (downloadOnly) throw err;
             if ((err as { omniReason?: string })?.omniReason === "missing") {
                 // A different Server may still be running the original job.
                 // Never replay a submission, a retry, or a task we already saw.
@@ -761,6 +770,7 @@ export async function translateArxiv({
         }
         const r = result;
         if (r.job !== job || !r.state) throw failure("interrupted");
+        if (downloadOnly && r.state !== "complete") return;
         const compileOnly = r.state === "compile_failed" || !!r.compileOnly;
         const preflightFailure =
             r.canRecheck ??
@@ -929,11 +939,9 @@ export async function translateArxiv({
                               notice(
                                   status.stage === "extract"
                                       ? text("omni-extract")
-                                      : (status.stage === "fonts"
-                                            ? "Fandol "
-                                            : "TinyTeX ") +
-                                            status.percent +
-                                            "%",
+                                      : status.stage === "fonts"
+                                        ? text("omni-preparing-tex")
+                                        : "TinyTeX " + status.percent + "%",
                               );
                               await sleep();
                               status = await call("tex-setup", {});

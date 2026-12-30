@@ -23,14 +23,20 @@ def verify_layouts():
     data = io.BytesIO()
     with zipfile.ZipFile(data, "w") as archive:
         archive.writestr("main.tex", r"""\documentclass[twocolumn]{article}
+\usepackage{mathrsfs,dsfont}
+
 \begin{document}
 \input{section}
+\[\mathscr{A} = \mathds{1}\]
 \end{document}
 """)
         archive.writestr("section.tex", r"""\section{Introduction}
 The experiment produced reliable results.
 """)
     paper = import_paper(dict(name="sample.zip", content=base64.b64encode(data.getvalue()).decode()))
+    pipeline._typeset_with_fallback(
+        paper, [], "zh-CN", lambda: None, "setup", preflight=True,
+    )
     replies = [
         NativeReply(unit, "实验结果可靠。" if "experiment" in unit.prompt else "引言")
         for unit in passages(paper.markdown, slot_version=paper.slot_version) if unit.prompt

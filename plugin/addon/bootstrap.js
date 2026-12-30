@@ -48,6 +48,12 @@ async function startup({ id, version, resourceURI, rootURI }, reason) {
             // Optional XPCOM home directory lookup
         }
         const ctx = {
+            omniPendingKeys: () =>
+                Services.prefs
+                    .getChildList("extensions.zotero.pdf2zh.omniPending.")
+                    .map((name) =>
+                        name.slice("extensions.zotero.pdf2zh.".length),
+                    ),
             rootURI,
             omniHome: isWin
                 ? Services.env?.get("USERPROFILE") ||

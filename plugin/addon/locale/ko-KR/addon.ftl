@@ -578,3 +578,8 @@ omni-cache-cleared = 삭제했습니다.
 omni-cache-count = 문단 캐시 { $count }개
 omni-cache-error = 캐시 관리에 실패했습니다. 로컬 서버를 확인하세요.
 omni-update-outputs = 선택한 PDF 형식을 사용하려면 플러그인과 서버를 업데이트하세요.
+
+omni-reimport = OmniPaper 번역 다시 가져오기
+omni-no-result = 완료된 번역이 없습니다.
+omni-imported = Zotero로 가져옴
+omni-pick-result = 결과 번호 선택

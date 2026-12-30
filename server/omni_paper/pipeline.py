@@ -24,6 +24,7 @@ from .paper_native import (
     NativeReply,
     compile_project,
     package_for,
+    prepare_declared,
     prepare_missing,
     project,
     project_zip,
@@ -157,6 +158,8 @@ def _typeset_with_fallback(
         engine=primary,
     )
     check()
+    if preflight:
+        prepare_declared(main, files, check)
     try:
         pdf = _compile_with_packages(main, files, check, job_tag, engine=primary)
         return main, files, pdf, primary

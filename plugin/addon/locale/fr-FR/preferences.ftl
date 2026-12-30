@@ -160,7 +160,7 @@ pref-hymt-rate-note = QPS par défaut 10. Pour Pool Size, indiquez 0 pour le ré
 
 pref-changelog = Notes de version et mise à jour du serveur
 pref-update-both = La mise à jour de l’extension ne met pas à jour le serveur. Mettez les deux à jour après les traductions.
-pref-changes-443 = 4.4.3 · OmniPaper peut générer plusieurs formats PDF à la fois. Gérez les limites de requêtes et le cache dans Zotero. Mettez aussi le serveur à jour.
+pref-changes-443 = 4.4.3 · OmniPaper peut générer plusieurs formats PDF à la fois. Gérez les limites de requêtes et le cache dans Zotero. Mettez aussi le serveur à jour. Installation des polices TeX et récupération des pièces jointes améliorées.
 pref-changes-442 = 4.4.2 · Nouveaux services gratuits et langues supplémentaires. Police chinoise avec empattement par défaut. Amélioration de TeX et du diagnostic Windows.
 pref-changes-441 = 4.4.1 · pdf2zh_next peut privilégier OmniPaper pour les articles arXiv avec sources LaTeX. Option désactivée par défaut.
 pref-changes-440 = 4.4.0 · OmniPaper ajoute la composition arXiv et les paragraphes bilingues. Mettez aussi à jour le Server.

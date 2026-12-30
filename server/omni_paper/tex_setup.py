@@ -254,7 +254,23 @@ def _install(asset):
 
 def _worker(asset):
     try:
-        _set(_install(asset))
+        result = _install(asset)
+        if result == "ready":
+            # Reuse the same bounded, verified installer as paper preflight.
+            # An optional archive outage must not invalidate working TinyTeX.
+            folder = managed_bin()
+            if folder is not None:
+                _set("fonts")
+                from .paper_native import prepare_declared
+                try:
+                    prepare_declared(
+                        "base.tex",
+                        {"base.tex": br"\usepackage{xeCJK,mathrsfs,dsfont,amsmath,amssymb,booktabs,multirow,algorithm,algorithmic,wrapfig}"},
+                        lambda: None, texbin=folder,
+                    )
+                except (OSError, ValueError) as exc:
+                    logging.getLogger(__name__).info("Optional TeX packages: %s", type(exc).__name__)
+        _set(result)
     except Exception as exc:
         _set(
             "failed",

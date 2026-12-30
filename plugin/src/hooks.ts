@@ -15,6 +15,7 @@ async function onStartup() {
     initLocale(); // 初始化多语言
     await PDF2zhBasicFactory.registerPrefs(); // 注册偏好设置
     if (!addon.data.alive) return;
+    PDF2zhHelperFactory?.watchOmni?.();
     QuickConfigManager?.registerReaderShortcuts?.();
     await Promise.all(
         Zotero.getMainWindows().map((win) => onMainWindowLoad(win)),
@@ -64,6 +65,7 @@ function onShutdown(): void {
     addon.data.alive = false;
     // Zotero owns pane unregistration. Never remove a newer instance's pane.
     for (const cleanup of [
+        () => PDF2zhHelperFactory?.stopOmniWatch?.(),
         () => QuickConfigManager?.unregisterAll?.(),
         () => ztoolkit.unregisterAll(),
         () => addon.data.dialog?.window?.close(),
@@ -112,6 +114,8 @@ function onDialogEvents(type: string) {
         case "translatePDF":
             PDF2zhHelperFactory.processWorker("translate");
             break;
+        case "reimportOmniPaper":
+            return PDF2zhHelperFactory.reimportOmni();
         case "translateOmniPaper":
             PDF2zhHelperFactory.processWorker("translate", true);
             break;

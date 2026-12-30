@@ -38,3 +38,12 @@ class CatalogTests(unittest.TestCase):
             record("demo", "bad"), record("demo", size=9 * 1024**2),
         ):
             self.assertEqual(catalog.owners(source), {})
+
+    def test_metrics_fonts_maps_and_package_edges(self):
+        metadata = {}
+        data = record("demo").replace("runfiles size=3", "depend rsfs\ndepend bad/path\nrunfiles size=3")
+        names = ["demo." + ext for ext in ("tfm", "vf", "pfb", "map", "enc", "otf", "ttf")]
+        data += "".join(" RELOC/fonts/public/demo/" + name + "\n" for name in names)
+        entries = catalog.owners(data, metadata)
+        self.assertEqual(set(entries), {"test.sty", *names})
+        self.assertEqual(metadata, {"demo": (2048, ["rsfs"])})

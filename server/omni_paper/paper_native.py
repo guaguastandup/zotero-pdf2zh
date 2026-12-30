@@ -55,7 +55,7 @@ from .paper_source import (
     tex_files,
 )
 from .repair import pieces
-from .runtime import _is_windows_reserved_relpath, cache_eps_get, cache_eps_put, has_missing_cjk_glyph, parse_compile_failure
+from .runtime import _is_windows_reserved_relpath, cache_eps_get, cache_eps_put, font_map_args, has_missing_cjk_glyph, parse_compile_failure
 
 _BREAK = re.compile(
     r"\n[ \t]*\n(?:\s*\n)*|\\(?:begin|end)\{[^{}]+\}(?:\[[^\]]*\])?"
@@ -1522,10 +1522,131 @@ def package_for(filename):
         return None
     # Keep explicit exceptions (e.g. font metrics). Never turn a file name
     # supplied by the paper into a network location or a package command.
+    indexed = _catalog().get(filename)
+    if indexed:
+        return indexed
     pkg = _FILE_TO_PACKAGE.get(filename)
     if pkg and pkg in _CTAN_ARCHIVES:
         return pkg, _CTAN_ARCHIVES[pkg]
-    return _catalog().get(filename)
+    return None
+
+
+@lru_cache(maxsize=1)
+def _tex_dependencies():
+    from utils.texlive_catalog import PACKAGES
+
+    graph, probes = {}, {}
+    for row in PACKAGES.splitlines():
+        if row:
+            pkg, size, *deps = row.split()
+            graph[pkg] = int(size), deps
+    # A package may install hundreds of files. Probe one representative
+    # per indirect dependency, preferring an entry point or font metric.
+    for name, (pkg, _) in _catalog().items():
+        suffix = Path(name).suffix
+        if suffix not in (".sty", ".cls", ".tfm"):
+            continue
+        rank = (name != pkg + ".sty", suffix != ".tfm", len(name), name)
+        if pkg not in probes or rank < probes[pkg]:
+            probes[pkg] = rank
+    return graph, {pkg: rank[-1] for pkg, rank in probes.items()}
+
+
+def _declared_packages(main, files):
+    pending = [main]
+    seen = set()
+    local = {Path(name).name: name for name in files}
+    # project() already expanded included .tex files. Follow only referenced
+    # local classes/styles. Never turn arbitrary TeX tokens into commands.
+    while pending and len(seen) < 64:
+        key = pending.pop()
+        if key in seen:
+            continue
+        seen.add(key)
+        source = files[key][:512000].decode("utf-8", "ignore")
+        source = re.sub(r"(?<!\\)%[^\n]*", "", source).split(r"\begin{document}", 1)[0]
+        for cmd, names in re.findall(
+            r"\\(documentclass|LoadClass|RequirePackage|usepackage)\s*"
+            r"(?:\[[^\]]{0,2048}\]\s*)?\{([^{}]{1,512})\}", source
+        ):
+            ext = ".cls" if cmd in ("documentclass", "LoadClass") else ".sty"
+            for part in names.split(","):
+                name = part.strip() + ext
+                if name in local:
+                    pending.append(local[name])
+                elif re.fullmatch(r"[a-zA-Z0-9][\w.-]{0,80}", name, re.ASCII) and package_for(name):
+                    yield name
+
+
+def _tex_probe():
+    from . import runtime
+    if sys.platform == "darwin":
+        tool = _discover_macos_tex()
+        return tool[0] / "kpsewhich" if tool else None
+    if sys.platform == "win32":
+        tool = runtime.discover_windows_tex()
+        if tool and tool["flavor"] == "texlive":
+            return Path(tool["bin"]) / "kpsewhich.exe"
+    elif sys.platform.startswith("linux"):
+        folder, _ = runtime._discover_linux_tex()
+        if folder:
+            return Path(folder) / "kpsewhich"
+    return None
+
+
+def prepare_declared(main, files, check, *, texbin=None):
+    """Optional batch probe. Actual compilation remains authoritative."""
+    if os.getenv("OMNI_TEX_AUTO") == "0":
+        return
+    direct = list(dict.fromkeys(_declared_packages(main, files)))[:64]
+    if not direct:
+        return
+    graph, probes = _tex_dependencies()
+    pending = list(direct)
+    # Avoid recursively installing optional platform/language collections.
+    planned = {}
+    while pending and len(planned) < 80:
+        name = pending.pop(0)
+        info = package_for(name)
+        if not info or info[0] in planned or info[0] not in graph:
+            continue
+        pkg = info[0]
+        planned[pkg] = name
+        if name in direct:
+            pending.extend(probes[d] for d in graph[pkg][1] if d in probes)
+    if not planned:
+        return
+    check()
+    try:
+        exe = (texbin / ("kpsewhich.exe" if os.name == "nt" else "kpsewhich")
+               if texbin is not None else _tex_probe())
+        if not exe or not exe.is_absolute() or not exe.is_file():
+            return
+        tree = Path(os.environ.get("OMNI_TEXMF", Path(__file__).resolve().parents[1] / ".cache/omni-texmf"))
+        result = subprocess.run(
+            [str(exe), "article.cls", *planned.values()], cwd=exe.parent,
+            env=dict(os.environ, TEXMFHOME=str(tree.resolve()), MKTEXTFM="0", MKTEXPK="0"),
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return
+    found = {Path(os.fsdecode(line)).name for line in result.stdout.splitlines()}
+    if "article.cls" not in found:
+        return
+    # Keep optional downloads bounded even for conditional imports.
+    budget, count = 8 * 1024**2, 0
+    for pkg, name in planned.items():
+        size = graph[pkg][0]
+        if name in found or size > budget or (name not in direct and size > 512 * 1024):
+            continue
+        check()
+        if not prepare_missing(name, check):
+            break
+        budget -= size
+        count += 1
+        if count >= 12:
+            break
 
 
 _PACKAGE_LOCK = threading.Lock()
@@ -1546,6 +1667,10 @@ def prepare_missing(filename, check_cancel):
     ).resolve()
     cache = packages.parent / (packages.name + ".downloads")
     urls = [f"{mirror}/systems/texlive/tlnet/archive/{pkg}.tar.xz" for mirror in _CTAN_MIRRORS]
+    # Some pinned legacy packages have left the rolling repository. Never
+    # accept a different version or checksum from an archival mirror.
+    if filename not in _catalog():
+        urls.insert(0, f"https://ftp.math.utah.edu/pub/tex/historic/systems/texlive/2025/tlnet-final/archive/{pkg}.tar.xz")
     log = logging.getLogger(__package__ + ".local")
     check_cancel()
     with _PACKAGE_LOCK:
@@ -2075,10 +2200,7 @@ def _compile_macos(root, files, check_cancel, *, engine="xelatex"):
         if bbl.is_file() and bbl.stat().st_size <= 4_000_000:
             files[str(supplied.relative_to(work))] = bbl.read_bytes()
         if not use_lua:
-            maps = []
-            if (packages / "fonts/map/dvips/newtx/newtx.map").is_file():
-                maps = ["-f", "newtx.map"]
-            run(driver, *maps, "-o", job + ".pdf", job + ".xdv")
+            run(driver, *font_map_args(packages), "-o", job + ".pdf", job + ".xdv")
         path = cwd / (job + ".pdf")
         if not path.is_file():
             raise RuntimeError("native_pdf_invalid")

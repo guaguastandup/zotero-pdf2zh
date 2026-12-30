@@ -185,6 +185,7 @@ test("closing an older window leaves the newer window menu usable", async () => 
         "cropPDF",
         "comparePDF",
         "crop-comparePDF",
+        "reimportOmniPaper",
         "openQuickConfig",
     ]);
 });
@@ -220,6 +221,7 @@ test("hot reinstall replaces the previous sandbox's menu and command handlers", 
         "cropPDF",
         "comparePDF",
         "crop-comparePDF",
+        "reimportOmniPaper",
         "openQuickConfig",
     ]);
 });

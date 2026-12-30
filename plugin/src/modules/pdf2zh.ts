@@ -62,6 +62,11 @@ export class PDF2zhUIFactory {
                 command: "crop-comparePDF",
             },
             {
+                id: "omni-reimport",
+                label: getString("omni-reimport"),
+                command: "reimportOmniPaper",
+            },
+            {
                 id: "quick-config",
                 label: getString("prefs-menu-quick-config"),
                 command: "openQuickConfig",

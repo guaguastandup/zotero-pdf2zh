@@ -579,3 +579,8 @@ omni-cache-cleared = Cleared.
 omni-cache-count = { $count } cached passages
 omni-cache-error = Cannot manage the cache. Check your local Server and retry.
 omni-update-outputs = Update the plugin and Server to use the selected PDF formats.
+
+omni-reimport = Reimport OmniPaper PDFs
+omni-no-result = No completed translation for this paper.
+omni-imported = Imported into Zotero
+omni-pick-result = Choose a result by number

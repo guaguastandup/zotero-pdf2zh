@@ -55,6 +55,9 @@ for pass in 1 2 3 4; do
         -interaction=nonstopmode -jobname="$job" "$main" >/dev/null 2>&1; then
         if [ -f "$job.log" ]; then
             miss=$(sed -n "s/.*File \`\([A-Za-z0-9_.-]*\.[A-Za-z0-9]*\)' not found.*/\1/p" "$job.log" | head -n 1)
+            if [ -z "$miss" ]; then
+                miss=$(sed -nE 's/^.*Font [^=]+=([A-Za-z0-9_-]{1,60})( at [0-9.]+pt)? not loadable: Metric \(TFM\).*/\1.tfm/p' "$job.log" | head -n 1)
+            fi
             if [ -n "$miss" ]; then
                 printf 'tool=%s exit=1 line=- reason=missing %s\n' "$engine" "$miss" >&2
             elif grep -Fq 'Package natbib Error: Bibliography not compatible with author-year citations' "$job.log"; then
@@ -88,7 +91,11 @@ for pass in 1 2 3 4; do
     fi
 done
 if [ "$engine" != "lualatex" ]; then
-    xdvipdfmx -o "$job.pdf" "$job.xdv" >/dev/null 2>&1 || exit 20
+    set --
+    for map in /tmp/texmf/fonts/map/dvips/newtx/newtx.map /tmp/texmf/fonts/map/dvips/rsfs/rsfs.map /tmp/texmf/fonts/map/dvips/doublestroke/dstroke.map /tmp/texmf/fonts/map/dvips/inconsolata/zi4.map; do
+        if [ -f "$map" ]; then set -- "$@" -f "$map"; fi
+    done
+    xdvipdfmx "$@" -o "$job.pdf" "$job.xdv" >/dev/null 2>&1 || exit 20
 fi
 head -c 100663297 "$job.pdf"
 """
@@ -103,6 +110,16 @@ ERRORS = {
     125: "native_runtime_unavailable",
     137: "native_runtime_limit",
 }
+
+
+def font_map_args(packages: Path) -> list[str]:
+    """Make privately installed Type 1 fonts visible without running updmap."""
+    flags = []
+    for rel in ("newtx/newtx.map", "rsfs/rsfs.map", "doublestroke/dstroke.map", "inconsolata/zi4.map"):
+        path = packages / "fonts/map/dvips" / rel
+        if path.is_file():
+            flags.extend(["-f", path.name])
+    return flags
 
 
 def has_missing_cjk_glyph(log_bytes: bytes) -> bool:
@@ -123,6 +140,18 @@ def has_missing_cjk_glyph(log_bytes: bytes) -> bool:
 
 
 def parse_compile_failure(details: bytes, tool_name: str, returncode: int, *, bibliography: bool = False) -> RuntimeError:
+    # XeTeX reports missing TeX metrics differently from fontspec fonts.
+    metric = re.search(
+        rb"Font [^=\r\n]{1,100}=([A-Za-z0-9_-]{1,60})(?: at [0-9.]+pt)?\s+not loadable:\s+Metric \(TFM\)",
+        details,
+    )
+    if metric and not bibliography:
+        from .paper_native import package_for
+        filename = metric[1].decode("ascii") + ".tfm"
+        if package_for(filename):
+            err = RuntimeError("native_compile_failed")
+            err.detail = f"tool={tool_name} exit={returncode} line=- reason=missing {filename}"
+            return err
     if not bibliography and re.search(
         rb'fontspec error: "font-not-found"|Package fontspec Error:|The font "[^"\n]*" cannot be|Font .* not loadable',
         details,
@@ -957,8 +986,7 @@ def _compile_windows_native(root: str, files: dict[str, bytes], check_cancel, to
             files[supplied_key] = bbl.read_bytes()
 
         driver_flags: list[str] = []
-        if (packages / "fonts/map/dvips/newtx/newtx.map").is_file():
-            driver_flags.extend(["-f", "newtx.map"])
+        driver_flags.extend(font_map_args(packages))
         run_tool(driver, *driver_flags, "-o", job + ".pdf", job + ".xdv")
         pdf_path = cwd / (job + ".pdf")
         if not pdf_path.is_file():

@@ -579,3 +579,8 @@ omni-cache-cleared = 已清除。
 omni-cache-count = 共 { $count } 条段落缓存
 omni-cache-error = 无法管理缓存，请检查本机 Server 后重试。
 omni-update-outputs = 当前 Server 不支持所选输出格式，请同步更新插件和 Server。
+
+omni-reimport = 重新导入 OmniPaper 译文
+omni-no-result = 未找到这篇论文已生成的译文。
+omni-imported = 已导入 Zotero
+omni-pick-result = 选择要导入的任务编号

@@ -156,6 +156,75 @@ class TeXSetup(unittest.TestCase):
         self.assertEqual(caught.exception.package_issue, "unknown")
         fetch.assert_not_called()
 
+    def test_project_dependencies_respect_local_files_and_comments(self):
+        from omni_paper.paper_native import _declared_packages
+        files = {
+            "main.tex": br"""\documentclass{custom}
+                % \usepackage{outlines}
+                \usepackage[sort]{paralist, local, ../../hidden}
+                \begin{document}\usepackage{fnpct}""",
+            "custom.cls": br"\RequirePackage{mathrsfs,local}",
+            "local.sty": br"\RequirePackage{customloop}",
+            "customloop.sty": br"\RequirePackage{local}",
+            "unused.sty": br"\RequirePackage{outlines}",
+        }
+        self.assertEqual(set(_declared_packages("main.tex", files)), {"paralist.sty", "mathrsfs.sty"})
+
+    def test_preflight_repairs_metric_even_if_style_already_present(self):
+        from omni_paper import paper_native as pn
+        files = {"main.tex": br"\usepackage{mathrsfs}"}
+        with (
+            patch.dict("os.environ", OMNI_TEX_AUTO="1"),
+            patch.object(pn, "_tex_probe", return_value=Path(__file__).resolve()),
+            patch.object(pn.subprocess, "run") as probe,
+            patch.object(pn, "prepare_missing", return_value=True) as install,
+        ):
+            probe.return_value.stdout = b"article.cls\nmathrsfs.sty\n"
+            pn.prepare_declared("main.tex", files, lambda: None)
+            self.assertEqual(install.call_count, 1)
+            metric = install.call_args.args[0]
+            self.assertEqual(pn.package_for(metric)[0], "rsfs")
+            self.assertIn(metric, probe.call_args.args[0])
+            install.reset_mock()
+            probe.return_value.stdout += metric.encode() + b"\n"
+            pn.prepare_declared("main.tex", files, lambda: None)
+            probe.side_effect = OSError
+            pn.prepare_declared("main.tex", files, lambda: None)
+            install.assert_not_called()
+            probe.reset_mock()
+            with patch.dict("os.environ", OMNI_TEX_AUTO="0"):
+                pn.prepare_declared("main.tex", files, lambda: None)
+            probe.assert_not_called()
+
+    def test_probe_does_not_expand_optional_dependencies_recursively(self):
+        from omni_paper import paper_native as pn
+        with (
+            patch.dict("os.environ", OMNI_TEX_AUTO="1"),
+            patch.object(pn, "_tex_probe", return_value=Path(__file__).resolve()),
+            patch.object(pn.subprocess, "run") as probe,
+            patch.object(pn, "prepare_missing", return_value=True) as install,
+        ):
+            probe.return_value.stdout = b"article.cls\n"
+            pn.prepare_declared("main.tex", {"main.tex": br"\usepackage{xeCJK}"}, lambda: None)
+            names = [c.args[0] for c in install.call_args_list]
+            self.assertIn("xeCJK.sty", names)
+            self.assertNotIn("luatexja.sty", names)
+            self.assertLessEqual(len(names), 12)
+
+    def test_tex_metric_recovery_only_for_pinned_fonts(self):
+        from omni_paper.pipeline import missing_file
+        from omni_paper.paper_native import package_for
+        from omni_paper.runtime import parse_compile_failure
+
+        line = b"! Font U/rsfs/m/n/12=%s at 12.0pt not loadable: Metric (TFM) file or instal\nled font not found."
+        for name in ("rsfs5", "rsfs7", "rsfs10"):
+            error = parse_compile_failure(line % name.encode(), "xelatex", 1)
+            self.assertEqual(missing_file(error), name + ".tfm")
+            self.assertEqual(package_for(missing_file(error))[0], "rsfs")
+        for name in (b"unknown", b"../rsfs10"):
+            self.assertEqual(str(parse_compile_failure(line % name, "xelatex", 1)), "native_font_missing")
+        self.assertIsNone(missing_file(parse_compile_failure(line % b"rsfs10", "bibtex", 1, bibliography=True)))
+
     def test_natbib_retries_only_explicit_incompatibility_once(self):
         from omni_paper.pipeline import _compile_with_packages
         from omni_paper.runtime import parse_compile_failure
@@ -275,3 +344,31 @@ class TeXSetup(unittest.TestCase):
                     check=cancel,
                 )
             get.assert_not_called()
+
+
+class BaselineTests(unittest.TestCase):
+    def test_optional_packages_cannot_break_a_working_install(self):
+        with (
+            patch.object(tex, "_status", {"stage": "extract"}),
+            patch.object(tex, "_install", return_value="ready"),
+            patch.object(tex, "managed_bin", return_value=Path("fake")),
+            patch("omni_paper.paper_native.prepare_declared", side_effect=OSError) as prepare,
+        ):
+            tex._worker(None)
+            self.assertEqual(tex._status, {"stage": "ready"})
+            self.assertIn(b"mathrsfs", prepare.call_args.args[1]["base.tex"])
+            self.assertEqual(prepare.call_args.kwargs["texbin"], Path("fake"))
+
+    def test_legacy_archive_fallback_still_checks_pinned_digest(self):
+        from omni_paper import paper_native as pn
+        with (
+            TemporaryDirectory() as folder,
+            patch.dict("os.environ", OMNI_TEXMF=folder, OMNI_TEX_AUTO="1"),
+            patch.object(pn, "_catalog", return_value={}),
+            patch.object(tex, "fetch_verified", side_effect=ValueError("checksum")) as fetch,
+        ):
+            self.assertFalse(pn.prepare_missing("hypernat.sty", lambda: None))
+            _, urls, digest = fetch.call_args.args
+            self.assertIn("/historic/", urls[0])
+            self.assertEqual(digest, pn._CTAN_ARCHIVES["hypernat"])
+            self.assertFalse(list(Path(folder).rglob("*.sty")))

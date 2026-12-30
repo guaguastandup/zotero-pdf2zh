@@ -578,3 +578,8 @@ omni-cache-cleared = 削除しました。
 omni-cache-count = 段落キャッシュ { $count } 件
 omni-cache-error = キャッシュを管理できません。ローカルサーバーを確認してください。
 omni-update-outputs = 選択した出力形式にはプラグインとサーバーの更新が必要です。
+
+omni-reimport = OmniPaper の訳文を再取り込み
+omni-no-result = この論文の翻訳結果がありません。
+omni-imported = Zotero に取り込み済み
+omni-pick-result = 番号で結果を選択

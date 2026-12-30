@@ -109,6 +109,7 @@ export interface JobProgressUpdate {
         run: (notice: (value: string) => void) => Promise<void | string>;
         fallback?: () => Promise<void>;
     };
+    omniJob?: string;
     omniControls?: import("./omniPaper").OmniControls;
     phase: JobProgressPhase;
     fileName: string;

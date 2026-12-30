@@ -578,3 +578,8 @@ omni-cache-cleared = Cache vidé.
 omni-cache-count = { $count } passages en cache
 omni-cache-error = Cache inaccessible. Vérifiez le serveur local.
 omni-update-outputs = Mettez à jour le module et le serveur pour ces formats PDF.
+
+omni-reimport = Réimporter les PDF OmniPaper
+omni-no-result = Aucune traduction terminée pour cet article.
+omni-imported = Importé dans Zotero
+omni-pick-result = Choisir un résultat par numéro

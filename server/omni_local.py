@@ -480,6 +480,20 @@ def register(app):
                         raise ValueError("stale")
                     return jsonify(setup(True))
                 return jsonify(setup())
+            if action == "delivery":
+                if not job or request.headers.get("X-Omni-Client") != "zotero-pdf2zh":
+                    abort(403)
+                key = data.get("attachment")
+                if not isinstance(key, str) or not re.fullmatch(r"(?:groups/[1-9][0-9]{0,15}/items/)?[A-Z0-9]{8}", key):
+                    abort(400)
+                with engine.lock:
+                    row = store.get(job)
+                    if row["state"] != "complete" or not row.get("files"):
+                        abort(409)
+                    if row.get("zoteroAttachment", "") != key:
+                        row["zoteroAttachment"] = key
+                        store.save(row)
+                return jsonify(ok=True)
             if action == "result":
                 return jsonify(public(job))
             if action == "history":

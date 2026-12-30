@@ -785,6 +785,16 @@ F(\theta) &= \mathbb{E}[x x^\top]
                     self.assertEqual(tr_resp.json.get("glossaryCount"), 1)
                     self.assertNotIn("glossary", tr_resp.json)
 
+                    delivery = base + "/api/omni-paper/delivery"
+                    receipt = {"job": job, "attachment": "ABC12345"}
+                    self.assertEqual(client.post(delivery, headers=headers, json=receipt).status_code, 403)
+                    paired = {"X-Omni-Client": "zotero-pdf2zh", "X-Omni-Session": app.config["OMNI_ZOTERO_PAIR"]["token"]}
+                    self.assertEqual(client.post(delivery, headers=paired,
+                        json=dict(receipt, attachment="file:///bad")).status_code, 400)
+                    for _ in range(2):
+                        self.assertEqual(client.post(delivery, headers=paired, json=receipt).status_code, 200)
+                    self.assertEqual(client.post(base + "/api/omni-paper/result", headers=headers,
+                        json={"job": job}).json["zoteroAttachment"], "ABC12345")
                     res_json = json.dumps(
                         client.post(base + "/api/omni-paper/result", headers=headers, json={"job": job}).json,
                         ensure_ascii=False,

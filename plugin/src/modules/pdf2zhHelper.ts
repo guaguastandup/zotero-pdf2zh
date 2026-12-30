@@ -58,6 +58,13 @@ import {
     withServerTransport,
 } from "./pdf2zhServerErrors";
 
+type CompletedPaper = {
+    job: string;
+    state: string;
+    name: string;
+    model: string;
+    target: string;
+};
 type PDFOperation = {
     preferOmni?: boolean;
     fileName: string;
@@ -1036,6 +1043,304 @@ export class PDF2zhHelperFactory {
         }
     }
 
+    private static watchTimer?: number;
+    private static deliveryQueue = Promise.resolve();
+
+    static stopOmniWatch() {
+        if (this.watchTimer)
+            Zotero.getMainWindow()?.clearTimeout(this.watchTimer);
+        this.watchTimer = undefined;
+    }
+
+    static watchOmni() {
+        this.stopOmniWatch();
+        const check = async () => {
+            if (!addon.data.alive) return;
+            try {
+                const keys: string[] =
+                    (_globalThis as any).omniPendingKeys?.() || [];
+                const pending = keys.filter(
+                    (p) =>
+                        !this.omniActive.has(p) &&
+                        /^[a-f0-9]{40}$/.test(String(getPref(p))),
+                );
+                if (!pending.length) return;
+                const pair = await this.readOmniPair();
+                const jobs = await this.completedJobs(pair);
+                for (const pref of pending) {
+                    if (!addon.data.alive) return;
+                    const [, library, key, ...encoded] = pref.split(".");
+                    const job = jobs.find((j) => j.job === getPref(pref));
+                    if (!job || this.omniActive.has(pref)) continue;
+                    const item = await Zotero.Items.getByLibraryAndKeyAsync(
+                        Number(library),
+                        key,
+                    );
+                    if (
+                        !item ||
+                        item.deleted ||
+                        !item.isRegularItem() ||
+                        !encoded.length
+                    )
+                        continue;
+                    const id = job.name.replace(/^tex-arxiv-/, "");
+                    const spec = decodeURIComponent(encoded.join("."));
+                    if (
+                        !spec
+                            .replace("/", "-")
+                            .startsWith(id + "-" + job.target + "-")
+                    )
+                        continue;
+                    if (this.omniActive.has(pref) || getPref(pref) !== job.job)
+                        continue;
+                    this.omniActive.add(pref);
+                    try {
+                        await this.retrieveOmni(item, pair, job, false);
+                        if (getPref(pref) === job.job) clearPref(pref);
+                    } catch (e) {
+                        ztoolkit.log(
+                            "OmniPaper delivery pending",
+                            errorMessage(e),
+                        );
+                    } finally {
+                        this.omniActive.delete(pref);
+                    }
+                }
+            } catch {
+                /* The paired server may not have started yet. */
+            } finally {
+                if (addon.data.alive)
+                    this.watchTimer = Zotero.getMainWindow().setTimeout(
+                        check,
+                        30000,
+                    );
+            }
+        };
+        this.watchTimer = Zotero.getMainWindow().setTimeout(check, 3000);
+    }
+
+    private static async pairedRequest(
+        pair: OmniPair,
+        action: "session" | "history" | "delivery",
+        body?: object,
+    ) {
+        const host = Zotero.getMainWindow() as unknown as typeof globalThis;
+        const controller = new host.AbortController();
+        const timeout = host.setTimeout(() => controller.abort(), 5000);
+        try {
+            const response = await host.fetch(
+                omniBase(pair) + "/api/omni-paper/" + action,
+                {
+                    method: body ? "POST" : "GET",
+                    redirect: "error",
+                    credentials: "omit",
+                    cache: "no-store",
+                    headers: {
+                        "X-Omni-Client": "zotero-pdf2zh",
+                        "X-Omni-Session": pair.token,
+                        "Content-Type": "application/json",
+                    },
+                    body: body ? JSON.stringify(body) : undefined,
+                    signal: controller.signal,
+                },
+            );
+            if (!response.ok) throw new Error(getString("omni-offline"));
+            return (await response.json()) as unknown as {
+                proof?: string;
+                jobs: CompletedPaper[];
+            };
+        } finally {
+            host.clearTimeout(timeout);
+        }
+    }
+    private static async completedJobs(
+        pair: OmniPair,
+    ): Promise<CompletedPaper[]> {
+        if ((await this.pairedRequest(pair, "session")).proof !== pair.proof)
+            throw new Error(getString("omni-offline"));
+        const { jobs } = await this.pairedRequest(pair, "history", {});
+        return jobs.filter(
+            (j: CompletedPaper) =>
+                j.state === "complete" &&
+                /^[a-f0-9]{40}$/.test(j.job) &&
+                j.name.startsWith("tex-arxiv-"),
+        );
+    }
+    static async reimportOmni() {
+        try {
+            const pane = ztoolkit.getGlobal("ZoteroPane");
+            const selected = pane.getSelectedItems();
+            const parent =
+                selected.length === 1 && this.getParentItemID(selected[0]);
+            if (!parent)
+                throw new Error(getString("operation-error-no-selection"));
+            const item = Zotero.Items.get(parent);
+            const ids = (
+                await this.detectArxivCandidates(item, selected[0])
+            ).map((id) => "tex-arxiv-" + id.replace("/", "-"));
+            const pair = await this.readOmniPair();
+            const last = getPref("omniLast." + item.libraryID + "." + item.key);
+            const jobs = (await this.completedJobs(pair)).filter((j) =>
+                ids.length ? ids.includes(j.name) : j.job === last,
+            );
+            if (!jobs.length) throw new Error(getString("omni-no-result"));
+            const n =
+                jobs.length === 1
+                    ? 1
+                    : Number(
+                          Zotero.getMainWindow().prompt(
+                              getString("omni-pick-result") +
+                                  "\n" +
+                                  jobs
+                                      .map((j, i) =>
+                                          [
+                                              i + 1,
+                                              j.name,
+                                              j.target,
+                                              j.model,
+                                              j.job.slice(0, 8),
+                                          ].join(" · "),
+                                      )
+                                      .join("\n"),
+                              "1",
+                          ),
+                      );
+            if (!jobs[n - 1]) return;
+            const id = await this.retrieveOmni(item, pair, jobs[n - 1], true);
+            await pane.selectItem(id);
+        } catch (e) {
+            ztoolkit.getGlobal("alert")(errorMessage(e));
+        }
+    }
+    private static async retrieveOmni(
+        item: Zotero.Item,
+        pair: OmniPair,
+        row: CompletedPaper,
+        manual: boolean,
+    ) {
+        const id = row.name.slice("tex-arxiv-".length);
+        const outputs = await translateArxiv({
+            host: Zotero.getMainWindow() as unknown as typeof globalThis,
+            previous: row.job,
+            downloadOnly: true,
+            pair,
+            api: undefined,
+            arxiv: id,
+            target: row.target,
+            ignoreCache: false,
+            text: getString,
+            choose: () => undefined,
+            progress: () => {},
+        });
+        if (!outputs) throw new Error(getString("omni-no-result"));
+        return this.deliverOmni(
+            item,
+            pair,
+            row.job,
+            outputs,
+            "arXiv-" + id + "." + row.target + ".mono.pdf",
+            row.model,
+            new ReaderReport(),
+            manual ? "manual" : "background",
+        );
+    }
+
+    private static async deliverOmni(
+        item: Zotero.Item,
+        pair: OmniPair,
+        job: string,
+        outputs: NonNullable<Awaited<ReturnType<typeof translateArxiv>>>,
+        fileName: string,
+        service: string,
+        reader: ReaderReport,
+        mode: "normal" | "manual" | "background",
+    ) {
+        const previous = this.deliveryQueue;
+        let release!: () => void;
+        this.deliveryQueue = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await previous;
+        try {
+            if (!addon.data.alive || item.deleted)
+                throw new Error(getString("omni-interrupted"));
+            const attachKeys = new Set<string>();
+            const ids: number[] = [];
+            for (const { bytes } of outputs) validatePDFBytes(bytes, fileName);
+            const existing = item
+                .getAttachments()
+                .map((id) => Zotero.Items.get(id))
+                .filter(
+                    (a) =>
+                        !a.deleted &&
+                        a.attachmentContentType === "application/pdf",
+                );
+            const hashes = new Map<number, string>();
+            for (const { type, suffix, bytes } of outputs) {
+                const filePath = await this.writeTempPdf(bytes);
+                try {
+                    const name = fileName.replace(
+                        /\.(?:mono|bilingual)\.pdf$/i,
+                        "." + suffix + ".pdf",
+                    );
+                    const digest =
+                        await Zotero.Utilities.Internal.md5Async(filePath);
+                    let match: Zotero.Item | undefined;
+                    for (const a of existing) {
+                        if (ids.includes(a.id)) continue;
+                        if (!hashes.has(a.id))
+                            hashes.set(a.id, await a.attachmentHash);
+                        if (digest && hashes.get(a.id) === digest) {
+                            match = a;
+                            break;
+                        }
+                    }
+                    if (match) {
+                        ids.push(match.id);
+                        continue;
+                    }
+                    const options = this.getPDFOptions(type);
+                    if (mode !== "normal") options.openAfterProcess = false;
+                    const attached = await this.addAttachment({
+                        item,
+                        fileName: name,
+                        filePath,
+                        service,
+                        type,
+                        options,
+                        reader,
+                        attachKeys,
+                        onImported: (id) => ids.push(id),
+                    });
+                    if (!attached)
+                        throw new Error(
+                            getString("operation-error-import-no-item"),
+                        );
+                } finally {
+                    await IOUtils.remove(filePath).catch(() => {});
+                }
+            }
+            if (ids.length !== outputs.length)
+                throw new Error(getString("operation-error-import-no-item"));
+            setPref("omniLast." + item.libraryID + "." + item.key, job);
+            const key = Zotero.Items.get(ids[0]).key;
+            const attachment =
+                item.libraryID === Zotero.Libraries.userLibraryID
+                    ? key
+                    : "groups/" +
+                      Zotero.Groups.getGroupIDFromLibraryID(item.libraryID) +
+                      "/items/" +
+                      key;
+            await this.pairedRequest(pair, "delivery", {
+                job,
+                attachment,
+            }).catch(() => ztoolkit.log("OmniPaper: receipt unavailable"));
+            return ids[0];
+        } finally {
+            release();
+        }
+    }
+
     private static async runOmni(
         item: Zotero.Item,
         config: ServerConfig,
@@ -1081,6 +1386,7 @@ export class PDF2zhHelperFactory {
                 );
         if (this.omniActive.has(pref)) throw new Error(getString("omni-busy"));
         this.omniActive.add(pref);
+        let currentJob = "";
         try {
             let saved = "";
             let omniAction: JobProgressUpdate["omniAction"];
@@ -1126,6 +1432,10 @@ export class PDF2zhHelperFactory {
                 qps,
                 concurrency:
                     api?.provider === "pdf2zh_next" ? 1 : Math.min(20, pool),
+                identify: (id) => {
+                    currentJob = id;
+                    report({ phase: "running", omniJob: id });
+                },
                 previous: String(getPref(pref) || ""),
                 retry: config.omniRetry,
                 offer: !JobProgressPopup.shouldShow()
@@ -1277,36 +1587,25 @@ export class PDF2zhHelperFactory {
             }
             report({ phase: "importing" });
             const reader = new ReaderReport();
-            const attachKeys = new Set<string>();
-            for (const { bytes } of outputs) validatePDFBytes(bytes, fileName);
-            for (const { type, suffix, bytes } of outputs) {
-                const filePath = await this.writeTempPdf(bytes);
-                try {
-                    const attached = await this.addAttachment({
-                        item,
-                        fileName: fileName.replace(
-                            /\.(?:mono|bilingual)\.pdf$/i,
-                            "." + suffix + ".pdf",
-                        ),
-                        filePath,
-                        service,
-                        type,
-                        options: this.getPDFOptions(type),
-                        reader,
-                        attachKeys,
-                    });
-                    if (!attached)
-                        throw new Error(
-                            getString("operation-error-import-no-item"),
-                        );
-                } finally {
-                    await IOUtils.remove(filePath).catch(() => {});
-                }
-            }
+            await this.deliverOmni(
+                item,
+                pair,
+                currentJob,
+                outputs,
+                fileName,
+                service,
+                reader,
+                "normal",
+            );
             clearPref(pref);
-            report({ phase: "file-done", detail: reader.summary() });
+            report({
+                phase: "file-done",
+                detail: [getString("omni-imported"), reader.summary()]
+                    .filter(Boolean)
+                    .join(" · "),
+            });
         } catch (error) {
-            const job = (error as { omniJob?: string })?.omniJob;
+            const job = (error as { omniJob?: string })?.omniJob || currentJob;
             if (job && /^[a-f0-9]{40}$/.test(job))
                 throw new TaskFailure(errorMessage(error), job);
             throw error;
@@ -2772,6 +3071,7 @@ export class PDF2zhHelperFactory {
     }
 
     static async addAttachment(params: {
+        onImported?: (id: number) => void;
         reader?: ReaderReport;
         item: Zotero.Item;
         filePath: string; // 文件路径(已经保存到Zotero临时文件夹)
@@ -2822,12 +3122,15 @@ export class PDF2zhHelperFactory {
                     ? this.getCollections(item)
                     : undefined,
             fileBaseName: this.storageFileBaseName(leafName),
-            title: options.rename ? newTitle : leafName,
+            title:
+                (params.onImported && options.rename ? "OmniPaper · " : "") +
+                (options.rename ? newTitle : leafName),
         });
         if (!attachment?.id) {
             ztoolkit.log(`importFromFile 未返回附件: ${newTitle}`);
             return false;
         }
+        params.onImported?.(attachment.id);
         attachKeys.add(attachKey);
         ztoolkit.log(`[Zotero] 已导入附件 #${attachment.id} · ${leafName}`);
         if (options.openAfterProcess) {
@@ -3059,6 +3362,7 @@ class JobProgressPopup {
     private cancelState = "";
     private readonly rendered = new Map<number, string>();
     private omni?: JobProgressUpdate["omniControls"];
+    private readonly omniJobs = new Map<number, string>();
     private savedOmni = false;
     private readonly actions = new Map<
         number,
@@ -3169,7 +3473,8 @@ class JobProgressPopup {
             this.engines[idx] === "omni_paper" ||
             Boolean(this.omni) ||
             base === OMNI_URL;
-        return base + (isOmni ? "/paper" : "/");
+        const job = this.omniJobs.get(idx);
+        return base + (isOmni || job ? "/paper" + (job ? "#" + job : "") : "/");
     }
 
     // The native window loads asynchronously. Keep the standard progress
@@ -3487,6 +3792,7 @@ class JobProgressPopup {
             i < this.active
         )
             return;
+        if (update.omniJob) this.omniJobs.set(i, update.omniJob);
         if (update.engine) this.engines[i] = update.engine;
         const terminal = [
             "file-done",

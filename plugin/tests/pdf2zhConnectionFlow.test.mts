@@ -132,7 +132,9 @@ function harness(
         },
     };
     const context = {
-        addon: { data: { llmApis: { map: new Map<string, any>() } } },
+        addon: {
+            data: { alive: true, llmApis: { map: new Map<string, any>() } },
+        },
         exports: {} as Record<string, any>,
         require: (name: string) => {
             assert.ok(name in dependencies, `Unmocked dependency: ${name}`);
@@ -2313,6 +2315,8 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
     });
     const parent = {
         id: 11,
+        libraryID: 2,
+        key: "ABC12345",
         isRegularItem: () => true,
         isAttachment: () => false,
         getField: (key: string) =>
@@ -2330,6 +2334,9 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
     Object.assign(context.Zotero, {
         Items: { get: () => parent },
         getMainWindow: () => globalThis,
+        Utilities: { Internal: { md5Async: async () => "hash" } },
+        Libraries: { userLibraryID: 1 },
+        Groups: { getGroupIDFromLibraryID: () => 123 },
     });
     Object.assign(context.PathUtils, {
         join: (...args: string[]) => args.join("/"),
@@ -2349,6 +2356,7 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
         return "/test/temp.pdf";
     };
     helper.addAttachment = async (p: any) => {
+        p.onImported(100 + imports.length);
         imports.push(p);
         return true;
     };
@@ -2359,6 +2367,13 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
         "fetch",
         async (url: string, options: RequestInit) => {
             requests++;
+            if (url.endsWith("/delivery")) {
+                assert.deepEqual(JSON.parse(String(options.body)), {
+                    job,
+                    attachment: "groups/123/items/ABC12345",
+                });
+                return Response.json({ ok: true });
+            }
             assert.ok(url.startsWith(omni.OMNI_URL + "/"));
             assert.equal(options.redirect, "error");
             const data = JSON.parse(String(options.body || "{}"));
@@ -2401,8 +2416,12 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
     );
     await helper.processWorker("translate", true);
     assert.deepEqual(alerts, []);
-    assert.equal(requests, 5);
-    assert.ok(!Object.values(prefs).includes(job));
+    assert.equal(requests, 6);
+    assert.ok(
+        !Object.keys(prefs).some(
+            (k) => k.startsWith("omniPending.") && prefs[k] === job,
+        ),
+    );
     assert.equal(imports.length, 1);
     assert.equal(imports[0].item, parent);
     assert.equal(imports[0].service, "openailiked");
@@ -2850,6 +2869,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
     Object.assign(context, { URL, _globalThis: { omniHome: "/test" } });
     const parent = {
         id: 100,
+        getAttachments: () => [],
         key: "P",
         libraryID: 1,
         getField: (key: string) =>
@@ -2858,6 +2878,8 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
     Object.assign(context.Zotero, {
         Items: { get: () => parent },
         getMainWindow: () => globalThis,
+        Utilities: { Internal: { md5Async: async () => "hash" } },
+        Libraries: { userLibraryID: 1 },
     });
     Object.assign(context.PathUtils, {
         join: (...args: string[]) => args.join("/"),
@@ -2881,6 +2903,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
     const imports: any[] = [];
     helper.writeTempPdf = async () => "/test/temp.pdf";
     helper.addAttachment = async (p: any) => {
+        p.onImported(100 + imports.length);
         imports.push(p);
         return true;
     };
@@ -2898,6 +2921,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
         async (url: string, options: RequestInit) => {
             const action = url.split("/").pop()!;
             requests.push(action);
+            if (action === "delivery") return Response.json({ ok: true });
             const data = JSON.parse(String(options.body || "{}"));
             if (action === "session")
                 return Response.json({
@@ -2974,6 +2998,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
         "result",
         "translated.pdf",
         "bilingual.pdf",
+        "delivery",
     ]);
     requests.length = 0;
     config.next_service = "openailiked";
@@ -3025,6 +3050,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
         "result",
         "translated.pdf",
         "bilingual.pdf",
+        "delivery",
     ]);
     assert.equal(calls.files, before + 1);
     assert.equal(imports[0].item, parent);
