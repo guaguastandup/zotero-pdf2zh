@@ -816,6 +816,8 @@
                 </hbox>
             </vbox>
         </html:details>
+    </vbox>
+    <vbox class="shared-content" style="display: none" flex="1">
         <html:h5
             class="pdf2zh-setting-heading"
             data-l10n-id="pref-next-content"
@@ -831,7 +833,7 @@
                     for="zotero-prefpane-__addonRef__-translateTableText"
                 />
             </hbox>
-            <hbox align="center">
+            <hbox class="pdf2x-config" align="center">
                 <checkbox
                     id="zotero-prefpane-__addonRef__-prettierTables"
                     preference="extensions.zotero.__addonRef__.prettierTables"
@@ -842,7 +844,7 @@
                 />
             </hbox>
         </vbox>
-        <hbox align="center" flex="1">
+        <hbox class="pdf2x-config" align="center" flex="1">
             <checkbox
                 id="zotero-prefpane-__addonRef__-mathCompatibility"
                 preference="extensions.zotero.__addonRef__.mathCompatibility"
@@ -862,6 +864,8 @@
                 for="zotero-prefpane-__addonRef__-skipReferences"
             />
         </hbox>
+    </vbox>
+    <vbox class="pdf2x-config" style="display: none" flex="1">
         <html:h5
             class="pdf2zh-setting-heading"
             data-l10n-id="pref-next-scans"
@@ -1485,6 +1489,7 @@
                     line-height: 1.6;
                 "
             >
+                <html:li data-l10n-id="pref-changes-444" />
                 <html:li data-l10n-id="pref-changes-443" />
                 <html:li data-l10n-id="pref-changes-442" />
                 <html:li data-l10n-id="pref-changes-441" />

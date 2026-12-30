@@ -2349,6 +2349,13 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
         apiUrl: "https://example.test/v1",
         model: "test",
     });
+    Object.assign(prefs, {
+        sourceLang: "ja",
+        skipReferences: true,
+        translateTableText: true,
+        poolSize: 3,
+        qps: 5,
+    });
     helper.getServerConfig = readServerConfig;
     const imports: any[] = [];
     helper.writeTempPdf = async (bytes: Uint8Array) => {
@@ -2378,13 +2385,21 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
             assert.equal(options.redirect, "error");
             const data = JSON.parse(String(options.body || "{}"));
             if (url.endsWith("/session"))
-                return Response.json({ proof: pair.proof });
+                return Response.json({
+                    proof: pair.proof,
+                    paperPreferences: true,
+                });
             if (url.endsWith("/preview")) {
                 assert.deepEqual(data, { arxiv: "1706.03762v3" });
                 return Response.json({ ticket: "d".repeat(40), passages: 12 });
             }
             if (url.endsWith("/translate")) {
                 assert.equal(data.api.apiKey, "fixture-key");
+                assert.equal(data.source, "ja");
+                assert.equal(data.skipReferences, true);
+                assert.equal(data.translateTableText, true);
+                assert.equal(data.concurrency, 3);
+                assert.equal(data.qps, 5);
                 assert.equal(data.bilingual, prefs.omniBilingual === true);
                 assert.equal(data.limit, 0);
                 assert.equal(data.target, "zh-CN");
@@ -2733,6 +2748,16 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     assert.equal(submittedTasks[0].endpoint, "crop");
     assert.equal(submittedTasks[0].engine, "pdf2zh_next");
     assert.equal(prefs.engine, "omni_paper");
+
+    submittedTasks = [];
+    selectedItems.splice(0, selectedItems.length, {
+        ...translatedSibling,
+        getFilePath: () => "/tmp/test.zh-CN.TB_dual.pdf",
+    } as any);
+    await helper.processWorker("compare", false);
+    assert.equal(confirmsSeen.length, 0);
+    assert.equal(submittedTasks.length, 1);
+    assert.equal(submittedTasks[0].endpoint, "compare");
 
     // Bilingual compare while engine === "omni_paper" (even with targetLang="ru" outside OmniPaper's supported targets!)
     // preserves raw targetLang="ru" instead of blanking it via omniTarget("ru") -> ""

@@ -21,6 +21,7 @@ from .network import CONNECT_FAILURES, Quota, options, parameters, send
 from .paper_markdown import passages
 from .paper_native import (
     LAYOUT_SKIP,
+    preserved_slots,
     NativeReply,
     compile_project,
     package_for,
@@ -342,6 +343,8 @@ class Engine:
         bilingual=False,
         allow_pdf_fallback=False,
         pdf_output=None,
+        skip_references=False,
+        skip_tables=False,
     ):
         with self.lock:
             if self.active:
@@ -376,6 +379,7 @@ class Engine:
                 pdfOutput=pdf_output,
                 bilingual=pdf_output["kinds"] == ["bilingual"] if pdf_output else bilingual,
                 slotVersion=paper.slot_version,
+                preserve=preserved_slots(paper, skip_references, skip_tables),
                 profile=identity(api, source, target, terms),
                 parameters=parameters(api.get("extraData", {})),
                 options=options(cfg or {}),
@@ -729,14 +733,15 @@ class Engine:
             if progress:
                 progress(state["done"], state["total"], "OmniPaper")
 
+        preserved = set(state.get("preserve", ()))
         reused_slots = []
         for n, pair in enumerate(units, 1):
             check()
             key = keys[n] = digest(
                 state["profile"], pair.block.kind, pair.prompt, pair.protected
             )
-            if LAYOUT_SKIP.fullmatch(pair.block.source):
-                rendered[n] = NativeReply(pair, pair.prompt)
+            if n in preserved or LAYOUT_SKIP.fullmatch(pair.block.source):
+                rendered[n] = NativeReply(pair, pair.prompt, preserve=n in preserved)
                 state["issues"].pop(str(n), None)
                 continue
             if n in old and old[n][0] == key:
@@ -757,7 +762,7 @@ class Engine:
             groups[key].append(n)
         state["done"] = len(rendered)
         self.store.save(state, slots=reused_slots or None)
-        if reused_slots and progress:
+        if state["done"] and progress:
             progress(state["done"], state["total"], "OmniPaper")
 
         initial_done = state["done"]
@@ -934,14 +939,14 @@ class Engine:
                     if not getattr(self, "next_session", None):
                         raise LocalModelError("next_environment")
                     local_send = await stack.enter_async_context(
-                        self.next_session(api, state["source"], state["target"], cfg)
+                        self.next_session(api, state["source"], state["target"], dict(cfg, job=job))
                     )
                 async with httpx.AsyncClient(
                     timeout=cfg["timeoutSec"], follow_redirects=False, trust_env=not local
                 ) as client:
                     tasks = [
                         asyncio.create_task(worker())
-                        for _ in range(min(1 if state.get("nextService") else cfg["concurrency"], len(waiting)))
+                        for _ in range(min(cfg["concurrency"], len(waiting)))
                     ]
                     try:
                         pending = set(tasks)
@@ -964,7 +969,7 @@ class Engine:
             if pair.prompt:
                 if i >= len(ordered):
                     break
-                rows.append(pair.render(ordered[i].text))
+                rows.append(pair.block.source if ordered[i].preserve else pair.render(ordered[i].text))
                 i += 1
             else:
                 rows.append(pair.block.source)

@@ -376,6 +376,7 @@ const outputPrefs = {
 type OutputKind = keyof typeof outputPrefs;
 const outputKinds = Object.keys(outputPrefs) as OutputKind[];
 type PdfOutput = {
+    attachmentService?: string;
     kinds: OutputKind[];
     dualMode: "LR" | "TB";
     transFirst: boolean;
@@ -384,6 +385,9 @@ type PdfOutput = {
 export function omniOutput(config: Partial<ServerConfig>): PdfOutput {
     const enabled = (value: unknown) => value === true || value === "true";
     return {
+        ...(config.omniService
+            ? { attachmentService: config.omniService }
+            : {}),
         kinds: outputKinds.filter((k) => enabled(config[outputPrefs[k]])),
         dualMode: config.dualMode === "TB" ? "TB" : "LR",
         transFirst: enabled(config.transFirst),
@@ -430,6 +434,11 @@ type Task = {
 export class OmniSourceUnavailable extends Error {}
 
 type Options = {
+    source?: string;
+    skipReferences?: boolean;
+    translateTableText?: boolean;
+    hybridPool?: { hymt?: boolean; glmFlash?: boolean; apiKey?: string };
+
     automatic?: boolean;
     // Zotero's bootstrap scope lacks some browser globals.
     host?: Pick<
@@ -482,6 +491,10 @@ type Options = {
 
 export async function translateArxiv({
     automatic = false,
+    source = "en",
+    skipReferences,
+    translateTableText,
+    hybridPool,
     arxiv,
     target,
     font,
@@ -581,6 +594,7 @@ export async function translateArxiv({
                   reason?: string;
                   proof?: string;
                   nextServices?: boolean;
+                  paperPreferences?: boolean;
                   pdfOutputs?: boolean;
                   stage: string;
                   percent: number;
@@ -629,6 +643,13 @@ export async function translateArxiv({
         const session = await call("session");
         supportsOutputs = session.pdfOutputs === true;
         if (session.proof !== pair.proof) throw failure("offline");
+        if (
+            !downloadOnly &&
+            !retry?.compileOnly &&
+            !session.paperPreferences &&
+            (source !== "en" || hybridPool || skipReferences)
+        )
+            throw failure("update-server");
         if (
             api?.provider === "pdf2zh_next" &&
             !session.nextServices &&
@@ -702,6 +723,10 @@ export async function translateArxiv({
         try {
             const payload: Record<string, unknown> = {
                 ticket,
+                source,
+                skipReferences,
+                translateTableText,
+                ...(hybridPool ? { hybridPool } : {}),
                 ...(automatic ? { allowPdfFallback: true } : {}),
                 target,
                 font,
@@ -828,16 +853,23 @@ export async function translateArxiv({
                       (stats.reportedRequests < stats.requests ? " + ?" : "")
                     : "—"),
         ].join(" · ");
-        const resume = async () => {
+        const resume = async (confirmed = false) => {
             if ((await call("session")).proof !== pair.proof)
                 throw failure("offline");
             await call("resume", {
+                ...(confirmed ? { confirm: true } : {}),
                 job,
                 font,
                 bilingual,
                 ...(compileOnly
                     ? { compileOnly: true }
-                    : { api, qps, concurrency, ...limits }),
+                    : {
+                          api,
+                          qps,
+                          concurrency,
+                          ...limits,
+                          ...(hybridPool ? { hybridPool } : {}),
+                      }),
                 background: true,
                 revision: r.revision,
             });
@@ -853,9 +885,23 @@ export async function translateArxiv({
         const needsSetup =
             r.texSetup &&
             !["disabled", "bubblewrap", "ready"].includes(r.texSetup);
+        // A successful check is also eligible for recheck/fallback. When the
+        // user explicitly translates again, use the normal resume confirmation.
+        const readyToResume =
+            first &&
+            r.state === "paused" &&
+            r.checkedOnly &&
+            !compileOnly &&
+            !needsSetup &&
+            !r.error;
         if (!r.running && first && retry) {
             await resume();
-        } else if (!r.running && offer && (compileOnly || preflightFailure)) {
+        } else if (
+            !r.running &&
+            offer &&
+            !readyToResume &&
+            (compileOnly || preflightFailure)
+        ) {
             const token = { job, revision: r.revision, compileOnly };
             const firstSetup =
                 !compileOnly &&
@@ -878,7 +924,6 @@ export async function translateArxiv({
                             ? text("omni-preflight")
                             : r.error,
                     r.missingFile,
-                    base + "/paper#" + job,
                 ]
                     .filter(Boolean)
                     .join(" · "),
@@ -974,7 +1019,27 @@ export async function translateArxiv({
             );
             return;
         } else if (r.state === "review") {
-            // Do not prompt or resend when the provider may already have billed a request.
+            // Only a manual return to a versioned job may authorize another charge.
+            if (first && !r.running && Number.isInteger(r.revision)) {
+                if (
+                    !confirm?.(
+                        text(
+                            Object.values(r.issues).some((i) => i.uncertain)
+                                ? "omni-review-confirm"
+                                : "omni-recover",
+                        ) +
+                            " " +
+                            r.done +
+                            "/" +
+                            r.total,
+                    )
+                )
+                    return;
+                await resume(true);
+                first = false;
+                await sleep();
+                continue;
+            }
             const issue = Object.entries(r.issues)[0];
             const code = issue?.[1].status;
             const reason = issue?.[1].reason || "";
@@ -993,7 +1058,6 @@ export async function translateArxiv({
                     issue ? "#" + issue[0] : "",
                     code ? "HTTP " + code : text("omni-" + key),
                     text("omni-saved"),
-                    base + "/paper#" + job,
                 ]
                     .filter(Boolean)
                     .join(" · "),
@@ -1002,7 +1066,8 @@ export async function translateArxiv({
         } else if (!r.running && first) {
             if (
                 !confirm?.(
-                    text("omni-recover") +
+                    (readyToResume ? text("omni-checked") + "\n" : "") +
+                        text("omni-recover") +
                         " " +
                         r.done +
                         "/" +
@@ -1108,11 +1173,7 @@ export async function translateArxiv({
                               (issue[1].status
                                   ? " HTTP " + issue[1].status
                                   : "")
-                            : "") +
-                        "\n" +
-                        base +
-                        "/paper#" +
-                        job,
+                            : ""),
                 ),
                 { omniJob: job },
             );

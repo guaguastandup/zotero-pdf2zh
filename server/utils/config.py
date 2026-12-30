@@ -84,6 +84,59 @@ def _hymt_limits(settings):
     return positive("qps", 10), 0 if str(settings.get("poolSize")) == "0" else min(1000, positive("poolSize", 1))
 
 
+def hybrid_environment(pool, config, runtime, task_id, target, warnings):
+    from utils.hymt_runtime import HyError
+    child_env = dict(ZOTERO_POOL_GLM=config.pool_key, ZOTERO_POOL_HY="0")
+    if config.pool_local:
+        from utils.hymt_translator import LANGUAGES
+        try:
+            if target.lower().replace("_", "-") not in LANGUAGES:
+                raise HyError("LANGUAGE")
+            local_env = pool.enter_context(runtime.session(task_id, optional=True, workers=config.hy_workers,
+                                                     qps=config.hy_qps, automatic=config.hy_auto))
+        except (HyError, OSError) as exc:
+            logger.warning("Hybrid Free: Hy-MT3 unavailable: %s", exc)
+            warnings.append("Hybrid Free · Hy-MT3 unavailable")
+        else:
+            child_env.update(local_env, ZOTERO_POOL_HY="1",
+                             ZOTERO_POOL_HY_QPS=str(config.hy_qps),
+                             ZOTERO_POOL_HY_WORKERS=local_env.get("ZOTERO_HY_WORKERS", str(config.hy_workers)))
+    return child_env
+
+
+def chat_limits(service, qps, workers):
+    if service == INDEX:
+        if max(qps, workers) > 5:
+            qps = workers = min(5, qps, workers or qps)
+        return qps, workers
+    return 1, 1
+
+
+def hybrid_limits(pool, qps, workers):
+    from types import SimpleNamespace
+    limits = SimpleNamespace(qps=qps, pool_size=workers)
+    pool_key = ""
+    if not isinstance(pool, dict):
+        raise ValueError("Invalid Hybrid Free settings")
+    limits.pool_local = pool.get("hymt") is True
+    if pool.get("glmFlash") is True:
+        key = pool.get("apiKey")
+        if not isinstance(key, str) or not key.strip() or not key.strip().isprintable() or not key.isascii():
+            raise ValueError("GLM-4.7-Flash requires a Zhipu API Key")
+        pool_key = key.strip()
+    limits.qps = min(3, limits.qps)
+    limits.pool_size = min(limits.pool_size or limits.qps, limits.qps)
+    if limits.pool_local:
+        limits.hy_auto = str(pool.get("poolSize")) == "0"
+        local_qps, local_workers = _hymt_limits(pool)
+        limits.hy_qps = min(local_qps, limits.qps)
+        limits.hy_workers = limits.pool_size = min(local_workers or limits.pool_size, limits.pool_size)
+    elif pool_key:
+        limits.pool_size = 1
+    limits.pool_key = pool_key
+    return limits
+
+
 def stringToBoolean(value):
     if value == 'true' or value == 'True' or value == True or value == 1:
         return True
@@ -387,30 +440,17 @@ class Config:
         pool_key = ""
         self.pool_local = False
         if self.engine == pdf2zh_next and self.service == "hybrid-free" and not raw_api.get("apiType"):
-            pool = request_data.get("hybridPool", {})
-            if not isinstance(pool, dict):
-                raise ValueError("Invalid Hybrid Free settings")
-            self.pool_local = pool.get("hymt") is True
-            if pool.get("glmFlash") is True:
-                key = pool.get("apiKey")
-                if not isinstance(key, str) or not key.strip() or not key.strip().isprintable() or not key.isascii():
-                    raise ValueError("GLM-4.7-Flash requires a Zhipu API Key")
-                pool_key = key.strip()
+            limits = hybrid_limits(request_data.get("hybridPool", {}), self.qps, self.pool_size)
+            self.pool_local, pool_key = limits.pool_local, limits.pool_key
+            self.qps, self.pool_size = limits.qps, limits.pool_size
+            if self.pool_local:
+                self.hy_auto, self.hy_qps, self.hy_workers = limits.hy_auto, limits.hy_qps, limits.hy_workers
             names = ["Bilibili"]
             if pool_key:
                 names.append("GLM-4.7-Flash")
             if self.pool_local:
                 names.append("Hy-MT3")
             raw_api = dict(configMode="replace", model=" → ".join([*names, "Bing"]))
-            self.qps = min(3, self.qps)
-            self.pool_size = min(self.pool_size or self.qps, self.qps)
-            if self.pool_local:
-                self.hy_auto = str(pool.get("poolSize")) == "0"
-                local_qps, local_workers = _hymt_limits(pool)
-                self.hy_qps = min(local_qps, self.qps)
-                self.hy_workers = self.pool_size = min(local_workers or self.pool_size, self.pool_size)
-            elif pool_key:
-                self.pool_size = 1
             self.disable_glossary = True
             self.save_auto_extracted_glossary = False
         if self.engine == pdf2zh_next and self.service in BASE and not raw_api.get("apiType"):
@@ -418,13 +458,8 @@ class Config:
                 self.go_generation = generation_options(raw_api.get('extraData') or {})
             self.chat_provider = provider_argument(self.service, raw_api)
             raw_api = provider_config(self.service, raw_api)
-            if self.service == INDEX:
-                # Zero workers means "follow QPS", never a zero rate.
-                if max(self.qps, self.pool_size) > 5:
-                    self.qps = self.pool_size = min(5, self.qps, self.pool_size or self.qps)
-                self.thread_num = self.pool_size or self.qps
-            else:
-                self.qps = self.pool_size = self.thread_num = 1
+            self.qps, self.pool_size = chat_limits(self.service, self.qps, self.pool_size)
+            self.thread_num = self.pool_size or self.qps
         if local:
             raw_api = dict(configMode="replace", model="Hy-MT3-1.8B-Q8_0")
             self.hy_auto = str(request_data.get("poolSize")) == "0"

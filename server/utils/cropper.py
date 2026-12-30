@@ -7,6 +7,40 @@ from utils.task_manager import TaskCancelledError, task_manager
 
 logger = get_logger("cropper")
 
+def _page_pairs(src, dst, check):
+    """Pad before uniquely matched figures when reflow adds pages."""
+    from itertools import zip_longest
+
+    def figures(doc):
+        found = {}
+        for i, page in enumerate(doc):
+            check()
+            try:
+                for image in page.get_image_info(hashes=True):
+                    if pymupdf.Rect(image["bbox"]).get_area() >= page.rect.get_area() * .05:
+                        key = image["digest"]
+                        found[key] = None if key in found else i
+            except (RuntimeError, ValueError, KeyError):
+                # Alignment is optional. Never drop a page on an unreadable image.
+                return {}
+        return found
+
+    left = right = 0
+    if len(src) != len(dst):
+        original, translation = figures(src), figures(dst)
+        anchors = sorted({(i, translation[k]) for k, i in original.items()
+                          if i and translation.get(k)})
+        for i, j in anchors:
+            # Only account for the observed page surplus, never reverse order.
+            gaps = i - left, j - right
+            remaining = len(src) - i, len(dst) - j
+            if min(gaps) <= 0 or (gaps[0] - gaps[1]) * (remaining[0] - remaining[1]) < 0:
+                continue
+            yield from zip_longest(range(left, i), range(right, j))
+            left, right = i, j
+    yield from zip_longest(range(left, len(src)), range(right, len(dst)))
+
+
 # --- 辅助函数 ---
 def _apply_redactions_outside_clip(page, clip_rect):
     """
@@ -327,13 +361,14 @@ class Cropper():
                         pymupdf.open() as alternating:
                     if not src.page_count or not dst.page_count:
                         raise ValueError("Empty PDF")
-                    for i in range(max(len(src), len(dst))):
+                    for left, right in _page_pairs(src, dst, check):
                         check()
-                        for doc, other in ((dst, src), (src, dst)) if plan["transFirst"] else ((src, dst), (dst, src)):
-                            if i < len(doc):
+                        pages = ((src, left), (dst, right))
+                        for doc, i in reversed(pages) if plan["transFirst"] else pages:
+                            if i is not None:
                                 alternating.insert_pdf(doc, from_page=i, to_page=i, final=int(i == len(doc) - 1))
                             else:
-                                rect = other[i].rect
+                                rect = dst[right].rect if left is None else src[left].rect
                                 alternating.new_page(width=rect.width, height=rect.height)
                     alternating.save(tb, garbage=3, deflate=True)
                 if "dual" in kinds and plan["dualMode"] == "TB":

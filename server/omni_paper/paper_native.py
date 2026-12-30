@@ -472,6 +472,37 @@ def plan(tex, *, slot_version=5):
         yield start, end, pair
 
 
+def preserved_slots(paper, skip_references, skip_tables):
+    """Map source ranges to the same expanded slot numbers used by project()."""
+    if not (skip_references or skip_tables):
+        return []
+    tex = expand(tex_files(paper.archive), native=True, main=paper.main)
+    events = re.compile(
+        r"\\(begin|end)\s*\{(tabular\*?|tabularx|tabulary|longtable|supertabular|"
+        r"longtblr|tblr|xltabular|ltablex|thebibliography|references)\}"
+        r"|\\(?:section|chapter)\*?\s*(?:\[[^\]]*\])?\s*\{([^{}]*)\}|\\appendix\b"
+    )
+    depth, refs, result = 0, False, []
+    matches = events.finditer(tex)
+    event = next(matches, None)
+    for n, (start, end, _) in enumerate(plan(tex, slot_version=paper.slot_version), 1):
+        while event and event.start() <= start:
+            action, env, title = event.groups()
+            if env:
+                is_ref = env in ("thebibliography", "references")
+                if (is_ref and skip_references) or (not is_ref and skip_tables):
+                    depth = max(0, depth + (1 if action == "begin" else -1))
+            else:
+                refs = skip_references and (title or "").strip().casefold() in {
+                    "references", "bibliography", "works cited", "literature cited",
+                    "参考文献", "參考文獻", "références", "referencias", "literatur",
+                }
+            event = next(matches, None)
+        if depth or refs:
+            result.append(n)
+    return result
+
+
 def native_markdown(tex, *, slot_version=5):
     # The PDF uses the original TeX. Keep display math and layout available
     # to Markdown readers too, without ever sending those blocks to the LLM.
@@ -507,6 +538,7 @@ LAYOUT_SKIP = re.compile(
 class NativeReply:
     pair: Passage
     text: str
+    preserve: bool = False
 
 
 def _replacement(pair, completed, *, bracket_safe=False):
@@ -1098,6 +1130,11 @@ def project(paper, completed, lang, *, require_complete=False, preflight=False, 
             if require_complete:
                 raise SourceError("paper_invalid")
             break
+        if isinstance(completed[done], NativeReply) and completed[done].preserve:
+            if pair != completed[done].pair:
+                raise SourceError("paper_invalid")
+            done += 1
+            continue
         rep = _replacement(pair, completed[done], bracket_safe=bracket_safe)
         if rep and rep[0].isalpha() and re.search(r"\\[A-Za-z@]+$", tex[:start]):
             rep = " " + rep

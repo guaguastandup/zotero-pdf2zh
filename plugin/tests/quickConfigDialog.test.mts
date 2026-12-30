@@ -999,8 +999,8 @@ test("all 4 engines switch cards, populate dynamic + custom openai-compatible se
     selectValue(doc, "qc-engine", "omni_paper");
     assert.equal(doc.getElementById("qc-options-pdf")?.hidden, false);
     assert.equal(doc.getElementById("qc-options-omni")?.hidden, false);
-    assert.equal(doc.getElementById("qc-refs-row")?.hidden, true);
-    assert.equal(doc.getElementById("qc-table-row")?.hidden, true);
+    assert.equal(doc.getElementById("qc-refs-row")?.hidden, false);
+    assert.equal(doc.getElementById("qc-table-row")?.hidden, false);
     assert.equal(doc.getElementById("qc-options-wenyi")?.hidden, true);
 
     const omniOpts = doc

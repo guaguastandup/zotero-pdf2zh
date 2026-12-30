@@ -1284,8 +1284,7 @@ function updateServiceConfigHint() {
     const streamRow = doc?.getElementById("omni-stream-row");
     if (streamRow) streamRow.hidden = !resolvedOmni || !!provider;
     const poolRow = doc?.getElementById("pdf2zh-pool-row");
-    if (poolRow)
-        poolRow.hidden = engine === "omni_paper" && provider === "pdf2zh_next";
+    if (poolRow) poolRow.hidden = false;
     // Hide ineffective controls without changing preferences used by other services.
     const local = engine === "pdf2zh_next" && service === "hymt-local";
     for (const id of [
@@ -1311,8 +1310,9 @@ function updateServiceConfigHint() {
         rate.style.display =
             local ||
             omniLocal ||
-            (engine === "pdf2zh_next" &&
-                service === "hybrid-free" &&
+            (((engine === "pdf2zh_next" && service === "hybrid-free") ||
+                (engine === "omni_paper" &&
+                    resolvedOmni?.service === "hybrid-free")) &&
                 getPref("poolEnableLocal") === true)
                 ? ""
                 : "none";
@@ -1331,7 +1331,7 @@ function updateServiceConfigHint() {
         if (note)
             note.style.display =
                 (engine === "pdf2zh_next" && service === id) ||
-                (omniLocal && id === "hymt-local")
+                (engine === "omni_paper" && resolvedOmni?.service === id)
                     ? "block"
                     : "none";
     }
@@ -1805,6 +1805,7 @@ function handleEngineChange(engine: string) {
     for (const [className, visible] of Object.entries({
         "pdf1x-config": engine === "pdf2zh",
         "pdf2x-config": engine === "pdf2zh_next",
+        "shared-content": engine === "omni_paper" || engine === "pdf2zh_next",
         "wenyi-config": engine === "wenyi",
         "omni-config": engine === "omni_paper",
         "glossary-csv-config":

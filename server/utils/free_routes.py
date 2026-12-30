@@ -825,16 +825,20 @@ def _google(translator, text, rate_limit_params=None):
     return " ".join(parts)
 
 
+def configured_hybrid():
+    return Hybrid(_shared_gate(), glm_key=os.getenv("ZOTERO_POOL_GLM", ""),
+                      local=os.getenv("ZOTERO_POOL_HY") == "1",
+                      local_qps=int(os.getenv("ZOTERO_POOL_HY_QPS", "1")),
+                      local_workers=int(os.getenv("ZOTERO_POOL_HY_WORKERS", "1")))
+
+
 def install(route):
     if route == "hymt-local":
         from utils.hymt_translator import install as install_local
         return install_local()
     if route == HYBRID:
         from pdf2zh_next.translator.translator_impl.bing import BingTranslator as cls
-        pool = Hybrid(_shared_gate(), glm_key=os.getenv("ZOTERO_POOL_GLM", ""),
-                      local=os.getenv("ZOTERO_POOL_HY") == "1",
-                      local_qps=int(os.getenv("ZOTERO_POOL_HY_QPS", "1")),
-                      local_workers=int(os.getenv("ZOTERO_POOL_HY_WORKERS", "1")))
+        pool = configured_hybrid()
         # The upstream CLI calls this adapter "Bing" before sending any request.
         # Clarify just those two records, leaving Rich and real network errors alone.
         def label(record):

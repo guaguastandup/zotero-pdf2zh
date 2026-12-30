@@ -63,6 +63,7 @@ type CompletedPaper = {
     state: string;
     name: string;
     model: string;
+    attachmentService?: string;
     target: string;
 };
 type PDFOperation = {
@@ -139,6 +140,7 @@ export class PDF2zhHelperFactory {
         }
         let config: ServerConfig;
         let resolveOriginalForFallback = false;
+        let confirmPdfTranslation = false;
         try {
             if (
                 !forceOmni &&
@@ -154,18 +156,8 @@ export class PDF2zhHelperFactory {
                 getPref("engine") === "omni_paper" &&
                 endpoint !== "translate"
             ) {
-                if (endpoint === "crop") {
-                    config = this.buildPdf2zhNextFallbackConfig(false);
-                } else {
-                    const win = Zotero.getMainWindow?.();
-                    if (typeof win?.confirm !== "function") {
-                        throw new Error(getString("omni-only"));
-                    }
-                    if (!win.confirm(getString("omni-bilingual-fallback"))) {
-                        return;
-                    }
-                    config = this.buildPdf2zhNextFallbackConfig(false);
-                }
+                confirmPdfTranslation = endpoint !== "crop";
+                config = this.buildPdf2zhNextFallbackConfig(false);
             } else {
                 config = this.getServerConfig(forceOmni);
             }
@@ -313,6 +305,14 @@ export class PDF2zhHelperFactory {
                 );
                 if (operationError) {
                     throw new Error(operationError);
+                }
+                if (confirmPdfTranslation && inputType === PDFType.ORIGIN) {
+                    const win = Zotero.getMainWindow?.();
+                    if (typeof win?.confirm !== "function")
+                        throw new Error(getString("omni-only"));
+                    if (!win.confirm(getString("omni-bilingual-fallback")))
+                        return;
+                    confirmPdfTranslation = false;
                 }
                 tasks.push({
                     fileName,
@@ -1239,7 +1239,7 @@ export class PDF2zhHelperFactory {
             row.job,
             outputs,
             "arXiv-" + id + "." + row.target + ".mono.pdf",
-            row.model,
+            row.attachmentService || row.model,
             new ReaderReport(),
             manual ? "manual" : "background",
         );
@@ -1296,6 +1296,24 @@ export class PDF2zhHelperFactory {
                         }
                     }
                     if (match) {
+                        // Only an explicit reimport may repair an exact legacy title.
+                        if (
+                            mode === "manual" &&
+                            this.getPDFOptions(type).rename
+                        ) {
+                            const title = this.attachmentTitle(
+                                item,
+                                service,
+                                type,
+                            );
+                            if (
+                                match.getField("title") ===
+                                "OmniPaper · " + title
+                            ) {
+                                match.setField("title", title);
+                                await match.saveTx();
+                            }
+                        }
                         ids.push(match.id);
                         continue;
                     }
@@ -1341,6 +1359,38 @@ export class PDF2zhHelperFactory {
         }
     }
 
+    private static localLimits() {
+        const qps = Number(getPref("hymtQps"));
+        const workers = Number(getPref("hymtPoolSize"));
+        return {
+            qps: String(Number.isSafeInteger(qps) && qps > 0 ? qps : 10),
+            poolSize: String(
+                Number.isSafeInteger(workers) && workers >= 0 ? workers : 1,
+            ),
+        };
+    }
+    private static hybridPool() {
+        const local = getPref("poolEnableLocal") === true;
+        const flash = getPref("poolEnableFlash") === true;
+        if (!local && !flash) return;
+        const pool: {
+            hymt?: boolean;
+            glmFlash?: boolean;
+            apiKey?: string;
+        } = {};
+        if (local) Object.assign(pool, { hymt: true }, this.localLimits());
+        if (flash) {
+            const glm = this.getActiveLLMApiConfig("zhipu");
+            if (!glm?.apiKey?.trim() || glm.apiType === "openai-compatible") {
+                throw new Error(getString("pool-key-required"));
+            }
+            pool.glmFlash = true;
+            pool.apiKey = glm.apiKey.trim();
+        }
+
+        return pool;
+    }
+
     private static async runOmni(
         item: Zotero.Item,
         config: ServerConfig,
@@ -1382,7 +1432,10 @@ export class PDF2zhHelperFactory {
                         "-" +
                         service +
                         "-" +
-                        api!.model,
+                        api!.model +
+                        ((config.sourceLang || "en") === "en"
+                            ? ""
+                            : "-" + config.sourceLang),
                 );
         if (this.omniActive.has(pref)) throw new Error(getString("omni-busy"));
         this.omniActive.add(pref);
@@ -1405,13 +1458,19 @@ export class PDF2zhHelperFactory {
                     throw new Error(getString("omni-settings"));
                 return n;
             };
-            const qps = Math.min(
-                20,
-                Number(isLocalHy ? getPref("hymtQps") : config.qps) || 10,
-            );
-            const pool =
-                Number(isLocalHy ? getPref("hymtPoolSize") : config.poolSize) ||
-                qps;
+            const rates = isLocalHy ? this.localLimits() : config;
+            const qps = Number(rates.qps) || 10;
+            const pool = Number(rates.poolSize) || qps;
+            if (
+                !config.omniRetry?.compileOnly &&
+                ![qps, pool].every(
+                    (n) => Number.isSafeInteger(n) && n >= 1 && n <= 20,
+                )
+            )
+                throw new Error(
+                    getString("omni-settings") + " (QPS / Workers 1–20)",
+                );
+
             const outputs = await translateArxiv({
                 automatic: !!autoPair,
                 diagnose: () => this.omniConnectionError(config.serverUrl),
@@ -1430,8 +1489,14 @@ export class PDF2zhHelperFactory {
                 api,
                 glossaryCsv: config.glossaryCsv || undefined,
                 qps,
-                concurrency:
-                    api?.provider === "pdf2zh_next" ? 1 : Math.min(20, pool),
+                concurrency: pool,
+                source: config.sourceLang || "en",
+                skipReferences: this.isTrue(config.skipReferences),
+                translateTableText: this.isTrue(config.translateTableText),
+                hybridPool:
+                    service === "hybrid-free" && !config.omniRetry?.compileOnly
+                        ? this.hybridPool()
+                        : undefined,
                 identify: (id) => {
                     currentJob = id;
                     report({ phase: "running", omniJob: id });
@@ -1850,20 +1915,6 @@ export class PDF2zhHelperFactory {
                 asyncJob: true,
             };
             delete requestBody.hybridPool;
-            const localLimits = () => {
-                const qps = Number(getPref("hymtQps"));
-                const workers = Number(getPref("hymtPoolSize"));
-                return {
-                    qps: String(
-                        Number.isSafeInteger(qps) && qps > 0 ? qps : 10,
-                    ),
-                    poolSize: String(
-                        Number.isSafeInteger(workers) && workers >= 0
-                            ? workers
-                            : 1,
-                    ),
-                };
-            };
             const localHy =
                 config.engine === "pdf2zh_next" &&
                 config.next_service === "hymt-local";
@@ -2035,37 +2086,16 @@ export class PDF2zhHelperFactory {
                     );
                 }
                 if (wantsProvider && provider === "hybrid-free") {
-                    // Old per-document prompt preferences do not grant ongoing access.
-                    const local = getPref("poolEnableLocal") === true;
-                    const flash = getPref("poolEnableFlash") === true;
-                    if (local || flash) {
+                    const pool = this.hybridPool();
+                    if (pool) {
                         if (
                             !isLocalServerUrl(serverUrl) ||
-                            (local &&
+                            (pool.hymt &&
                                 !capabilities.hybridPool?.includes("hymt")) ||
-                            (flash &&
+                            (pool.glmFlash &&
                                 !capabilities.hybridPool?.includes("glmFlash"))
-                        ) {
+                        )
                             throw new Error(getString("pool-server-required"));
-                        }
-                        const pool: {
-                            hymt?: boolean;
-                            glmFlash?: boolean;
-                            apiKey?: string;
-                        } = {};
-                        if (local)
-                            Object.assign(pool, { hymt: true }, localLimits());
-                        if (flash) {
-                            const glm = this.getActiveLLMApiConfig("zhipu");
-                            if (
-                                !glm?.apiKey?.trim() ||
-                                glm.apiType === "openai-compatible"
-                            ) {
-                                throw new Error(getString("pool-key-required"));
-                            }
-                            pool.glmFlash = true;
-                            pool.apiKey = glm.apiKey.trim();
-                        }
                         requestBody.hybridPool = pool;
                     }
                 }
@@ -2155,7 +2185,7 @@ export class PDF2zhHelperFactory {
                 delete requestBody.llm_api;
                 requestBody.disableGlossary = "true";
                 requestBody.saveGlossary = "false";
-                Object.assign(requestBody, localLimits());
+                Object.assign(requestBody, this.localLimits());
             } else if (wantsProvider && provider === "hybrid-free") {
                 delete requestBody.llm_api;
                 delete requestBody.glossaryCsv;
@@ -3070,6 +3100,24 @@ export class PDF2zhHelperFactory {
         }
     }
 
+    private static attachmentTitle(
+        targetItem: Zotero.Item,
+        service: string,
+        type: string,
+    ) {
+        return buildAttachmentTitle({
+            title: targetItem.getField("title") || "",
+            shortTitle: targetItem.getField("shortTitle") || "",
+            firstCreator: targetItem.getField("firstCreator") || "",
+            date: targetItem.getField("date") || "",
+            service,
+            type,
+            style: getPref("renameStyle")?.toString() || "",
+            prefixLength: Number(getPref("renamePrefixLength")) || 20,
+            template: getPref("renameTemplate")?.toString() || "",
+        });
+    }
+
     static async addAttachment(params: {
         onImported?: (id: number) => void;
         reader?: ReaderReport;
@@ -3093,17 +3141,7 @@ export class PDF2zhHelperFactory {
         // before using the name in storage or as the attachment title.
         const leafName = this.safeStorageLeafName(fileName);
         // 标题格式 (#310): 短标题 / 标题前缀-年份 / 完整标题 / 自定义模板。
-        const newTitle = buildAttachmentTitle({
-            title: targetItem.getField("title") || "",
-            shortTitle: targetItem.getField("shortTitle") || "",
-            firstCreator: targetItem.getField("firstCreator") || "",
-            date: targetItem.getField("date") || "",
-            service,
-            type,
-            style: getPref("renameStyle")?.toString() || "",
-            prefixLength: Number(getPref("renamePrefixLength")) || 20,
-            template: getPref("renameTemplate")?.toString() || "",
-        });
+        const newTitle = this.attachmentTitle(targetItem, service, type);
         const attachKey = `${parentItemID ?? "none"}::${service}::${type}::${leafName}`;
         if (attachKeys.has(attachKey)) {
             ztoolkit.log(`跳过本轮重复附件: ${newTitle}`);
@@ -3122,9 +3160,7 @@ export class PDF2zhHelperFactory {
                     ? this.getCollections(item)
                     : undefined,
             fileBaseName: this.storageFileBaseName(leafName),
-            title:
-                (params.onImported && options.rename ? "OmniPaper · " : "") +
-                (options.rename ? newTitle : leafName),
+            title: options.rename ? newTitle : leafName,
         });
         if (!attachment?.id) {
             ztoolkit.log(`importFromFile 未返回附件: ${newTitle}`);
@@ -3162,7 +3198,7 @@ export class PDF2zhHelperFactory {
             next_service: getPref("next_service")?.toString() || "",
             engine: getPref("engine")?.toString() || "",
 
-            sourceLang: getPref("sourceLang")?.toString() || "",
+            sourceLang: String(getPref("sourceLang") || "en"),
             targetLang: getPref("targetLang")?.toString() || "",
 
             skipLastPages: getPref("skipLastPages")?.toString() || "",

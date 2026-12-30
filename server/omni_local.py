@@ -205,7 +205,12 @@ def pdf_output(data):
             or len(set(kinds)) != len(kinds) or plan.get("dualMode") not in ("LR", "TB")
             or type(plan.get("transFirst")) is not bool):
         raise ValueError("pdfOutput")
-    return dict(kinds=kinds, dualMode=plan["dualMode"], transFirst=plan["transFirst"])
+    output = dict(kinds=kinds, dualMode=plan["dualMode"], transFirst=plan["transFirst"])
+    # Display metadata only. Never use this value for provider selection.
+    service = plan.get("attachmentService")
+    if isinstance(service, str) and re.fullmatch(r"[\w.+ -]{1,80}", service):
+        output["attachmentService"] = service
+    return output
 
 
 def register(app):
@@ -218,7 +223,7 @@ def register(app):
         from utils.next_runtime import external_next_python
         return external_next_python(), os.environ.copy()
 
-    engine.next_session = lambda *args: omni_next.session(resolve_next, *args)
+    engine.next_session = lambda *args: omni_next.session(resolve_next, *args, runtime=runtime)
     runtime = app.config.get("OMNI_HYMT")
     if runtime is not None:
         engine.local_session = lambda job, cfg: local_session(runtime, job, cfg)
@@ -229,6 +234,24 @@ def register(app):
     app.extensions["omni_monitor"] = Monitor(engine)
     lock = threading.Lock()
     documents = {}
+    # A restored job may never enter run(). Report it once per revision,
+    # including after a Server restart, without logging every polling request.
+    notice_lock = threading.Lock()
+    announced = {}
+
+    def report_checked(row):
+        if not row.get("checkedOnly") or row["state"] != "paused":
+            return False
+        job = row["job"]
+        with notice_lock:
+            if announced.get(job) != row["revision"]:
+                if len(announced) >= 128:
+                    announced.pop(next(iter(announced)))
+                announced[job] = row["revision"]
+                log.info("task=%s 原文排版通过 · 已暂停 %d/%d · 请在 Zotero 中继续翻译",
+                         job, row["done"], row["total"])
+        return True
+
     settings = options(store.settings(), SERVER_DEFAULTS)
     outputs = Path(
         app.config.get("OMNI_OUTPUT_DIR", HERE / "translated" / "omni-paper")
@@ -305,7 +328,7 @@ def register(app):
         local()
         if not pair or request.headers.get("X-Omni-Client") != "zotero-pdf2zh":
             abort(403)
-        response = jsonify(proof=pair["proof"], nextServices=True, pdfOutputs=True)
+        response = jsonify(proof=pair["proof"], nextServices=True, pdfOutputs=True, paperPreferences=True)
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -364,6 +387,7 @@ def register(app):
                     body.encode() if isinstance(body, str) else body
                 )
                 links[kind] = "/paper/files/" + key + "/" + name
+        log.info('输出已保存 · "%s"', folder)
         return links
 
     def run(job, api):
@@ -371,9 +395,12 @@ def register(app):
         try:
             st = engine.status(job)
             log.info(
-                "task=%s start revision=%d passages=%d timeout=%ds qps=%d concurrency=%d",
+                "task=%s %s · %s · %d/%d 段 · timeout=%ds qps=%d concurrency=%d",
                 job,
-                st["revision"],
+                "准备 TeX 环境" if st.get("installing") else "复检原文排版" if st.get("checkOnly")
+                else "重新编译" if st.get("compileOnly") else "继续翻译" if st["revision"] else "开始任务",
+                " ".join((str(st["name"]) + " · " + str(st["model"])).split())[:120],
+                st["done"],
                 st["total"],
                 st["options"]["timeoutSec"],
                 st["options"]["qps"],
@@ -381,12 +408,19 @@ def register(app):
             )
 
             from utils.cropper import Cropper
-            state = engine.run(job, api, publish, _PassageProgress(log, job),
-                               render_outputs=Cropper().omni_outputs)
-            log.info(
-                "task=%s state=%s progress=%d/%d requests=%d elapsed=%.2fs",
+            progress = _PassageProgress(log, job)
+            with progress.watch(engine):
+                state = engine.run(job, api, publish, progress,
+                                   render_outputs=Cropper().omni_outputs)
+            if report_checked(state):
+                return
+            reason = state.get("error")
+            log.log(
+                logging.WARNING if reason else logging.INFO,
+                "task=%s %s · %d/%d 段 · 本次请求 %d 次 · 用时 %.2fs",
                 job,
-                state["state"],
+                _MONITOR_LABELS.get(state["state"], state["state"]) +
+                (" · " + _MONITOR_REASONS.get(reason, reason) if reason else ""),
                 state["done"],
                 state["total"],
                 state["run"]["requests"],
@@ -493,26 +527,24 @@ def register(app):
                     if row.get("zoteroAttachment", "") != key:
                         row["zoteroAttachment"] = key
                         store.save(row)
+                        log.info("task=%s 译文已回挂 Zotero", job)
                 return jsonify(ok=True)
             if action == "result":
-                return jsonify(public(job))
+                row = public(job)
+                report_checked(row)
+                return jsonify(row)
             if action == "history":
-                rows = [
-                    {
-                        k: row[k]
-                        for k in (
-                            "job",
-                            "name",
-                            "model",
-                            "target",
-                            "done",
-                            "total",
-                            "state",
-                            "reference",
-                        )
-                    }
-                    for row in store.recent()
-                ]
+                rows = []
+                for saved in store.recent():
+                    summary = {key: saved[key] for key in (
+                        "job", "name", "model", "target", "done", "total", "state", "reference"
+                    )}
+                    service = ((saved.get("pdfOutput") or {}).get("attachmentService")
+                               or saved.get("nextService")
+                               or ("hymt-local" if saved.get("localModel") else None))
+                    if service:
+                        summary["attachmentService"] = service
+                    rows.append(summary)
                 for row in rows:
                     if row["state"] in (
                         "queued",
@@ -600,12 +632,13 @@ def register(app):
                     from omni_paper.paper_source import arxiv_id
 
                     identifier = arxiv_id(str(data["arxiv"]))
+                    log.info("正在获取 arXiv %s 的 LaTeX 源码", identifier)
                     data = dict(
                         name="arxiv-" + identifier.replace("/", "-") + ".zip",
                         content=base64.b64encode(download(identifier)).decode(),
                     )
                 ticket = secrets.token_hex(20)
-                log.info("source received, parsing LaTeX")
+                log.info("正在解析 LaTeX 源码")
                 documents[ticket] = time.monotonic() + 3600, data
             if ticket not in documents or documents[ticket][0] < time.monotonic():
                 return jsonify(error="expired"), 410
@@ -652,6 +685,20 @@ def register(app):
                     validate_api(api)
                 else:
                     api = omni_next.normalize(api)
+                    from utils.chat_providers import BASE
+                    if api["service"] in BASE:
+                        from utils.config import chat_limits
+                        limits = options(data, settings)
+                        qps, workers = chat_limits(api["service"], limits["qps"], limits["concurrency"])
+                        data.update(qps=qps, concurrency=workers)
+                    elif api["service"] == "hybrid-free":
+                        from utils.config import hybrid_limits
+                        limits = options(data, settings)
+                        pool = hybrid_limits(data.get("hybridPool", {}), limits["qps"], limits["concurrency"])
+                        if pool.pool_local and runtime is None:
+                            raise SourceError("hymt_unavailable")
+                        api["pool"] = pool
+                        data.update(qps=pool.qps, concurrency=pool.pool_size)
             else:
                 validate_api(api)
         if action == "translate":
@@ -674,6 +721,9 @@ def register(app):
                 abort(400)
             limit = data.get("limit", 3)
             target = data.get("target", "zh-CN")
+            source = data.get("source", "en")
+            if not isinstance(source, str) or not re.fullmatch(r"[a-zA-Z]{2,8}(?:[-_][a-zA-Z0-9]{1,8}){0,3}", source):
+                abort(400)
             if (
                 type(limit) is not int
                 or limit not in (0, 3, 9)
@@ -687,11 +737,16 @@ def register(app):
                     abort(400)
                 if raw_glossary.strip():
                     glossary = parse_glossary_csv(raw_glossary, target)
+            if any(type(data[k]) is not bool for k in ("skipReferences", "translateTableText") if k in data):
+                abort(400)
             engine.create(
                 entry,
                 api,
                 job,
                 target=target,
+                source=source,
+                skip_references=data.get("skipReferences") is True,
+                skip_tables=data.get("translateTableText") is False,
                 limit=limit,
                 skip=data.get("ignoreCache") is True,
                 cfg=options(data, settings),
@@ -744,6 +799,34 @@ class _PassageProgress:
         self.job = job
         self.last_bucket = -1
         self.next_refresh = 0.0
+        self.last_update = time.monotonic()
+
+    @contextmanager
+    def watch(self, engine, interval=30):
+        # Terminal feedback must not depend on a browser or plugin polling.
+        finished = threading.Event()
+        def monitor():
+            while not finished.wait(interval):
+                if time.monotonic() - self.last_update < interval:
+                    continue
+                try:
+                    row = engine.status(self.job)
+                except (KeyError, OSError, sqlite3.Error):
+                    return
+                if finished.is_set() or not row.get("running"):
+                    return
+                stage = ("准备 TeX 环境" if row.get("installing")
+                         else "检查原文排版" if row.get("preflight") or row.get("checkOnly")
+                         else _MONITOR_LABELS.get(row["state"], row["state"]))
+                self.log.info("task=%s %s · %d/%d 段 · 等待返回 %d 段",
+                              self.job, stage, row["done"], row["total"], len(row.get("pending", [])))
+        worker = threading.Thread(target=monitor, daemon=True)
+        worker.start()
+        try:
+            yield
+        finally:
+            finished.set()
+            worker.join(timeout=1)
 
     def __call__(self, done, total, _stage):
         if total <= 0:
@@ -751,12 +834,11 @@ class _PassageProgress:
         # A redirected terminal or a service log only needs milestones.
         bucket = done * 4 // total
         now = time.monotonic()
-        if bucket == self.last_bucket and (
-            now < self.next_refresh or not getattr(sys.stdout, "isatty", lambda: False)()
-        ):
+        if bucket == self.last_bucket and now < self.next_refresh:
             return
+        self.last_update = now
         self.last_bucket = bucket
-        self.next_refresh = now + 0.25
+        self.next_refresh = now + (0.25 if getattr(sys.stdout, "isatty", lambda: False)() else 30)
         self.log.info("task=%s progress=%d/%d", self.job, done, total,
                       extra={"passage_progress": (done, total)})
 
@@ -772,6 +854,12 @@ class ForwardLog(logging.Handler):
         # The original record (including the full job ID) stays in omni-paper.log.
         if match and match.start() == 0:
             text = text[match.end():].lstrip()
+        text = {
+            "checking original LaTeX before model requests": "正在检查原文排版（尚未请求翻译）",
+            "preflight passed": "原文排版检查通过",
+        }.get(text, text)
+        if text.startswith("typesetting "):
+            text = "正在编译译文 PDF · " + text
         level = record.levelno
         if level == logging.INFO and re.match(r"passage=\d+ HTTP 200\b", text):
             level = logging.DEBUG

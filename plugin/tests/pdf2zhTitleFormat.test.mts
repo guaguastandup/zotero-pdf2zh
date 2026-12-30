@@ -296,3 +296,88 @@ test("extractServiceFromAttachmentTitle preserves original service for derived a
         "",
     );
 });
+
+test("The import callback cannot change the title chosen by Zotero naming preferences", async () => {
+    const source = fs.readFileSync(
+        new URL("../src/modules/pdf2zhHelper.ts", import.meta.url),
+        "utf8",
+    );
+    const js = ts.transpileModule(source, {
+        compilerOptions: {
+            module: ts.ModuleKind.CommonJS,
+            target: ts.ScriptTarget.ES2022,
+        },
+    }).outputText;
+    const prefs = {
+        renameStyle: "shortTitleOrPrefix",
+        renameTemplate: "{shortTitle} / {type}",
+    };
+    const titles: string[] = [];
+    const exports: any = {};
+    vm.runInNewContext(js, {
+        exports,
+        require: () => ({
+            buildAttachmentTitle,
+            getPref: (k: keyof typeof prefs) => prefs[k],
+        }),
+        ztoolkit: { log() {} },
+        Zotero: {
+            Attachments: {
+                importFromFile: ({ title }: { title: string }) => {
+                    titles.push(title);
+                    return { id: 42 };
+                },
+            },
+        },
+    });
+    const helper = exports.PDF2zhHelperFactory;
+    helper.getParentItemID = () => 1;
+    helper.safeStorageLeafName = (name: string) => name;
+    helper.storageFileBaseName = () => "file";
+    const fields = {
+        title: "Draft Calibration: a longer paper",
+        shortTitle: "Draft Calibration",
+    };
+    const item = {
+        isAttachment: () => false,
+        getField: (k: keyof typeof fields) => fields[k],
+    };
+    const add = (rename: boolean, onImported?: (id: number) => void) =>
+        helper.addAttachment({
+            item,
+            options: { rename },
+            onImported,
+            attachKeys: new Set(),
+            service: "bing",
+            type: "crop-compare",
+            fileName: "paper.pdf",
+        });
+    let seen;
+    await add(true);
+    await add(true, (id) => (seen = id));
+    assert.equal(seen, 42);
+    prefs.renameStyle = "custom";
+    await add(true, () => {});
+    await add(false, () => {});
+    assert.deepEqual(titles, [
+        "Draft Calibration-bing-crop-compare",
+        "Draft Calibration-bing-crop-compare",
+        "Draft Calibration / crop-compare",
+        "paper.pdf",
+    ]);
+});
+
+test("Derived attachments preserve hyphenated service names", () => {
+    for (const service of [
+        "index-translate",
+        "hybrid-free",
+        "opencode-go",
+        "hymt-local",
+        "bing-edge",
+    ]) {
+        assert.equal(
+            extractServiceFromAttachmentTitle("Draft-" + service + "-dual-cut"),
+            service,
+        );
+    }
+});

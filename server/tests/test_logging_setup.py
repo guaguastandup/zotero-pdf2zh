@@ -162,6 +162,20 @@ class LoggingSetupTests(unittest.TestCase):
             self.assertEqual(out.count("\n"), 4)
             self.assertTrue(all(len(line) < 64 for line in out.splitlines() if line.startswith("OmniPaper")))
 
+    def test_omni_waiting_before_first_passage_without_polling(self):
+        from omni_local import _PassageProgress
+        from unittest.mock import Mock
+        import threading
+
+        reported = threading.Event()
+        engine, logger = Mock(), Mock()
+        engine.status.return_value = dict(running=True, state="running", done=0,
+                                          total=211, pending=[1])
+        logger.info.side_effect = lambda *args: reported.set()
+        with _PassageProgress(logger, "a"*40).watch(engine, interval=0.01):
+            self.assertTrue(reported.wait(2))
+        self.assertEqual(logger.info.call_args.args[2:], ("正在翻译", 0, 211, 1))
+
     def test_omni_redirected_progress_is_sparse_and_debug_opt_in(self):
         from omni_local import ForwardLog, _PassageProgress
 

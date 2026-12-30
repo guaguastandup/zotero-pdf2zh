@@ -830,3 +830,109 @@ test("Attachment recovery never submits, resumes or confirms a paused or missing
         "session",
     ]);
 });
+
+test("Explicit translate after a successful recheck confirms the saved job once", async (t) => {
+    const previous = "6".repeat(40);
+    const calls: string[] = [];
+    let confirmed = false;
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, init: RequestInit) => {
+            const action = url.split("/").pop()!;
+            calls.push(action);
+            if (action === "session")
+                return Response.json({ proof: opts.pair.proof });
+            const body = JSON.parse(String(init.body));
+            assert.equal(body.job, previous);
+            if (action === "resume") {
+                assert.ok(confirmed);
+                assert.equal(body.revision, 2);
+                return Response.json({ job: previous, running: true });
+            }
+            assert.equal(action, "result");
+            const resumed = calls.includes("resume");
+            return Response.json({
+                job: previous,
+                revision: resumed ? 3 : 2,
+                state: resumed ? "stopped" : "paused",
+                running: false,
+                checkedOnly: !resumed,
+                canRecheck: !resumed,
+                done: 0,
+                total: 211,
+                pending: [],
+                issues: {},
+                usage: { requests: 0 },
+            });
+        },
+    );
+    const run = () =>
+        translateArxiv({
+            ...opts,
+            previous,
+            offer: () => assert.fail("no repair prompt"),
+            confirm: (message) => {
+                assert.match(message, /omni-checked.*\nomni-recover.*0\/211/);
+                return confirmed;
+            },
+        });
+    await run();
+    assert.deepEqual(calls, ["session", "result"]);
+    calls.length = 0;
+    confirmed = true;
+    await run();
+    assert.deepEqual(calls, [
+        "session",
+        "result",
+        "session",
+        "resume",
+        "result",
+    ]);
+});
+
+test("Only an explicit return and confirmation resends uncertain passages", async (t) => {
+    const job = "e".repeat(40);
+    let retries = 0;
+    t.mock.method(
+        globalThis,
+        "fetch",
+        async (url: string, init: RequestInit) => {
+            if (url.endsWith("/session"))
+                return Response.json({ proof: opts.pair.proof });
+            if (url.endsWith("/resume")) {
+                const data = JSON.parse(String(init.body));
+                assert.equal(data.confirm, true);
+                assert.equal(data.revision, 3);
+                retries++;
+                return Response.json({ job });
+            }
+            assert.ok(url.endsWith("/result"));
+            return Response.json({
+                job,
+                revision: 3,
+                state: "review",
+                done: 2,
+                total: 3,
+                running: false,
+                issues: { "2": { uncertain: true } },
+                pending: [],
+                usage: { requests: 3, reused: 0 },
+            });
+        },
+    );
+    for (const yes of [false, true]) {
+        let prompts = 0;
+        await translateArxiv({
+            ...opts,
+            previous: job,
+            confirm: (m) => {
+                assert.match(m, /omni-review-confirm/);
+                prompts++;
+                return yes;
+            },
+        });
+        assert.equal(prompts, 1);
+        assert.equal(retries, Number(yes));
+    }
+});

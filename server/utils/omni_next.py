@@ -1,6 +1,6 @@
 """OmniPaper's isolated pdf2zh_next translator. No PDF parsing or model probes."""
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, ExitStack, suppress
 import importlib
 import json
 import os
@@ -56,7 +56,24 @@ def normalize(raw):
 
 
 @asynccontextmanager
-async def session(resolve, api, source, target, cfg):
+async def session(resolve, api, source, target, cfg, *, runtime=None):
+    # Keep the optional model lease until the last translator exits.
+    with ExitStack() as stack:
+        try:
+            python, env = await asyncio.to_thread(resolve)
+        except Exception as exc:
+            from omni_paper.pipeline import LocalModelError
+            raise LocalModelError("next_environment") from exc
+        env = {k: v for k, v in env.items() if not k.startswith("ZOTERO_POOL_")}
+        if api["service"] == "hybrid-free" and api.get("pool"):
+            from utils.config import hybrid_environment
+            env.update(hybrid_environment(stack, api["pool"], runtime, cfg.get("job"), target, []))
+        async with _worker(python, env, api, source, target, cfg) as send:
+            yield send
+
+
+@asynccontextmanager
+async def _worker(python, env, api, source, target, cfg):
     from omni_paper.pipeline import LocalModelError
     from omni_paper.markdown_translator import MarkdownTranslateError
     proc = None
@@ -70,7 +87,6 @@ async def session(resolve, api, source, target, cfg):
         return json.loads(line)
 
     try:
-        python, env = await asyncio.to_thread(resolve)
         proc = await asyncio.create_subprocess_exec(
             str(python), "-B", "-u", "-m", "utils.omni_next",
             cwd=str(Path(__file__).resolve().parents[1]), env=env,
@@ -78,7 +94,7 @@ async def session(resolve, api, source, target, cfg):
             stderr=asyncio.subprocess.DEVNULL, limit=2**22,
             creationflags=0x08000000 if os.name == "nt" else 0)
         ready = await asyncio.wait_for(exchange(dict(service=api["service"], fields=api["credentials"],
-                                                     source=source, target=target, qps=cfg["qps"])), 60)
+                                                     source=source, target=target, qps=cfg["qps"], workers=cfg["concurrency"])), 60)
         if ready.get("error"):
             raise LocalModelError(ready["error"])
     except (Exception, asyncio.CancelledError) as exc:
@@ -91,15 +107,42 @@ async def session(resolve, api, source, target, cfg):
             raise LocalModelError("timeout") from exc
         raise LocalModelError("next_environment") from exc
 
-    async def send(client, body, stats):
+    pending = {}
+    sequence = 0
+
+    async def read_replies():
         try:
-            reply = await exchange(body["messages"][-1]["content"])
-        except asyncio.CancelledError:
-            if proc.returncode is None:
-                proc.kill()
-            raise
+            while line := await proc.stdout.readline():
+                reply = json.loads(line)
+                future = pending.pop(reply["id"], None)
+                if future is not None and not future.done():
+                    future.set_result(reply)
+        except (ValueError, KeyError, OSError, TypeError):
+            pass
+        finally:
+            for future in pending.values():
+                if not future.done():
+                    future.set_exception(LocalModelError("next_environment"))
+
+    reader = asyncio.create_task(read_replies())
+
+    async def send(client, body, stats):
+        nonlocal sequence
+        if reader.done():
+            raise LocalModelError("next_environment")
+        sequence += 1
+        key = sequence
+        future = pending[key] = asyncio.get_running_loop().create_future()
+        try:
+            payload = dict(id=key, text=body["messages"][-1]["content"])
+            proc.stdin.write(json.dumps(payload).encode() + b"\n")
+            await proc.stdin.drain()
+            reply = await future
         except (ValueError, OSError) as exc:
             raise LocalModelError("next_environment") from exc
+        finally:
+            pending.pop(key, None)
+            future.cancel()
         if "error" in reply:
             raise MarkdownTranslateError("Next", reason=reply["error"], status=reply.get("status"))
         return reply["text"]
@@ -107,6 +150,9 @@ async def session(resolve, api, source, target, cfg):
     try:
         yield send
     finally:
+        reader.cancel()
+        with suppress(asyncio.CancelledError):
+            await reader
         proc.stdin.close()
         if proc.returncode is None:
             try:
@@ -116,7 +162,7 @@ async def session(resolve, api, source, target, cfg):
                 await proc.wait()
 
 
-def make_translator(service, fields, source, target, qps):
+def make_translator(service, fields, source, target, qps, *, pool=None, install=True):
     from pdf2zh_next.config.model import SettingsModel
     from pdf2zh_next.config.translate_engine_model import TRANSLATION_ENGINE_METADATA
     from pdf2zh_next.translator.utils import get_rate_limiter
@@ -140,7 +186,8 @@ def make_translator(service, fields, source, target, qps):
         return Tencent()
     engine = pdf2zh_next_service_aliases.get(service, service)
     if service in chat_providers.BASE:
-        chat_providers.install_provider(chat_providers.provider_argument(service, fields))
+        if install:
+            chat_providers.install_provider(chat_providers.provider_argument(service, fields))
         fields = chat_providers.provider_config(service, fields)
     mapping = pdf2zh_next_config_map.get(engine, {})
     values = {mapping[k]: v for k, v in fields.items() if k != "extraData" and k in mapping and v}
@@ -164,7 +211,7 @@ def make_translator(service, fields, source, target, qps):
     if hasattr(getattr(translator, "client", None), "max_retries"):
         translator.client.max_retries = 0
     if service == "hybrid-free":
-        pool = free_routes.Hybrid(free_routes._shared_gate())
+        pool = pool or free_routes.configured_hybrid()
         translator.do_translate = lambda text, *_: pool.translate(translator, text)
     return translator
 
@@ -213,16 +260,28 @@ def failure(service, exc):
 def main():
     import logging
     logging.disable(logging.CRITICAL)
+    from concurrent.futures import ThreadPoolExecutor
+    import queue
+    import threading
     stream = sys.stdout.buffer
+    lock = threading.Lock()
     sys.stdout = sys.stderr
 
     def emit(record):
-        stream.write(json.dumps(record).encode() + b"\n")
-        stream.flush()
+        with lock:
+            stream.write(json.dumps(record).encode() + b"\n")
+            stream.flush()
 
     try:
         config = json.loads(sys.stdin.buffer.readline())
-        translator = make_translator(**config)
+        workers = config.pop("workers")
+        pool = None
+        if config["service"] == "hybrid-free":
+            from utils.free_routes import configured_hybrid
+            pool = configured_hybrid()
+        translators = queue.SimpleQueue()
+        for i in range(workers):
+            translators.put(make_translator(**config, pool=pool, install=i == 0))
     except (ImportError, OSError):
         emit({"error": "next_environment"})
         return
@@ -230,11 +289,22 @@ def main():
         emit({"error": "next_config"})
         return
     emit({"ready": True})
-    for line in sys.stdin.buffer:
+
+    def run(request):
+        translator = translators.get()
         try:
-            emit({"text": translate(config["service"], translator, json.loads(line))})
+            result = {"text": translate(config["service"], translator, request["text"])}
         except Exception as exc:
-            emit(failure(config["service"], exc))
+            result = failure(config["service"], exc)
+        finally:
+            translators.put(translator)
+        emit(dict(result, id=request["id"]))
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for line in sys.stdin.buffer:
+            executor.submit(run, json.loads(line))
+    if pool:
+        pool.close()
 
 
 if __name__ == "__main__":

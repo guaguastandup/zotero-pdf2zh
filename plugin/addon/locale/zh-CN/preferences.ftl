@@ -160,6 +160,7 @@ pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整�
 
 pref-changelog = 更新日志与 Server 升级
 pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-444 = 4.4.4 · OmniPaper 沿用附件命名、源语言、并发和表格翻译设置，支持跳过参考文献。可在 Zotero 中确认重试。
 pref-changes-443 = 4.4.3 · OmniPaper 可同时生成单语、双语及段落对照 PDF，支持在 Zotero 内设置请求参数、管理缓存。请同步更新 Server。改进 TeX 字体安装，支持补导缺失译文。
 pref-changes-442 = 4.4.2 · OmniPaper 新增免费翻译服务和多语言排版，默认使用宋体。改进 TeX 宏包准备和 Windows 版面分析自检。
 pref-changes-441 = 4.4.1 · pdf2zh_next 可选在 arXiv 论文有 LaTeX 源码时优先使用 OmniPaper。默认关闭。

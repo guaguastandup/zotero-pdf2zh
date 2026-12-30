@@ -164,7 +164,15 @@ const KNOWN_ATTACHMENT_TYPE_SUFFIXES = [
     "bilingual",
 ] as const;
 
-const KNOWN_HYPHENATED_SERVICES = ["azure-openai", "qwen-mt"] as const;
+const KNOWN_HYPHENATED_SERVICES = [
+    "azure-openai",
+    "qwen-mt",
+    "opencode-go",
+    "hymt-local",
+    "index-translate",
+    "hybrid-free",
+    "bing-edge",
+] as const;
 
 /**
  * 从已翻译附件的 Zotero 标题中提取原翻译服务名 (如 "Paper-deepseek-dual" -> "deepseek")。

@@ -643,8 +643,14 @@ export class QuickConfigManager {
                 tgtLangEl.value ||
                 String(getPref("targetLang") || "zh-CN");
             if (engineEl.value === "omni_paper") {
-                const normalizedOmni = omniTarget(currentTgt) || "zh-CN";
-                populateSelect(tgtLangEl, OMNI_LANGUAGES, normalizedOmni);
+                const normalizedOmni = omniTarget(currentTgt) || currentTgt;
+                populateSelect(
+                    tgtLangEl,
+                    omniTarget(currentTgt)
+                        ? OMNI_LANGUAGES
+                        : [...OMNI_LANGUAGES, [currentTgt, currentTgt]],
+                    normalizedOmni,
+                );
             } else {
                 populateSelect(tgtLangEl, COMMON_LANGUAGES, currentTgt);
             }
@@ -655,8 +661,8 @@ export class QuickConfigManager {
             byId("qc-options-pdf").hidden = engine === "wenyi";
             byId("qc-next-extras").hidden =
                 engine !== "pdf2zh_next" && engine !== "omni_paper";
-            byId("qc-refs-row").hidden = engine !== "pdf2zh_next";
-            byId("qc-table-row").hidden = engine !== "pdf2zh_next";
+            byId("qc-refs-row").hidden = byId("qc-next-extras").hidden;
+            byId("qc-table-row").hidden = byId("qc-next-extras").hidden;
             byId("qc-options-omni").hidden = engine !== "omni_paper";
             byId("qc-options-wenyi").hidden = engine !== "wenyi";
             refreshServiceAndStatus();
@@ -797,7 +803,6 @@ export class QuickConfigManager {
             if (eng === "omni_paper") {
                 setPref("omniBilingual", omniBilingualEl.checked);
                 setPref("bilingual-open", omniOpenEl.checked);
-                setPref("ignoreCache", ignoreCacheEl.checked);
             }
             if (eng === "wenyi") {
                 setPref("wenyi.prompt_genre", wenyiGenreEl.value);
@@ -822,7 +827,7 @@ export class QuickConfigManager {
                 setPref("dual", dualEl.checked);
                 setPref("dual-open", dualOpenEl.checked);
                 setPref("dualMode", dualModeEl.value);
-                if (eng === "pdf2zh_next") {
+                if (eng === "pdf2zh_next" || eng === "omni_paper") {
                     setPref("skipReferences", skipRefsEl.checked);
                     setPref("translateTableText", tableTextEl.checked);
                     setPref("ignoreCache", ignoreCacheEl.checked);

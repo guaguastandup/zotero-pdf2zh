@@ -50,6 +50,17 @@ class RecheckTests(unittest.TestCase):
         self.assertIsNone(self.engine.active)
         return self.post("result").json
 
+    def test_restored_check_is_reported_once_without_new_work(self):
+        self.fail_job(self.job)
+        state = self.engine.status(self.job)
+        state.update(state="paused", checkedOnly=True, preflightPassed=True, error=None)
+        self.engine.store.save(state)
+        with self.assertLogs("omni_paper.local", level="INFO") as logs:
+            for _ in range(3):
+                self.assertEqual(self.post("result").json["state"], "paused")
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("请在 Zotero 中继续翻译", logs.output[0])
+
     def test_install_is_bound_to_revision_without_browser_polling(self):
         other = "b"*40
         self.fail_job(self.job)

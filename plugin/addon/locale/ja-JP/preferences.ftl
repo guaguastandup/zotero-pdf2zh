@@ -160,6 +160,7 @@ pref-hymt-rate-note = QPS の初期値は 10 です。Pool Size は 0 で自動�
 
 pref-changelog = 更新履歴と Server の更新
 pref-update-both = プラグインを更新しても Server は更新されません。翻訳が終わったら両方を更新してください。
+pref-changes-444 = 4.4.4 · OmniPaper で添付ファイル名、原文言語、並列数、表の翻訳設定を共用。参考文献のスキップと Zotero 内での再試行確認に対応。
 pref-changes-443 = 4.4.3 · OmniPaper で複数の形式の PDF を同時に出力できます。リクエスト設定とキャッシュ管理も Zotero 内で行えます。Server も更新してください。 TeX フォントの準備と添付ファイルの復元を改善しました。
 pref-changes-442 = 4.4.2 · 無料サービスと多言語組版を追加。中国語は明朝体が既定です。TeX の準備と Windows の診断を改善。
 pref-changes-441 = 4.4.1 · pdf2zh_next で LaTeX ソースのある arXiv 論文に OmniPaper を優先できます。初期設定はオフです。

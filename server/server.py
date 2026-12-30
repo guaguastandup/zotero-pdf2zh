@@ -155,7 +155,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.4.3"
+__version__ = "4.4.4"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -216,6 +216,7 @@ def local_server_version(port, observed=None):
 class _QuietAccessHandler(WSGIRequestHandler):
     # 进度查询很勤，默认访问日志会插进 tqdm/rich 进度条中间。
     _SILENT_PREFIXES = (
+        '/api/omni-paper/session',
         '/api/omni-paper/result',
         '/api/omni-paper/history',
         '/api/omni-paper/status',
@@ -2365,22 +2366,9 @@ class PDFTranslator:
                 if config.service == HYBRID and config.engine_service == "bing":
                     with ExitStack() as pool:
                         marker = Path(pool.enter_context(tempfile.TemporaryDirectory())) / "unresolved"
-                        child_env.update(ZOTERO_POOL_GLM=config.pool_key, ZOTERO_POOL_HY="0",
-                                         ZOTERO_POOL_MISS=str(marker))
-                        if config.pool_local:
-                            from utils.hymt_translator import LANGUAGES
-                            try:
-                                if config.targetLang.lower().replace("_", "-") not in LANGUAGES:
-                                    raise HyError("LANGUAGE")
-                                local_env = pool.enter_context(self.hymt.session(task_id, optional=True, workers=config.hy_workers,
-                                                                         qps=config.hy_qps, automatic=config.hy_auto))
-                            except (HyError, OSError) as exc:
-                                logger.warning("Hybrid Free: Hy-MT3 unavailable: %s", exc)
-                                config.warnings.append("Hybrid Free · Hy-MT3 unavailable")
-                            else:
-                                child_env.update(local_env, ZOTERO_POOL_HY="1",
-                                                 ZOTERO_POOL_HY_QPS=str(config.hy_qps),
-                                                 ZOTERO_POOL_HY_WORKERS=local_env.get("ZOTERO_HY_WORKERS", str(config.hy_workers)))
+                        from utils.config import hybrid_environment
+                        child_env.update(hybrid_environment(pool, config, self.hymt, task_id, config.targetLang, config.warnings))
+                        child_env["ZOTERO_POOL_MISS"] = str(marker)
                         execute_with_progress(cmd, task_id, args, manager, child_env)
                         if marker.exists():
                             warning = "Hybrid Free 有部分请求未取得有效译文，请检查文件中是否有段落保留原文。"
@@ -2476,7 +2464,9 @@ class PDFTranslator:
                     self.app.config["OMNI_NEXT_RUNTIME"] = lambda: self.env_manager.get_python_and_env(pdf2zh_next)
                 close_omni = attach(self.app, port)
                 self.app.config["OMNI_STATUS"] = "ready"
-                logger.info("OmniPaper · http://127.0.0.1:%s/paper", port)
+                logger.info(console_text("OmniPaper 已就绪 · 在 Zotero 中翻译，进度见本终端 · 可选工作台 %s",
+                                         "OmniPaper ready · Translate in Zotero and follow this terminal · Optional workbench %s"),
+                            f"http://127.0.0.1:{port}/paper")
             except Exception:
                 self.app.config["OMNI_STATUS"] = "failed"
                 logger.exception("OmniPaper unavailable. Other translation engines remain available.")

@@ -66,12 +66,15 @@ class OutputTests(unittest.TestCase):
                 data = dict(ticket=ticket, limit=0, api=dict(model="test", apiUrl="https://example.org/v1", apiKey="test"))
                 for kinds in ([], ["../outside"], ["dual","dual"]):
                     self.assertEqual(post("translate", **data, pdfOutput=dict(kinds=kinds,dualMode="LR",transFirst=True)).status_code, 400)
-                plan = dict(kinds=["dual", "bilingual", "mono"], dualMode="LR", transFirst=False)
+                plan = dict(kinds=["dual", "bilingual", "mono"], dualMode="LR", transFirst=False, attachmentService="deepseek")
                 with patch("omni_paper.pipeline.send", side_effect=send), patch(
                     "omni_paper.pipeline.compile_project", side_effect=[sample("SOURCE"), sample("TARGET"), sample("PARALLEL")]
                 ) as compile_pdf:
                     response = post("translate", **data, pdfOutput=plan)
                 self.assertEqual(response.status_code, 200, response.json)
+                history = post("history").json["jobs"][0]
+                self.assertEqual(history["attachmentService"], "deepseek")
+                self.assertEqual(history["model"], "test")
                 self.assertEqual(compile_pdf.call_count, 3)
                 self.assertEqual(len(count), 1)
                 files = response.json["files"]
@@ -102,3 +105,41 @@ class OutputTests(unittest.TestCase):
                 for h in app.extensions["omni_log_handlers"]:
                     logging.getLogger("omni_paper.local").removeHandler(h)
                     h.close()
+
+    def test_alignment_uses_shared_figure_before_padding(self):
+        def illustrated(pages):
+            with pymupdf.open(stream=sample(*pages), filetype="pdf") as doc:
+                pix = pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 30, 30), False)
+                pix.clear_with(128)
+                doc[-2].insert_image(pymupdf.Rect(100, 200, 400, 500), pixmap=pix)
+                return doc.tobytes()
+        files = Cropper().omni_outputs(dict(kinds=["dual"], dualMode="TB", transFirst=False),
+            illustrated("ABC"), illustrated("XYZW"), lambda: None)
+        with pymupdf.open(stream=files["TB_dual"], filetype="pdf") as doc:
+            self.assertEqual([p.get_text().strip()[:1] for p in doc], ["A","X","","Y","B","Z","C","W"])
+
+    def test_skip_ranges_end_at_appendix(self):
+        from omni_paper.paper_source import import_paper
+        from omni_paper.paper_native import plan, preserved_slots, expand, tex_files
+        tex = br"""\documentclass{article}
+\begin{document}
+We begin with ordinary prose.
+
+\begin{tabular}{ll}Table item & Other item\\\end{tabular}
+\section*{References}
+An important citation.
+
+\appendix
+\section{Details}
+More text follows here.
+\end{document}"""
+        paper = import_paper(dict(name="demo.tex",content=base64.b64encode(tex).decode()))
+        slots = list(plan(expand(tex_files(paper.archive),native=True,main=paper.main)))
+        def selection(ref,table):
+            return " ".join(slots[i-1][2].prompt for i in preserved_slots(paper,ref,table))
+        self.assertIn("Table item",selection(False,True))
+        self.assertNotIn("citation",selection(False,True))
+        self.assertIn("citation",selection(True,False))
+        self.assertNotIn("Table item",selection(True,False))
+        self.assertNotIn("More text",selection(True,True))
+        self.assertEqual(selection(False,False),"")
