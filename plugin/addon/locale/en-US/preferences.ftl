@@ -160,6 +160,7 @@ pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tunin
 
 pref-changelog = Release notes and Server updates
 pref-update-both = Updating the plugin does not update the Server. Update both after your translations finish.
+pref-changes-443 = 4.4.3 · OmniPaper can export multiple PDF layouts at once. Manage request limits and cache in Zotero. Update the Server too.
 pref-changes-442 = 4.4.2 · OmniPaper adds free services, more languages and a serif default for Chinese. Improved TeX setup and Windows layout checks.
 pref-changes-441 = 4.4.1 · pdf2zh_next can now prefer OmniPaper for arXiv papers with LaTeX sources. Off by default.
 pref-changes-440 = 4.4.0 · OmniPaper adds native arXiv typesetting and bilingual paragraphs. Update Server too.
@@ -172,7 +173,14 @@ pref-all-releases = All releases
 
 pref-omni-service = OmniPaper translation service
 
-pref-omni-workbench = Request settings, tasks and cache
+pref-omni-requests = Requests and cache
+pref-omni-timeout = Timeout (s)
+pref-omni-retries = Retries
+pref-omni-rpm = RPM (0 = unlimited)
+pref-omni-tpm = TPM (0 = unlimited)
+pref-omni-stream = Stream responses
+pref-omni-refresh = View cache
+pref-omni-clear = Clear selected cache
 pref-quick-shortcut-label = Quick setup shortcut
 pref-quick-shortcut-reset = Reset default
 pref-quick-shortcut-clear = Disable

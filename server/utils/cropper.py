@@ -301,3 +301,58 @@ class Cropper():
 
         raise ValueError(f"不支持的 dual 布局转换: {from_mode} -> {to_mode}")
 
+
+    def omni_outputs(self, plan, original, translated, check):
+        """Pair author-template pages by number, preserving unmatched pages on either side."""
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        from types import SimpleNamespace
+
+        kinds = set(plan["kinds"])
+        results = {"pdf": translated} if "mono" in kinds else {}
+        if not kinds.difference({"mono", "bilingual"}):
+            return results
+
+        config = SimpleNamespace(pdf_w_offset=40, pdf_h_offset=20, pdf_offset_ratio=5,
+                                 trans_first=plan["transFirst"])
+        with TemporaryDirectory(prefix="omni-output-") as folder:
+            root = Path(folder)
+            mono = root / "mono.pdf"
+            tb = root / "TB_dual.pdf"
+            if "mono-cut" in kinds:
+                mono.write_bytes(translated)
+            if kinds.intersection({"dual", "dual-cut", "crop-compare", "compare"}):
+                with pymupdf.open(stream=original, filetype="pdf") as src, \
+                        pymupdf.open(stream=translated, filetype="pdf") as dst, \
+                        pymupdf.open() as alternating:
+                    if not src.page_count or not dst.page_count:
+                        raise ValueError("Empty PDF")
+                    for i in range(max(len(src), len(dst))):
+                        check()
+                        for doc, other in ((dst, src), (src, dst)) if plan["transFirst"] else ((src, dst), (dst, src)):
+                            if i < len(doc):
+                                alternating.insert_pdf(doc, from_page=i, to_page=i, final=int(i == len(doc) - 1))
+                            else:
+                                rect = other[i].rect
+                                alternating.new_page(width=rect.width, height=rect.height)
+                    alternating.save(tb, garbage=3, deflate=True)
+                if "dual" in kinds and plan["dualMode"] == "TB":
+                    results["TB_dual"] = tb.read_bytes()
+                if "compare" in kinds or ("dual" in kinds and plan["dualMode"] == "LR"):
+                    check()
+                    lr = root / "LR_dual.pdf"
+                    # The alternating PDF is already ordered according to transFirst.
+                    self.merge_pdf(tb, lr, trans_first=True)
+                    spread = lr.read_bytes()
+                    if "compare" in kinds:
+                        results["compare"] = spread
+                    if "dual" in kinds and plan["dualMode"] == "LR":
+                        results["LR_dual"] = spread
+            for mode in ("mono-cut", "dual-cut", "crop-compare"):
+                if mode in kinds:
+                    check()
+                    target = root / (mode + ".pdf")
+                    single = mode == "mono-cut"
+                    self.crop_pdf(config, mono if single else tb, "mono" if single else "dual", target, mode)
+                    results[mode] = target.read_bytes()
+        return results

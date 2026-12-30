@@ -419,7 +419,8 @@ pool-server-required = 로컬 Server를 업데이트하거나 추가 옵션을 �
 
 prefs-menu-omni = OmniPaper로 arXiv 논문 번역
 
-omni-auto = 자동
+omni-choose-service = 번역 서비스 선택
+omni-auto = pdf2zh_next 설정 사용
 
 omni-only = 번역할 논문 또는 첨부 PDF를 선택하세요.
 
@@ -498,7 +499,7 @@ omni-pdf-only = PDF만 포함된 프로젝트입니다. pdf2zh_next로 PDF를 �
 omni-plain-tex = 이 논문은 LaTeX가 아닌 Plain TeX로 작성되었습니다. pdf2zh_next로 PDF를 번역하세요.
 omni-fallback-pdf2zh = 지금 바로 pdf2zh_next를 사용하여 이 항목의 로컬 PDF 첨부 파일을 번역할까요?
 omni-no-arxiv = 이 항목에서 arXiv ID가 감지되지 않았습니다 (OmniPaper는 arXiv LaTeX 소스를 조판합니다).
-omni-bilingual-fallback = 좌우 대조에 pdf2zh_next를 사용하시겠습니까? 상하 대조는 OmniPaper에서 문단별 대역을 켜고 번역하세요.
+omni-bilingual-fallback = pdf2zh_next로 이 PDF를 처리할까요?
 omni-transport = httpx가 없습니다. 새 Start-Server로 다시 시작하고 작업을 계속하세요.
 
 prefs-menu-quick-config = 빠른 번역 설정…
@@ -572,3 +573,8 @@ engine-LAYOUT_MODEL-title = 레이아웃 모델 로딩 또는 추론에 실패�
 engine-LAYOUT_MODEL-hint = Server 로그에서 [layout] 단계와 종료 코드를 보내 주세요.
 engine-LAYOUT_TIMEOUT-title = 레이아웃 자체 검사 시간 초과.
 engine-LAYOUT_TIMEOUT-hint = Server 로그에서 [layout] 단계와 종료 코드를 보내 주세요.
+omni-cache-confirm = 선택한 작업의 문단 캐시를 삭제할까요? 내보낸 파일은 유지됩니다.
+omni-cache-cleared = 삭제했습니다.
+omni-cache-count = 문단 캐시 { $count }개
+omni-cache-error = 캐시 관리에 실패했습니다. 로컬 서버를 확인하세요.
+omni-update-outputs = 선택한 PDF 형식을 사용하려면 플러그인과 서버를 업데이트하세요.

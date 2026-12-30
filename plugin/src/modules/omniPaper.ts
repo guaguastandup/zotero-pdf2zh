@@ -1,3 +1,4 @@
+import type { ServerConfig } from "./pdf2zhTypes";
 import type { LLMApiData } from "./llmApiManager";
 
 export const OMNI_URL = "http://127.0.0.1:8920";
@@ -72,14 +73,60 @@ export const omniFree = new Map([
     ["index-translate", "Bilibili Index-Translate"],
     ["bing", "Bing Edge"],
 ]);
-export function omniLabel(api: LLMApiData) {
-    return (
-        omniFree.get(api.service === "bing-edge" ? "bing" : api.service) ||
-        (api.service === "tencent" || !api.model
-            ? api.service
-            : api.service + " · " + api.model)
+export const SERVICES_PDF2X: ReadonlyArray<[string, string]> = [
+    ["siliconflowfree", "SiliconFlow Free"],
+    ["hymt-local", "Hy-MT3 Local"],
+    ["hybrid-free", "Hybrid Free"],
+    ["index-translate", "Bilibili Index-Translate"],
+    ["opencode-go", "OpenCode Go"],
+    ["bing", "Bing"],
+    ["google", "Google"],
+    ["deepseek", "DeepSeek"],
+    ["openai", "OpenAI"],
+    ["gemini", "Gemini"],
+    ["silicon", "SiliconFlow"],
+    ["zhipu", "Zhipu"],
+    ["AliyunDashScope", "AliyunDashScope"],
+    ["qwen-mt", "Qwen-MT"],
+    ["modelscope", "ModelScope"],
+    ["openailiked", "OpenAI-compatible"],
+    ["grok", "Grok"],
+    ["groq", "Groq"],
+    ["ollama", "Ollama"],
+    ["xinference", "XInference"],
+    ["anythingllm", "AnythingLLM"],
+    ["dify", "Dify"],
+    ["deepl", "DeepL"],
+    ["tencent", "Tencent"],
+    ["azure-openai", "Azure OpenAI"],
+    ["azure", "Azure"],
+    ["claudecode", "claudecode"],
+];
+
+export function omniServiceOptions(
+    apis: LLMApiData[],
+    autoLabel: string,
+    localLabel: string,
+    preferred: string[],
+    chooseLabel: string,
+) {
+    const options = new Map(
+        SERVICES_PDF2X.filter(([id]) => !excludedOmniService(id)),
+    );
+    options.set("hymt-local", localLabel);
+    for (const api of apis)
+        if (!options.has(api.service) && omniApi(api))
+            options.set(api.service, api.service);
+    const route = preferred[0] === "bing-edge" ? "bing" : preferred[0];
+    const current = options.get(route);
+    return Array.from(
+        new Map<string, string>([
+            ["", current ? autoLabel + " · " + current : chooseLabel],
+            ...options,
+        ]),
     );
 }
+
 export function omniApi(api?: LLMApiData | null) {
     if (api?.service === "hymt-local")
         return {
@@ -268,9 +315,9 @@ export function omniService(
             apiKey: "",
             apiUrl: "",
         } as LLMApiData;
-    if (selected === "hymt-local")
+    if (route === "hymt-local")
         return {
-            service: selected,
+            service: route,
             model: "Hy-MT3-1.8B-Q8_0",
             activate: true,
             key: "",
@@ -280,24 +327,16 @@ export function omniService(
     const active = apis.filter(
         (api) => api.service !== "hymt-local" && !!omniApi(api),
     );
-    if (
-        selected === "claudecode" &&
-        !active.some((a) => a.service === selected)
-    )
+    if (route === "claudecode" && !active.some((a) => a.service === route))
         return {
-            service: selected,
+            service: route,
             model: "sonnet",
             activate: true,
             key: "",
             apiKey: "",
             apiUrl: "",
         } as LLMApiData;
-    if (selected) return active.find((api) => api.service === selected);
-    for (const service of preferred) {
-        const match = active.find((api) => api.service === service);
-        if (match) return match;
-    }
-    return active.length === 1 ? active[0] : undefined;
+    return active.find((api) => api.service === route);
 }
 
 export function omniTarget(target: string) {
@@ -325,6 +364,32 @@ export type OmniControls = {
     state: string;
     run: (action: "pause" | "stop" | "resume") => Promise<void>;
 };
+const outputPrefs = {
+    mono: "mono",
+    dual: "dual",
+    "mono-cut": "mono_cut",
+    "dual-cut": "dual_cut",
+    compare: "compare",
+    "crop-compare": "crop_compare",
+    bilingual: "omniBilingual",
+} as const;
+type OutputKind = keyof typeof outputPrefs;
+const outputKinds = Object.keys(outputPrefs) as OutputKind[];
+type PdfOutput = {
+    kinds: OutputKind[];
+    dualMode: "LR" | "TB";
+    transFirst: boolean;
+};
+
+export function omniOutput(config: Partial<ServerConfig>): PdfOutput {
+    const enabled = (value: unknown) => value === true || value === "true";
+    return {
+        kinds: outputKinds.filter((k) => enabled(config[outputPrefs[k]])),
+        dualMode: config.dualMode === "TB" ? "TB" : "LR",
+        transFirst: enabled(config.transFirst),
+    };
+}
+
 type Task = {
     job: string;
     state: string;
@@ -358,7 +423,8 @@ type Task = {
         promptTokens?: number;
         completionTokens?: number;
     };
-    files?: { pdf?: string; markdown?: string };
+    pdfOutput?: PdfOutput;
+    files?: Record<string, string>;
 };
 // Only a new job's read-only source check may hand control back to pdf2zh_next.
 export class OmniSourceUnavailable extends Error {}
@@ -371,7 +437,14 @@ type Options = {
         "AbortController" | "fetch" | "setTimeout" | "clearTimeout"
     >;
     diagnose?: () => Promise<Error>;
-    onOutput?: (bilingual: boolean) => void;
+    pdfOutput?: PdfOutput;
+    limits?: {
+        rpm: number;
+        tpm: number;
+        timeoutSec: number;
+        retries: number;
+        stream: boolean;
+    };
     previous?: string;
     retry?: { job: string; revision: number; compileOnly: boolean };
     offer?: (
@@ -420,7 +493,8 @@ export async function translateArxiv({
     choose,
     progress,
     diagnose,
-    onOutput,
+    pdfOutput,
+    limits,
     previous,
     retry,
     offer,
@@ -502,6 +576,7 @@ export async function translateArxiv({
                   reason?: string;
                   proof?: string;
                   nextServices?: boolean;
+                  pdfOutputs?: boolean;
                   stage: string;
                   percent: number;
                   native?: boolean;
@@ -510,7 +585,6 @@ export async function translateArxiv({
                   done: number;
                   total: number;
                   passages: number;
-                  files?: { pdf?: string; markdown?: string };
               } & Task)
             | null;
         if (!response.ok || !data) {
@@ -545,8 +619,10 @@ export async function translateArxiv({
         }
         return data;
     }
+    let supportsOutputs = false;
     try {
         const session = await call("session");
+        supportsOutputs = session.pdfOutputs === true;
         if (session.proof !== pair.proof) throw failure("offline");
         if (
             api?.provider === "pdf2zh_next" &&
@@ -567,7 +643,19 @@ export async function translateArxiv({
     let job = previous && /^[a-f0-9]{40}$/.test(previous) ? previous : "";
     if (retry && (!job || retry.job !== job)) throw failure("missing");
     const recovering = !!job;
+    let submittedPlan: PdfOutput | undefined;
     async function submitNew() {
+        if (pdfOutput && !pdfOutput.kinds.length)
+            throw new Error(text("operation-error-no-output-selected"));
+        if (
+            !supportsOutputs &&
+            pdfOutput &&
+            (pdfOutput.kinds.length !== 1 ||
+                !["mono", "bilingual"].includes(pdfOutput.kinds[0]))
+        ) {
+            if (automatic) throw new OmniSourceUnavailable("update-server");
+            throw failure("update-outputs");
+        }
         const preview = await call("preview", { arxiv }).catch((err) => {
             if (automatic)
                 throw new OmniSourceUnavailable(
@@ -602,6 +690,7 @@ export async function translateArxiv({
                 (v) => v.toString(16).padStart(2, "0"),
             ).join("");
         remember?.(job);
+        submittedPlan = supportsOutputs ? pdfOutput : undefined;
         try {
             const payload: Record<string, unknown> = {
                 ticket,
@@ -609,6 +698,8 @@ export async function translateArxiv({
                 target,
                 font,
                 bilingual,
+                ...(submittedPlan ? { pdfOutput: submittedPlan } : {}),
+                ...limits,
                 api,
                 ignoreCache,
                 limit: 0,
@@ -734,7 +825,9 @@ export async function translateArxiv({
                 job,
                 font,
                 bilingual,
-                ...(compileOnly ? { compileOnly: true } : { api }),
+                ...(compileOnly
+                    ? { compileOnly: true }
+                    : { api, qps, concurrency, ...limits }),
                 background: true,
                 revision: r.revision,
             });
@@ -1021,22 +1114,75 @@ export async function translateArxiv({
     }
     if (result.done !== result.total || Object.keys(result.issues).length)
         throw failure("interrupted");
-    const path = result.files?.pdf;
+    const plan = result.pdfOutput;
+    const kinds: OutputKind[] = plan?.kinds ?? [
+        result.bilingual ? "bilingual" : "mono",
+    ];
     if (
-        typeof path !== "string" ||
-        !/^\/paper\/files\/[a-f0-9]{32}\/translated\.pdf$/.test(path)
-    ) {
-        const key = /^\/paper\/files\/([a-f0-9]{32})\/bilingual\.md$/.exec(
-            result.files?.markdown || "",
-        )?.[1];
-        throw new Error(
-            text("omni-compile") +
-                (key ? "\nserver/translated/omni-paper/" + key : ""),
-        );
+        !Array.isArray(kinds) ||
+        !kinds.length ||
+        kinds.some((k) => !outputKinds.includes(k)) ||
+        new Set(kinds).size !== kinds.length
+    )
+        throw failure("download");
+    if (
+        submittedPlan &&
+        (!plan ||
+            plan.dualMode !== submittedPlan.dualMode ||
+            plan.transFirst !== submittedPlan.transFirst ||
+            kinds.length !== submittedPlan.kinds.length ||
+            kinds.some((k) => !submittedPlan!.kinds.includes(k)))
+    )
+        throw failure("download");
+    const outputs = [];
+    let group = "";
+    for (const type of kinds) {
+        const key =
+            !plan || type === "mono"
+                ? "pdf"
+                : type === "dual"
+                  ? plan.dualMode === "TB"
+                      ? "TB_dual"
+                      : "LR_dual"
+                  : type;
+        const filename = key === "pdf" ? "translated" : key;
+        const path = result.files?.[key];
+        const match =
+            /^\/paper\/files\/([a-f0-9]{32})\/([a-zA-Z_-]+)\.pdf$/.exec(
+                path || "",
+            );
+        if (!match || match[2] !== filename || (group && group !== match[1]))
+            throw failure("download");
+        group = match[1];
+        const response = await request(path!);
+        if (!response.ok) throw failure("download");
+        outputs.push({
+            type,
+            suffix: type === "dual" ? key : type,
+            bytes: new Uint8Array(await response.arrayBuffer()),
+        });
     }
-    const response = await request(path);
-    if (!response.ok) throw failure("download");
-    // A recovered job may have been compiled before the user changed the preference.
-    onOutput?.(result.bilingual === true);
-    return new Uint8Array(await response.arrayBuffer());
+    return outputs;
+}
+
+export async function findOmniPair(
+    homes: string[],
+    read: (home: string, file: string) => Promise<OmniPair>,
+) {
+    for (const home of homes) {
+        for (const file of ["omni-active.json", "omni-8920.json"]) {
+            try {
+                const pair = await read(home, file);
+                if (
+                    /^[\w-]{43}$/.test(pair?.token) &&
+                    /^[\w-]{43}$/.test(pair?.proof)
+                ) {
+                    omniBase(pair);
+                    return pair;
+                }
+            } catch {
+                /* legacy local launcher may still be in use */
+            }
+        }
+    }
 }

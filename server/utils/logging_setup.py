@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 import shlex
+import shutil
 import subprocess
 from typing import Iterable, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -219,13 +220,39 @@ class _DynamicStdoutHandler(logging.StreamHandler):
 
     def __init__(self):
         super().__init__(stream=None)
+        self._progress_width = 0
+
+    @staticmethod
+    def _progress_text(record):
+        done, total = record.passage_progress
+        percent = done * 100 // total
+        label = f"OmniPaper [{record.task_id}] "
+        count = f"{percent:3d}%  {done}/{total}"
+        # Leave the final column free so narrow terminals don't auto-wrap.
+        available = shutil.get_terminal_size().columns - 1
+        width = min(28, available - len(label) - len(count) - 3)
+        if width < 5:
+            return label + count if len(label + count) <= available else count[:available]
+        filled = width * done // total
+        return f"{label}[{'#' * filled}{'-' * (width - filled)}] {count}"
 
     def emit(self, record: logging.LogRecord) -> None:
         stream = sys.stdout
         if stream is None:
             return
         try:
+            # Handler.handle holds the lock across this write. Break the line
+            # before warnings or stage changes so they cannot be overwritten.
+            if getattr(record, "passage_progress", None) and getattr(stream, "isatty", lambda: False)():
+                msg = self._progress_text(record)
+                stream.write("\r" + msg.ljust(self._progress_width))
+                self._progress_width = len(msg)
+                stream.flush()
+                return
             msg = self.format(record)
+            if self._progress_width:
+                msg = self.terminator + msg
+                self._progress_width = 0
             try:
                 stream.write(msg + self.terminator)
             except UnicodeEncodeError:

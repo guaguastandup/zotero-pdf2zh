@@ -188,6 +188,26 @@ def local_session(runtime, job, cfg):
         raise LocalModelError("hymt_stopped") from exc
 
 
+PDF_EXPORTS = {
+    "pdf": "translated.pdf", "bilingual": "bilingual.pdf",
+    **{k: k + ".pdf" for k in ("LR_dual", "TB_dual", "mono-cut", "dual-cut", "compare", "crop-compare")},
+}
+
+
+def pdf_output(data):
+    if "pdfOutput" not in data:
+        return None  # Older clients and the standalone workbench request one PDF.
+    plan = data["pdfOutput"]
+    allowed = {"mono", "dual", "mono-cut", "dual-cut", "compare", "crop-compare", "bilingual"}
+    kinds = plan.get("kinds") if isinstance(plan, dict) else None
+    if (not isinstance(kinds, list) or not 1 <= len(kinds) <= len(allowed)
+            or not all(isinstance(k, str) and k in allowed for k in kinds)
+            or len(set(kinds)) != len(kinds) or plan.get("dualMode") not in ("LR", "TB")
+            or type(plan.get("transFirst")) is not bool):
+        raise ValueError("pdfOutput")
+    return dict(kinds=kinds, dualMode=plan["dualMode"], transFirst=plan["transFirst"])
+
+
 def register(app):
     root = Path(app.config.get("OMNI_DATA_DIR", HERE / ".omni-data"))
     engine = Engine(root, preflight=True)
@@ -285,7 +305,7 @@ def register(app):
         local()
         if not pair or request.headers.get("X-Omni-Client") != "zotero-pdf2zh":
             abort(403)
-        response = jsonify(proof=pair["proof"], nextServices=True)
+        response = jsonify(proof=pair["proof"], nextServices=True, pdfOutputs=True)
         response.headers["Cache-Control"] = "no-store"
         return response
 
@@ -336,7 +356,7 @@ def register(app):
         for kind, name in (
             ("markdown", "bilingual.md"),
             ("zip", "project.zip"),
-            ("pdf", "translated.pdf"),
+            *PDF_EXPORTS.items(),
         ):
             if kind in result:
                 body = result[kind]
@@ -360,11 +380,9 @@ def register(app):
                 st["options"]["concurrency"],
             )
 
-            def progress(n, total, _):
-                if n in (1, total) or n % 10 == 0:
-                    log.info("task=%s progress=%d/%d", job, n, total)
-
-            state = engine.run(job, api, publish, progress)
+            from utils.cropper import Cropper
+            state = engine.run(job, api, publish, _PassageProgress(log, job),
+                               render_outputs=Cropper().omni_outputs)
             log.info(
                 "task=%s state=%s progress=%d/%d requests=%d elapsed=%.2fs",
                 job,
@@ -665,6 +683,7 @@ def register(app):
                 cfg=options(data, settings),
                 reference=entry.name,
                 allow_pdf_fallback=data.get("allowPdfFallback") is True,
+                pdf_output=pdf_output(data),
                 glossary=glossary,
                 font=data.get("font", "serif"),
                 bilingual=data.get("bilingual", False),
@@ -688,7 +707,7 @@ def register(app):
         if (
             len(key) != 32
             or any(c not in "0123456789abcdef" for c in key)
-            or name not in ("bilingual.md", "project.zip", "translated.pdf")
+            or name not in ("bilingual.md", "project.zip", *PDF_EXPORTS.values())
         ):
             abort(404)
         path = outputs / key / name
@@ -703,6 +722,31 @@ def register(app):
         )
 
 
+class _PassageProgress:
+    """Use committed passages (including cache hits), never HTTP request counts."""
+
+    def __init__(self, log, job):
+        self.log = log
+        self.job = job
+        self.last_bucket = -1
+        self.next_refresh = 0.0
+
+    def __call__(self, done, total, _stage):
+        if total <= 0:
+            return
+        # A redirected terminal or a service log only needs milestones.
+        bucket = done * 4 // total
+        now = time.monotonic()
+        if bucket == self.last_bucket and (
+            now < self.next_refresh or not getattr(sys.stdout, "isatty", lambda: False)()
+        ):
+            return
+        self.last_bucket = bucket
+        self.next_refresh = now + 0.25
+        self.log.info("task=%s progress=%d/%d", self.job, done, total,
+                      extra={"passage_progress": (done, total)})
+
+
 class ForwardLog(logging.Handler):
     """Forward sanitized engine events through the same console/file logger as PDF2zh."""
 
@@ -711,8 +755,17 @@ class ForwardLog(logging.Handler):
 
         text = record.getMessage()
         match = re.search(r"\btask=([a-f0-9]{8}|[a-f0-9]{40})\b", text)
+        # The original record (including the full job ID) stays in omni-paper.log.
+        if match and match.start() == 0:
+            text = text[match.end():].lstrip()
+        level = record.levelno
+        if level == logging.INFO and re.match(r"passage=\d+ HTTP 200\b", text):
+            level = logging.DEBUG
         with task_log_context(match[1] if match else "-"):
-            get_logger("omni_paper").log(record.levelno, "OmniPaper | %s", text)
+            get_logger("omni_paper").log(
+                level, "OmniPaper | %s", text,
+                extra={"passage_progress": getattr(record, "passage_progress", None)},
+            )
 
 
 class Monitor:

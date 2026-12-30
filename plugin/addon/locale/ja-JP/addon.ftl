@@ -419,7 +419,8 @@ pool-server-required = ローカル Server を更新するか、追加サービ�
 
 prefs-menu-omni = OmniPaper で arXiv 論文を翻訳
 
-omni-auto = 自動
+omni-choose-service = 翻訳サービスを選択
+omni-auto = pdf2zh_next に従う
 
 omni-only = 論文または PDF 添付ファイルを選んで翻訳してください。
 
@@ -498,7 +499,7 @@ omni-pdf-only = PDF のみを埋め込んだ原稿です。pdf2zh_next で PDF �
 omni-plain-tex = この論文は LaTeX ではなく Plain TeX で書かれています。pdf2zh_next で PDF を翻訳してください。
 omni-fallback-pdf2zh = 今すぐ pdf2zh_next に切り替えて、このアイテムのローカル PDF 添付ファイルを翻訳しますか？
 omni-no-arxiv = このアイテムから arXiv ID が検出されませんでした（OmniPaper は arXiv の LaTeX ソースを組版します）。
-omni-bilingual-fallback = 左右対訳には pdf2zh_next を使用しますか？ 上下の対訳は OmniPaper の段落対訳を有効にして翻訳してください。
+omni-bilingual-fallback = pdf2zh_next でこの PDF を処理しますか？
 omni-transport = httpx がありません。新版の Start-Server で再起動してタスクを再開してください。
 
 prefs-menu-quick-config = クイック翻訳設定…
@@ -572,3 +573,8 @@ engine-LAYOUT_MODEL-title = レイアウトモデルの読み込みまたは推�
 engine-LAYOUT_MODEL-hint = Server ログの [layout] の段階と終了コードをご提供ください。
 engine-LAYOUT_TIMEOUT-title = レイアウトの確認がタイムアウトしました。
 engine-LAYOUT_TIMEOUT-hint = Server ログの [layout] の段階と終了コードをご提供ください。
+omni-cache-confirm = 選択したタスクの段落キャッシュを削除しますか？出力済みのファイルは保持されます。
+omni-cache-cleared = 削除しました。
+omni-cache-count = 段落キャッシュ { $count } 件
+omni-cache-error = キャッシュを管理できません。ローカルサーバーを確認してください。
+omni-update-outputs = 選択した出力形式にはプラグインとサーバーの更新が必要です。

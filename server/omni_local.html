@@ -4,259 +4,197 @@
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <title>OmniPaper · PDF2zh</title>
   <style>
-    * {
-      box-sizing: border-box;
+    :root {
+      --ink: #172e2b;
+      --muted: #607470;
+      --line: #dfe7e4;
+      --brand: #086957;
+      --mint: #e7f5ef;
+      --paper: #fff;
     }
+    * { box-sizing: border-box; }
+    [hidden], #issues:empty, #files:empty, #status:empty { display: none !important; }
     body {
-      margin: auto;
-      max-width: 1110px;
-      padding: 24px;
-      color: #19322f;
-      background: #f5f7f5;
-      font:
-        14px/1.6 system-ui,
-        sans-serif;
+      margin: 0 auto;
+      max-width: 1176px;
+      padding: 0 28px 32px;
+      background: #f4f7f6;
+      color: var(--ink);
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-variant-numeric: tabular-nums;
     }
-    nav,
-    .row,
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    nav {
-      padding-bottom: 18px;
-      border-bottom: 1px solid #d5dfda;
-      justify-content: space-between;
-    }
-    .nav-right {
+    nav, .brand, .nav-right, .row, .actions, .heading, h2, #stage, .byline, .source-line {
       display: flex;
       align-items: center;
       gap: 10px;
-      flex-wrap: wrap;
     }
-    main {
-      display: grid;
-      grid-template-columns: 1.15fr 1fr;
-      gap: 20px;
+    nav, .heading, #stage { justify-content: space-between; }
+    nav, .nav-right, .row, .actions, .heading, .byline { flex-wrap: wrap; }
+    nav { margin-bottom: 22px; padding: 20px 0; border-bottom: 1px solid var(--line); }
+    .brand { font-size: 19px; font-weight: 700; letter-spacing: -.5px; }
+    .brand svg { background: var(--brand); color: white; padding: 7px; border-radius: 10px; width: 36px; height: 36px; }
+    h1 { font-size: 14px; font-weight: 500; letter-spacing: 0; color: var(--muted); margin: 0 0 0 4px; border-left: 1px solid #ccd8d5; padding-left: 14px; }
+    #version { font-size: 12px; color: var(--muted); margin-right: 6px; }
+    #version:not(:empty)::before, #state::before {
+      content: ""; display: inline-block; width: 7px; height: 7px;
+      border-radius: 50%; background: #16996c; margin: 0 7px 2px 0;
     }
-    main > div {
-      min-width: 0;
-    }
-    aside {
-      min-width: 0;
-    }
+    main { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 20px; }
+    main > *, label, select, input, article { min-width: 0; }
     article {
-      background: white;
-      border: 1px solid #dde5df;
-      border-radius: 15px;
-      margin-bottom: 16px;
-      padding: 20px;
+      background: var(--paper); border: 1px solid var(--line); border-radius: 14px;
+      box-shadow: 0 2px 5px #163d3009, 0 1px 2px #163d3006;
+      padding: 20px 22px; margin-bottom: 16px;
     }
-    h1 {
-      font-size: 30px;
-      letter-spacing: -0.8px;
-      margin: 24px 0 0;
+    h2 { font-size: 16px; font-weight: 650; margin: 0; gap: 8px; }
+    h2 svg, summary svg { color: var(--brand); }
+    svg { width: 19px; height: 19px; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; fill: none; flex-shrink: 0; }
+    .heading, article > h2 { margin-bottom: 14px; }
+    small, p, #status, #info, #note, #pageInfo, #cache { color: var(--muted); font-size: 12px; line-height: 1.65; }
+    p { margin: 8px 0 12px; }
+    .row { gap: 0 14px; }
+    label { display: block; flex: 1 1 125px; font-size: 13px; font-weight: 500; color: #3c514d; }
+    input, select, button, a { font: inherit; border-radius: 7px; color: var(--ink); }
+    input:not([type="checkbox"]), select {
+      display: block; width: 100%; margin: 5px 0 13px; padding: 0 10px; height: 37px;
+      font-size: 13px; font-weight: 400; border: 1px solid #cedbd6; background: #fff;
+      text-overflow: ellipsis;
     }
-    h2 {
-      font-size: 17px;
-      margin: 0 0 13px;
+    select { cursor: pointer; }
+    input::placeholder { color: #788984; }
+    input[type="checkbox"] { margin: 0 7px 2px 0; width: 15px; height: 15px; accent-color: var(--brand); vertical-align: middle; }
+    label:has([type="checkbox"]) { cursor: pointer; }
+    button, a, #source::file-selector-button {
+      display: inline-block; padding: 7px 13px; border: 1px solid #cfddd8;
+      background: white; color: #2d5049; font-weight: 550; font-size: 13px;
+      text-decoration: none; cursor: pointer; max-width: 100%; overflow-wrap: anywhere;
     }
-    small,
-    p,
-    summary {
-      color: #516960;
+    button:hover:not(:disabled), a:hover, #source:hover::file-selector-button { background: #f1f7f4; filter: brightness(.97); }
+    :focus-visible { outline: 2px solid #158573; outline-offset: 2px; }
+    :disabled { cursor: default; opacity: .54; }
+    .nav-right a, .nav-right button, #refresh, #period { padding: 5px 10px; font-size: 12px; }
+    #period { margin: 0; width: auto; height: 31px; }
+    #go, #read, #resume, #setupTex, #files a:first-child { color: white; background: var(--brand); border-color: var(--brand); }
+    #read { flex-shrink: 0; height: 37px; }
+    #go { padding-inline: 23px; }
+    #pause, #recheck { background: var(--mint); border-color: transparent; color: var(--brand); }
+    #stop, #clear { background: #fff; border-color: #ebd6ce; color: #a03d23; }
+    #stop:hover, #clear:hover { background: #fff5f0; }
+    .source-line { margin: 6px 0 12px; }
+    #arxiv { margin: 0; flex: 1; }
+    #source { margin: 0; padding: 0; height: auto; font-size: 12px; border: 0; color: var(--muted); background: none; }
+    #source::file-selector-button { border-radius: 6px; font-size: 12px; padding: 5px 10px; margin-right: 9px; }
+    .upload { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+    .upload label { flex: none; font-size: inherit; color: inherit; }
+    #chooser { margin-top: 12px; }
+    .local { margin-bottom: 13px; }
+    .preferences { align-items: flex-end; border-top: 1px solid var(--line); padding-top: 14px; margin-top: 3px; }
+    .preferences label:first-child { flex-grow: 1.35; }
+    .preferences label:has(#omniFont) { flex: .7 1 90px; }
+    .preferences label:has(#limit) { flex: 1.45 1 145px; }
+    .options { gap: 6px 16px; margin-bottom: 14px; }
+    .options label { flex: 0 1 auto; }
+    details { border-top: 1px solid var(--line); }
+    summary { padding: 11px 0; color: #415e57; cursor: pointer; font-size: 13px; font-weight: 550; list-style: none; }
+    summary::-webkit-details-marker { display: none; }
+    summary::after { content: ""; float: right; width: 6px; height: 6px; margin: 4px 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+    details[open] > summary::after { transform: translateY(3px) rotate(225deg); }
+    details[open] { padding-bottom: 10px; }
+    summary:hover { color: var(--brand); }
+    #preview { margin-top: 14px; }
+    .submit { border-top: 1px solid var(--line); padding-top: 14px; }
+    .submit p { flex: 1 1 200px; margin: 0; }
+    #status { margin-top: 8px; }
+    .bad, #status.bad { color: #a13920; }
+    pre, #status, #issues, #info, #note, #meta { white-space: pre-wrap; overflow-wrap: anywhere; }
+    pre { margin: 0 0 10px; max-height: 320px; overflow: auto; background: #f5f8f7; padding: 14px; border-radius: 8px; font: 14px/1.7 system-ui, sans-serif; }
+    #history { margin-bottom: 18px; }
+    #stage { font-size: 16px; font-weight: 600; }
+    #state { font-size: 14px; color: var(--brand); }
+    #state::before { background: currentColor; }
+    #state[data-tone="warning"] { color: #94531a; }
+    #state[data-tone="idle"] { color: var(--muted); }
+    #percent { font-size: 22px; letter-spacing: -.5px; line-height: 1.2; }
+    progress { display: block; appearance: none; border: 0; height: 8px; margin: 10px 0; width: 100%; background: #e6eeeb; border-radius: 8px; overflow: hidden; }
+    progress::-webkit-progress-bar { background: #e6eeeb; }
+    progress::-webkit-progress-value { background: #09856d; border-radius: 8px; }
+    progress::-moz-progress-bar { background: #09856d; border-radius: 8px; }
+    .byline { color: var(--muted); font-size: 13px; justify-content: space-between; gap: 4px; overflow-wrap: anywhere; }
+    #fraction { flex-shrink: 0; }
+    #service { font-weight: 550; color: var(--ink); }
+    .actions { margin: 16px 0; gap: 8px; }
+    #files { margin-top: 10px; }
+    #segments:not([open]) summary, #jobDetails:not([open]):has(+ #segments[hidden]) summary { padding-bottom: 0; }
+    #info { margin: 0; font-size: 13px; line-height: 1.85; }
+    #issues:not(:empty) { margin: 14px 0; background: #fff5f0; border: 1px solid #f2cfc2; border-radius: 8px; color: #8c3116; padding: 11px 13px; font-size: 13px; }
+    #issues.warn { background: #fdf8eb; border-color: #ead59b; color: #6b440a; }
+    #metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: 0 0 12px; background: #f5f8f7; border-radius: 9px; padding: 4px 16px; column-gap: 20px; }
+    #metrics div { padding: 10px 0; font-size: 12px; color: var(--muted); }
+    #metrics div:nth-child(n+3) { border-top: 1px solid var(--line); }
+    #metrics b { color: var(--ink); display: block; font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
+    #moreMetrics div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; color: var(--muted); padding: 4px 0; }
+    #note { margin: 8px 0; }
+    .cache-panel details { border: 0; padding: 0; }
+    .cache-panel summary { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 0; font-size: 14px; }
+    .cache-panel summary::after { margin: 0 5px 3px auto; }
+    #cache { font-weight: 400; }
+    #metrics.empty { display: block; color: var(--muted); padding: 15px; margin: 0; font-size: 13px; }
+    #metrics b.unknown { color: var(--muted); font-weight: 400; }
+    #taskActions:not(:has(button:not([hidden]))) { display: none; }
+    #usageDetails:not([open]) summary { padding-bottom: 0; }
+    #mode { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: auto; }
+    @media (min-width: 801px) and (max-width: 1060px) {
+      :lang(en) .preferences label:has(#limit) { flex-basis: 100%; }
     }
-    p {
-      margin: 0 0 16px;
-    }
-    summary {
-      cursor: pointer;
-      font-weight: 600;
-      padding: 8px 0;
-    }
-    details {
-      margin: 8px 0;
-    }
-    label {
-      display: block;
-      flex: 1 1 125px;
-      min-width: 0;
-      font-size: 13px;
-      font-weight: 550;
-    }
-    input,
-    select,
-    button,
-    a {
-      font: inherit;
-      border-radius: 8px;
-    }
-    input:not([type="checkbox"]),
-    select {
-      width: 100%;
-      margin: 4px 0 12px;
-      padding: 9px 10px;
-      border: 1px solid #cbd8d2;
-      background: #fcfdfc;
-      color: inherit;
-    }
-    button,
-    a {
-      border: 0;
-      background: #e7f2ed;
-      color: #075b4a;
-      display: inline-block;
-      padding: 9px 14px;
-      text-decoration: none;
-      cursor: pointer;
-      font-weight: 600;
-    }
-    button:hover:not(:disabled),
-    a:hover {
-      filter: brightness(0.94);
-    }
-    input:focus-visible,
-    select:focus-visible,
-    button:focus-visible,
-    a:focus-visible,
-    summary:focus-visible {
-      outline: 2px solid #08785f;
-      outline-offset: 2px;
-    }
-    button:disabled {
-      cursor: default;
-      opacity: 0.45;
-    }
-    #go,
-    #resume {
-      background: #05614d;
-      color: white;
-    }
-    #stop,
-    #clear {
-      background: #fff1eb;
-      color: #963d1b;
-    }
-    pre {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      max-height: 320px;
-      overflow: auto;
-      background: #f4f7f5;
-      padding: 14px;
-    }
-    progress {
-      accent-color: #08785f;
-      width: 100%;
-      height: 14px;
-    }
-    #stage {
-      display: flex;
-      justify-content: space-between;
-      font-weight: 650;
-      font-size: 16px;
-    }
-    #metrics {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin: 14px 0;
-    }
-    #metrics div {
-      background: #f4f7f5;
-      padding: 12px;
-      border-radius: 9px;
-    }
-    #metrics b {
-      display: block;
-      font: 600 18px system-ui;
-      font-variant-numeric: tabular-nums;
-    }
-    #note,
-    #issues,
-    #status,
-    #info {
-      white-space: pre-wrap;
-      overflow-wrap: anywhere;
-      margin: 10px 0;
-    }
-    .bad {
-      color: #9a391e;
-      font-weight: 550;
-    }
-    #issues {
-      background: #fff5f0;
-      border: 1px solid #f2cfc2;
-      border-left: 4px solid #c44d27;
-      border-radius: 10px;
-      color: #8c3116;
-      padding: 11px 13px;
-      font-size: 13.5px;
-      line-height: 1.55;
-    }
-    #issues.warn {
-      background: #fdf8eb;
-      border-color: #ead59b;
-      border-left-color: #b7791f;
-      color: #6b440a;
-    }
-    #issues:empty {
-      display: none;
-    }
-    #pageInfo {
-      color: #516960;
-      font-size: 13px;
-      font-variant-numeric: tabular-nums;
-    }
-    #files {
-      margin-top: 12px;
-    }
-    #history {
-      max-width: 100%;
-    }
-    #note {
-      font-size: 13px;
-    }
-    [hidden] {
-      display: none !important;
+    .cache-panel { padding-block: 15px; }
+    aside > small { display: block; overflow-wrap: anywhere; }
+    @media (max-width: 960px) {
+      body { padding: 0 16px 22px; }
+      article { padding: 16px; }
+      main { gap: 14px; }
     }
     @media (max-width: 800px) {
-      main {
-        display: block;
-      }
-      body {
-        padding: 14px;
-      }
-      article {
-        padding: 15px;
-      }
+      main { display: block; }
+      nav { margin-bottom: 14px; padding: 14px 0; }
+      h1 { display: none; }
+      #version { display: none; }
+    }
+    @media (max-width: 500px) {
+      body { padding-inline: 10px; }
+      .upload, .source-line { flex-wrap: wrap; }
+      .upload label { width: 100%; }
+      .brand { font-size: 16px; }
+      .brand svg { width: 29px; height: 29px; padding: 5px; }
+      .row:not(.options) label { flex-basis: 100%; }
+      .preferences label:has(select) { flex-basis: 100%; }
+      .submit button { width: 100%; margin-top: 8px; }
     }
   </style>
   <nav>
-    <strong>PDF2zh　/　OmniPaper</strong
-    ><span class="nav-right"
-      ><span id="version"></span><a href="/" id="monitorLink">任务监控</a
-      ><button id="language" type="button">English</button></span
-    >
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6C9 4 5 4 2 5v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14"/></svg>
+      OmniPaper
+      <h1>原生排版翻译</h1>
+    </div>
+    <div class="nav-right">
+      <span id="version"></span>
+      <a href="/" id="monitorLink">任务监控</a>
+      <button id="language" type="button">English</button>
+    </div>
   </nav>
-  <h1>原生排版翻译</h1>
-  <p>从 arXiv 或本地 LaTeX 工程生成译文，沿用作者的论文模板。自动复用本机 TeX 环境并按需准备常用宏包。</p>
   <main>
     <div>
       <article>
-        <h2>选择论文</h2>
-        <label
-          >arXiv 编号或链接<input id="arxiv" placeholder="1706.03762 或 https://arxiv.org/abs/…"
-        /></label>
-        <label
-          >或上传本地工程 · ZIP / TAR.GZ / TEX<input
-            type="file"
-            id="source"
-            accept=".tex,.zip,.tar,.tgz,.gz"
-        /></label>
-        <button id="read">解析并预览</button>
+        <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8l-5-5v5h5M9 12h6M9 16h4"/></svg>选择论文</h2>
+        <label for="arxiv">arXiv 编号或链接</label>
+        <div class="source-line">
+          <input id="arxiv" placeholder="1706.03762 或 https://arxiv.org/abs/…" />
+          <button id="read">解析并预览</button>
+        </div>
+        <div class="upload">
+          <label for="source">或上传本地工程 · ZIP / TAR.GZ / TEX</label>
+          <input type="file" id="source" accept=".tex,.zip,.tar,.tgz,.gz" />
+        </div>
         <label id="chooser" hidden>选择主文件<select id="roots"></select></label>
         <details id="preview" hidden>
           <summary id="meta"></summary>
@@ -264,51 +202,53 @@
         </details>
       </article>
       <article>
-        <h2>翻译设置</h2>
-        <label><input type="checkbox" id="hyLocal" /> <span id="hyLabel"></span></label>
-        <div class="row">
-          <label
-            >接口预设<select id="preset">
-              <option value="deepseek">DeepSeek</option>
-              <optgroup label="Free">
-                <option value="hybrid-free">Hybrid Free</option>
-                <option value="index-translate">Bilibili Index-Translate</option>
-                <option value="bing">Bing Edge</option>
-              </optgroup>
-              <option value="deepl">DeepL</option>
-              <option value="tencent">Tencent</option>
-              <option value="azure">Azure Translator</option>
-              <option value="azure-openai">Azure OpenAI</option>
-              <option value="anythingllm">AnythingLLM</option>
-              <option value="dify">Dify</option>
-              <option value="claudecode">Claude Code</option>
-              <option value="opencode-go">OpenCode Go</option>
-              <option value="qwen-mt">Qwen-MT</option>
-              <option value="openai">OpenAI</option>
-              <option value="gemini">Google Gemini</option>
-              <option value="siliconflow">SiliconFlow · 硅基流动</option>
-              <option value="zhipu">智谱 GLM</option>
-              <option value="dashscope">阿里云百炼 · DashScope</option>
-              <option value="modelscope">ModelScope · 魔搭</option>
-              <option value="openrouter">OpenRouter</option>
-              <option value="grok">xAI Grok</option>
-              <option value="groq">Groq</option>
-              <option value="ollama">Ollama · 本机免密钥</option>
-              <option value="xinference">Xinference · 本机免密钥</option>
-              <option value="custom">自定义兼容接口</option>
-            </select></label
-          >
-          <label
-            ><span id="urlLabel">OpenAI 兼容接口</span><input id="url" value="https://api.deepseek.com/v1" spellcheck="false"
-          /></label>
+        <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h10m4 0h4M12 7a2 2 0 1 0-4 0 2 2 0 1 0 4 0m5 10a2 2 0 1 0-4 0 2 2 0 1 0 4 0"/></svg>翻译设置<span id="mode"></span></h2>
+        <div id="providerFields">
+          <div class="row">
+            <label
+              >翻译服务<select id="preset">
+                <option value="deepseek">DeepSeek</option>
+                <optgroup label="Free">
+                  <option value="hybrid-free">Hybrid Free</option>
+                  <option value="index-translate">Bilibili Index-Translate</option>
+                  <option value="bing">Bing Edge</option>
+                </optgroup>
+                <option value="deepl">DeepL</option>
+                <option value="tencent">Tencent</option>
+                <option value="azure">Azure Translator</option>
+                <option value="azure-openai">Azure OpenAI</option>
+                <option value="anythingllm">AnythingLLM</option>
+                <option value="dify">Dify</option>
+                <option value="claudecode">Claude Code</option>
+                <option value="opencode-go">OpenCode Go</option>
+                <option value="qwen-mt">Qwen-MT</option>
+                <option value="openai">OpenAI</option>
+                <option value="gemini">Google Gemini</option>
+                <option value="siliconflow">SiliconFlow · 硅基流动</option>
+                <option value="zhipu">智谱 GLM</option>
+                <option value="dashscope">阿里云百炼 · DashScope</option>
+                <option value="modelscope">ModelScope · 魔搭</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="grok">xAI Grok</option>
+                <option value="groq">Groq</option>
+                <option value="ollama">Ollama · 本机免密钥</option>
+                <option value="xinference">Xinference · 本机免密钥</option>
+                <option value="custom">自定义兼容接口</option>
+              </select></label
+            >
+            <label
+              ><span id="urlLabel">OpenAI 兼容接口</span><input id="url" value="https://api.deepseek.com/v1" spellcheck="false"
+            /></label>
+          </div>
+          <div class="row">
+            <label><span id="modelLabel">模型</span><input id="model" value="deepseek-v4-flash" spellcheck="false" /></label
+            ><label
+              >API Key<input id="key" type="password" autocomplete="off" placeholder="仅本次使用"
+            /></label>
+          </div>
         </div>
-        <div class="row">
-          <label><span id="modelLabel">模型</span><input id="model" value="deepseek-v4-flash" spellcheck="false" /></label
-          ><label
-            >API Key<input id="key" type="password" autocomplete="off" placeholder="仅本次使用"
-          /></label>
-        </div>
-        <div class="row">
+        <label class="local"><input type="checkbox" id="hyLocal" /><span id="hyLabel"></span></label>
+        <div class="row preferences">
           <label
             >英语译为<select id="target">
               <option value="zh-CN">简体中文</option>
@@ -327,11 +267,10 @@
             </select></label
           >
           <label>中文字体<select id="omniFont">
-              <option value="serif">宋体 · Omni Paper Serif SC</option>
-              <option value="sans">黑体 · Omni Paper Sans SC</option>
-              <option value="kai">霞鹜文楷 · LXGW WenKai</option>
+              <option value="serif">宋体</option>
+              <option value="sans">黑体</option>
+              <option value="kai">霞鹜文楷</option>
             </select></label>
-          <label><input type="checkbox" id="omniBilingual" /> 双语对照（原文在上，译文在下）</label>
           <label
             >翻译范围<select id="limit">
               <option value="3">试译前 3 段</option>
@@ -340,7 +279,11 @@
             </select></label
           >
         </div>
-        <details>
+        <div class="row options">
+          <label><input type="checkbox" id="omniBilingual" />双语对照（原文在上，译文在下）</label>
+          <label><input id="skip" type="checkbox" />强制重译并更新缓存</label>
+        </div>
+        <details id="reasoning">
           <summary>思考模式与输出长度</summary>
           <div class="row">
             <label
@@ -403,7 +346,7 @@
           </div>
           <small>请按模型支持的参数选择。更改模型或思考模式需要新建任务。</small>
         </details>
-        <details open>
+        <details>
           <summary>请求与限速</summary>
           <div class="row">
             <label>每秒请求 QPS<input id="qps" type="number" min="1" max="20" required /></label>
@@ -428,28 +371,33 @@
           </div>
           <small id="settingsStatus"></small>
         </details>
-        <p>所选文本将发送给模型。试译只预览段落，所有段落收到译文后生成 PDF。</p>
-        <div class="row">
-          <label><input id="skip" type="checkbox" /> 强制重译并更新缓存</label
-          ><button id="go" disabled>开始翻译</button>
+        <div class="row submit">
+          <p>所选文本将发送给翻译服务。试译仅预览段落，全文翻译后生成 PDF。</p>
+          <button id="go" disabled>开始翻译</button>
         </div>
         <div id="status" role="status">请先解析论文。</div>
       </article>
     </div>
     <aside>
       <article>
-        <h2>翻译任务</h2>
+        <div class="heading">
+          <h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12M3 5l1 1 2-2M3 11l1 1 2-2M3 17l1 1 2-2"/></svg>翻译任务</h2>
+          <button id="refresh">刷新</button>
+        </div>
         <label>最近任务<select id="history"></select></label>
-        <div id="stage"><span id="state">等待开始</span><span id="fraction"></span></div>
-        <progress value="0" max="1" id="bar"></progress>
-        <div id="info"></div>
-        <div class="actions">
+        <div id="stage"><span id="state" data-tone="idle">等待开始</span><span id="percent"></span></div>
+        <progress value="0" max="1" id="bar" aria-labelledby="state"></progress>
+        <div class="byline"><span id="service"></span><span id="fraction"></span></div>
+        <div class="actions" id="taskActions">
           <button id="recheck" hidden></button><button id="setupTex" hidden></button><button id="pause" hidden>暂停</button><button id="resume" hidden>继续</button
           ><button id="stop" hidden>立即停止</button>
-          <button id="refresh">刷新</button>
         </div>
         <div id="issues" role="alert"></div>
         <div id="files" class="actions"></div>
+        <details id="jobDetails" hidden>
+          <summary>任务详情</summary>
+          <div id="info"></div>
+        </details>
         <details id="segments" hidden>
           <summary>查看段落</summary>
           <pre id="excerpt"></pre>
@@ -460,23 +408,27 @@
         </details>
       </article>
       <article>
-        <h2>用量统计</h2>
-        <select id="period">
-          <option value="usage">整篇任务累计</option>
-          <option value="run">本次运行</option>
-        </select>
+        <div class="heading">
+          <h2 id="usageHeading"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M9 15v-4m5 4V5m5 10V8"/></svg>用量统计</h2>
+          <select id="period" aria-labelledby="usageHeading">
+            <option value="usage">整篇任务累计</option>
+            <option value="run">本次运行</option>
+          </select>
+        </div>
         <div id="metrics"></div>
-        <div id="note"></div>
-        <small
-          >只合计已上报的
-          Token。推理通常已计入输出，服务商缓存命中已计入输入。节省量按历史请求估算。</small
-        >
+        <details id="usageDetails" hidden>
+          <summary>用量明细</summary>
+          <div id="moreMetrics"></div>
+          <div id="note"></div>
+          <small>只合计已上报的 Token。推理通常已计入输出，服务商缓存命中已计入输入。节省量按历史请求估算。</small>
+        </details>
       </article>
-      <article>
-        <h2>本地译文缓存</h2>
-        <p id="cache"></p>
-        <p>译文长期保留。自动清理临时文件，保留导出结果和未完成任务的恢复数据。</p>
-        <button id="clear" hidden>清除此任务关联的译文缓存</button>
+      <article class="cache-panel">
+        <details>
+          <summary>本地译文缓存<span id="cache"></span></summary>
+          <p>译文长期保留。自动清理临时文件，保留导出结果和未完成任务的恢复数据。</p>
+          <button id="clear" hidden>清除此任务关联的译文缓存</button>
+        </details>
       </article>
       <small
         >结果保存在 server/translated/omni-paper/ 。下载的工程含原文资源，仅编译可信工程。</small
@@ -494,15 +446,15 @@
       const translations = {
         原生排版翻译: "Translate in the original layout",
         任务监控: "Server monitor",
-        "从 arXiv 或本地 LaTeX 工程生成译文，沿用作者的论文模板。自动复用本机 TeX 环境并按需准备常用宏包。":
-          "Use an arXiv source or a local LaTeX project to typeset a translation with the author’s template. Reuses local TeX and prepares common missing packages automatically.",
+        任务详情: "Task details",
+        用量明细: "Usage details",
         选择论文: "Choose a paper",
         "arXiv 编号或链接": "arXiv ID or URL",
         "或上传本地工程 · ZIP / TAR.GZ / TEX": "Or upload a project · ZIP / TAR.GZ / TEX",
         解析并预览: "Parse and preview",
         选择主文件: "Main file",
         翻译设置: "Translation settings",
-        接口预设: "Provider preset",
+        翻译服务: "Translation service",
         "SiliconFlow · 硅基流动": "SiliconFlow",
         "智谱 GLM": "Zhipu GLM",
         "阿里云百炼 · DashScope": "Aliyun DashScope (Qwen)",
@@ -514,13 +466,13 @@
         模型: "Model",
         中文字体: "Chinese font",
         "双语对照（原文在上，译文在下）": "Bilingual paragraphs (original above translation)",
-        英语译为: "Translate English into",
+        英语译为: "Target language",
         简体中文: "Simplified Chinese",
         日本語: "Japanese",
         한국어: "Korean",
-        "宋体 · Omni Paper Serif SC": "Serif · Omni Paper Serif SC",
-        "黑体 · Omni Paper Sans SC": "Sans · Omni Paper Sans SC",
-        "霞鹜文楷 · LXGW WenKai": "LXGW WenKai",
+        "宋体": "Serif",
+        "黑体": "Sans",
+        "霞鹜文楷": "LXGW WenKai",
         繁體中文: "Traditional Chinese",
         翻译范围: "Scope",
         "试译前 3 段": "Preview 3 passages",
@@ -549,8 +501,8 @@
           "Set RPM or TPM to 0 for no limit. Estimated tokens are adjusted when usage is reported. Timeouts and uncertain requests are never retried automatically.",
         流式接收: "Stream responses",
         "保存请求设置供 Zotero 共用": "Save request settings for Zotero",
-        "所选文本将发送给模型。试译只预览段落，所有段落收到译文后生成 PDF。":
-          "Selected text goes to your model. Samples only preview passages. PDFs are generated once all passages have received a translation.",
+        "所选文本将发送给翻译服务。试译仅预览段落，全文翻译后生成 PDF。":
+          "Selected text goes to the provider. Only full translations produce a PDF.",
         强制重译并更新缓存: "Translate again and update cache",
         开始翻译: "Start translation",
         "请先解析论文。": "Parse a paper first.",
@@ -823,6 +775,8 @@
       };
     }
     function number(id) {
+      const section = $(id).closest("details");
+      if (section && !$(id).validity.valid) section.open = true;
       if (!$(id).reportValidity()) throw Error(tr("请检查数值范围。", "Check the numeric limits."));
       return $(id).valueAsNumber;
     }
@@ -862,7 +816,7 @@
       $("model").autocomplete = "off";
       $("modelLabel").textContent = id === "tencent" ? "Secret ID" : tr("模型","Model");
       $("urlLabel").textContent = native ? "API URL" : tr("OpenAI 兼容接口","OpenAI-compatible endpoint");
-      $("thinking").closest("details").hidden = native;
+      $("reasoning").hidden = native || $("hyLocal").checked;
     }
     $("preset").onchange = () => {
       $("key").value = "";
@@ -893,6 +847,8 @@
     };
     $("hyLabel").textContent = tr("本地混元 Hy-MT3（首次下载约 2 GB）", "Local Hy-MT3 (~2 GB on first use)");
     $("hyLocal").onchange = () => {
+      $("providerFields").hidden = $("hyLocal").checked;
+      $("reasoning").hidden = $("hyLocal").checked || nextServices.has($("preset").value);
       for (const id of ["preset","url","key","model","thinking","length","lengthField","top_p","temperature","effort"])
         $(id).disabled = $("hyLocal").checked;
       if (!$("hyLocal").checked) $("thinking").onchange();
@@ -1024,6 +980,7 @@
       syncedJob = "";
       state = null;
       offset = 0;
+      $("jobDetails").open = false;
       $("segments").open = false;
       $("excerpt").textContent = "";
       $("pageInfo").textContent = "";
@@ -1033,6 +990,9 @@
       }
       $("history").value = job;
     }
+    function jobLabel(option, task) {
+      return [option.dataset.paper, labels[task.state] || task.state, task.model, option.value.slice(0, 6)].join(" · ");
+    }
     async function historyList() {
       const r = await api("history", {});
       $("cache").textContent =
@@ -1041,29 +1001,21 @@
         (r.cache.databaseBytes / 1048576).toFixed(2) +
         " MB";
       if (!r.jobs.length) {
+        $("metrics").classList.add("empty");
+        $("metrics").textContent = tr("暂无用量记录", "No usage yet");
+        $("usageDetails").hidden = true;
         $("history").disabled = true;
         $("history").replaceChildren(new Option(tr("暂无任务记录", "No tasks yet"), ""));
         return;
       }
       $("history").disabled = false;
       $("history").replaceChildren(
-        ...r.jobs.map(
-          (t) =>
-            new Option(
-              t.name +
-                " · " +
-                (labels[t.state] || t.state) +
-                " · " +
-                t.model +
-                " · " +
-                t.done +
-                "/" +
-                t.total +
-                " · " +
-                t.job.slice(0, 6),
-              t.job,
-            ),
-        ),
+        ...r.jobs.map((t) => {
+          const option = new Option("", t.job);
+          option.dataset.paper = t.name.replace(/^tex-arxiv-/, "arXiv ");
+          option.text = jobLabel(option, t);
+          return option;
+        }),
       );
       if (!job || !r.jobs.some((t) => t.job === job))
         selectJob(
@@ -1079,25 +1031,33 @@
       if (!state) return;
       const u = state[$("period").value],
         el = $("metrics");
+      el.classList.remove("empty");
       el.replaceChildren();
+      $("moreMetrics").replaceChildren();
+      $("usageDetails").hidden = false;
       for (const [key, title] of Object.entries({
         requests: tr("请求次数", "Requests"),
+        reused: tr("本地复用段落", "Passages reused"),
         retries: tr("其中重试", "Retries"),
         retryTokens: tr("重试 Token", "Retry tokens"),
         promptTokens: tr("输入 Token", "Input tokens"),
         completionTokens: tr("输出 Token", "Output tokens"),
         reasoningTokens: tr("其中推理", "Reasoning tokens"),
         cachedPromptTokens: tr("服务商缓存命中", "Provider cache hits"),
-        reused: tr("本地复用段落", "Passages reused"),
         savedTokens: tr("估算节省 Token", "Est. tokens saved"),
       })) {
         const box = document.createElement("div"),
           b = document.createElement("b");
-        b.textContent =
-          u[key]?.toLocaleString() ??
-          (key === "retryTokens" && !u.retries ? "0" : tr("未知", "Unknown"));
+        const value = u[key] ?? (key === "retryTokens" && !u.retries ? 0 : null);
+        b.textContent = value?.toLocaleString() ?? "—";
+        if (value === null) {
+          b.className = "unknown";
+          b.title = tr("服务未上报此项用量", "Not reported by the provider");
+          b.setAttribute("aria-label", b.title);
+        }
         box.append(title, b);
-        el.append(box);
+        const primary = ["requests", "reused", "promptTokens", "completionTokens"].includes(key);
+        (primary ? el : $("moreMetrics")).append(box);
       }
       $("note").textContent =
         tr("用量上报 ", "Usage reported ") +
@@ -1212,7 +1172,21 @@
         : s === "pausing"
           ? tr("正在暂停（等待在途请求返回）", "Pausing (finishing in-flight requests)")
           : labels[s] || s;
-      $("fraction").textContent = r.done + " / " + r.total;
+      const selected = $("history").selectedOptions[0];
+      if (selected?.value === job) {
+        const label = jobLabel(selected, r);
+        if (selected.text !== label) selected.text = label;
+      }
+      $("mode").textContent = r.running ? tr("用于新任务", "For new tasks") : "";
+      $("jobDetails").hidden = false;
+      $("state").dataset.tone = firstSetup || ["review", "failed", "compile_failed", "paused", "interrupted"].includes(s)
+        ? "warning" : s === "stopped" ? "idle" : "active";
+      const percent = r.total ? Math.floor(100 * r.done / r.total) : 0;
+      $("percent").textContent = r.total ? (r.done && !percent ? "<1" : percent) + "%" : "";
+      const language = Array.from($("target").options).find((o) => o.value === r.target);
+      const provider = Array.from($("preset").options).find((o) => o.value === r.model);
+      $("service").textContent = (provider?.text || r.model) + " → " + (language?.text || r.target);
+      $("fraction").textContent = r.done + " / " + r.total + tr(" 段", " passages");
       $("bar").max = Math.max(1, r.total);
       $("bar").value = r.done;
       $("info").textContent =
@@ -1344,6 +1318,13 @@
       $("files").replaceChildren();
       for (const [k, n] of Object.entries({
         pdf: tr("下载 PDF", "Download PDF"),
+        LR_dual: tr("左右对照", "Side by side"),
+        TB_dual: tr("交替对照", "Alternating pages"),
+        "mono-cut": tr("单栏译文", "Single-column translation"),
+        "dual-cut": tr("单栏对照", "Single-column dual"),
+        compare: tr("左右拼接", "Comparison"),
+        "crop-compare": tr("单栏拼接", "Column comparison"),
+        bilingual: tr("段落对照", "Parallel paragraphs"),
         zip: tr("LaTeX 工程", "LaTeX project"),
         markdown: tr("双语 Markdown", "Bilingual Markdown"),
       })) {

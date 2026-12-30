@@ -45,6 +45,28 @@ class JobLifecycleTest(unittest.TestCase):
         self.previous = self.output / 'paper.cut.pdf'
         self.previous.write_bytes(b'previous result')
 
+    def test_successful_omni_poll_is_quiet_in_both_access_logs(self):
+        for action in ("result", "history", "status"):
+            path = "/api/omni-paper/" + action
+            self.translator.app.add_url_rule(path, "omni_" + action, lambda: "", methods=["POST"])
+        with patch.object(server.logger, "info") as log, \
+                patch.object(server.WSGIRequestHandler, "log_request") as access:
+            for action in ("result", "history", "status"):
+                path = "/api/omni-paper/" + action
+                self.assertEqual(self.client.post(path).status_code, 200)
+                handler = object.__new__(server._QuietAccessHandler)
+                handler.path = path + "?test=1"
+                handler.log_request(200)
+            log.assert_not_called()
+            access.assert_not_called()
+            self.assertEqual(self.client.get(path).status_code, 405)
+            handler.log_request(405)
+            log.assert_called_once()
+            access.assert_called_once()
+            handler.path = "/api/omni-paper/translate"
+            handler.log_request(202)
+            self.assertEqual(access.call_count, 2)
+
     def cancel_during(self, obj, method):
         entered = threading.Event()
         release = threading.Event()

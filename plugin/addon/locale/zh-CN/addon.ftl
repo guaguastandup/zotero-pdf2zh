@@ -420,7 +420,8 @@ pool-server-required = 请更新本机 Server，或关闭免费池的可选服�
 
 prefs-menu-omni = 用 OmniPaper 翻译 arXiv 论文
 
-omni-auto = 自动
+omni-choose-service = 请选择翻译服务
+omni-auto = 跟随 pdf2zh_next
 
 omni-only = OmniPaper 仅支持翻译论文。请选中论文条目或 PDF 附件。
 
@@ -499,7 +500,7 @@ omni-pdf-only = 该工程只有嵌入的 PDF，没有可翻译的 LaTeX 正文�
 omni-plain-tex = 该早期论文使用 Plain TeX（非 LaTeX），请改用 pdf2zh_next 直接翻译 PDF。
 omni-fallback-pdf2zh = 是否立即改用 pdf2zh_next 直接翻译本条目的本地 PDF 附件？
 omni-no-arxiv = 未检测到该条目的 arXiv 编号（OmniPaper 用于编译 arXiv LaTeX 源码）。
-omni-bilingual-fallback = 左右对照使用 pdf2zh_next。要继续吗？如需上下逐段对照，请在 OmniPaper 中勾选「段落双语对照」后选择翻译。
+omni-bilingual-fallback = 此操作将使用 pdf2zh_next 处理 PDF。继续吗？
 omni-transport = 缺少 httpx。请关闭旧窗口，通过新版 Start-Server 重启后继续原任务。
 
 prefs-menu-quick-config = 快速翻译配置…
@@ -573,3 +574,8 @@ engine-LAYOUT_MODEL-title = 本地版面模型加载或推理失败。
 engine-LAYOUT_MODEL-hint = 请提供 Server 日志中 [layout] 的检查阶段和退出码。
 engine-LAYOUT_TIMEOUT-title = 本地版面分析自检超时。
 engine-LAYOUT_TIMEOUT-hint = 请提供 Server 日志中 [layout] 的检查阶段和退出码。
+omni-cache-confirm = 清除所选任务的段落缓存？已导出的文件会保留。
+omni-cache-cleared = 已清除。
+omni-cache-count = 共 { $count } 条段落缓存
+omni-cache-error = 无法管理缓存，请检查本机 Server 后重试。
+omni-update-outputs = 当前 Server 不支持所选输出格式，请同步更新插件和 Server。

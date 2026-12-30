@@ -9,11 +9,10 @@ import {
 } from "./llmApiManager";
 import axios from "axios";
 import {
-    OMNI_URL,
+    findOmniPair,
     omniApi,
     excludedOmniService,
-    omniFree,
-    omniLabel,
+    omniServiceOptions,
     omniBase,
     omniService,
     type OmniPair,
@@ -133,6 +132,7 @@ function bindPrefEvents() {
     if (!window) return;
     const doc = window.document;
     if (!doc) return;
+    bindOmniCache(doc, window);
     renderPrefsShortcut = undefined;
     const shortcutInput = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-quickConfigShortcut`,
@@ -1108,48 +1108,121 @@ async function previewComponents(win: Window) {
     }
 }
 
+function bindOmniCache(doc: Document, win: Window) {
+    const refresh = doc.getElementById(
+        "omni-cache-refresh",
+    ) as HTMLButtonElement | null;
+    const clear = doc.getElementById(
+        "omni-cache-clear",
+    ) as HTMLButtonElement | null;
+    const jobs = doc.getElementById(
+        "omni-cache-jobs",
+    ) as HTMLSelectElement | null;
+    const status = doc.getElementById("omni-cache-status");
+    if (!refresh || !clear || !jobs || !status) return;
+    const load = async (job?: string) => {
+        refresh.disabled = jobs.disabled = clear.disabled = true;
+        status.textContent = "";
+        try {
+            const pair = await findOmniPair(
+                resolveUserHomeCandidates((_globalThis as any).omniHome),
+                async (home, file) =>
+                    (await IOUtils.readJSON(
+                        PathUtils.join(home, ".zotero-pdf2zh", file),
+                    )) as OmniPair,
+            );
+            if (!pair) throw new Error("offline");
+            const host = Zotero.getMainWindow() as unknown as typeof globalThis;
+            const request = async (action: string, data?: object) => {
+                const cancel = new host.AbortController();
+                const timeout = host.setTimeout(() => cancel.abort(), 10000);
+                try {
+                    const response = await host.fetch(
+                        omniBase(pair) + "/api/omni-paper/" + action,
+                        {
+                            method: data ? "POST" : "GET",
+                            redirect: "error",
+                            credentials: "omit",
+                            cache: "no-store",
+                            signal: cancel.signal,
+                            headers: {
+                                "X-Omni-Client": "zotero-pdf2zh",
+                                "X-Omni-Session": pair.token,
+                                "Content-Type": "application/json",
+                            },
+                            body: data ? JSON.stringify(data) : undefined,
+                        },
+                    );
+                    if (!response.ok) throw new Error("request");
+                    return (await response.json()) as unknown as {
+                        proof?: string;
+                        jobs: {
+                            state: string;
+                            job: string;
+                            name: string;
+                            target: string;
+                            model: string;
+                        }[];
+                        cache: { entries: number };
+                    };
+                } finally {
+                    host.clearTimeout(timeout);
+                }
+            };
+            if ((await request("session")).proof !== pair.proof)
+                throw new Error("session");
+            const result = job
+                ? await request("clear", { job })
+                : await request("history", {});
+            if (!job) {
+                jobs.replaceChildren();
+                for (const row of result.jobs) {
+                    if (
+                        !["complete", "sample"].includes(row.state) ||
+                        !/^[a-f0-9]{40}$/.test(row.job)
+                    )
+                        continue;
+                    const option = doc.createElementNS(
+                        "http://www.w3.org/1999/xhtml",
+                        "option",
+                    );
+                    option.setAttribute("value", row.job);
+                    option.textContent = [
+                        row.name,
+                        row.target,
+                        row.model,
+                        row.job.slice(0, 8),
+                    ].join(" · ");
+                    jobs.appendChild(option);
+                }
+            }
+            jobs.disabled = clear.disabled = !jobs.value;
+            status.textContent =
+                (job ? getString("omni-cache-cleared") + " " : "") +
+                getString("omni-cache-count", {
+                    args: { count: result.cache.entries },
+                });
+        } catch {
+            status.textContent = getString("omni-cache-error");
+        } finally {
+            refresh.disabled = false;
+        }
+    };
+    refresh.onclick = () => void load();
+    clear.onclick = () => {
+        if (jobs.value && win.confirm(getString("omni-cache-confirm")))
+            void load(jobs.value);
+    };
+}
+
 function renderOmniServices(doc: Document | undefined) {
     const select = doc?.getElementById(
         "omni-service",
     ) as HTMLSelectElement | null;
     if (!doc || !select) return;
-    const link = doc.getElementById("omni-workbench");
-    if (link)
-        link.onclick = async () => {
-            let url = OMNI_URL;
-            for (const home of resolveUserHomeCandidates(
-                (_globalThis as any).omniHome,
-            )) {
-                try {
-                    const filename = PathUtils.join(
-                        home,
-                        ".zotero-pdf2zh",
-                        "omni-active.json",
-                    );
-                    url = omniBase(
-                        (await IOUtils.readJSON(filename)) as OmniPair,
-                    );
-                    break;
-                } catch {
-                    /* Try next candidate or legacy standalone server */
-                }
-            }
-            Zotero.launchURL(url + "/paper");
-        };
     const apis = Array.from(addon.data.llmApis?.map.values() || []);
     const current = String(getPref("omniService") || "");
-    const preferred =
-        getPref("engine") === "wenyi"
-            ? [
-                  "deepseek",
-                  String(getPref("next_service") || ""),
-                  String(getPref("service") || ""),
-              ]
-            : [
-                  String(getPref("next_service") || ""),
-                  String(getPref("service") || ""),
-              ];
-    const auto = omniService(apis, "", preferred);
+    const preferred = [String(getPref("next_service") || "")];
     select.replaceChildren();
     const add = (key: string, label: string) => {
         const option = doc.createElementNS(
@@ -1160,24 +1233,18 @@ function renderOmniServices(doc: Document | undefined) {
         option.textContent = label;
         select.appendChild(option);
     };
-    const label = omniLabel;
-    add("", getString("omni-auto") + (auto ? " · " + label(auto) : " —"));
-    add("hymt-local", getString("omni-local"));
-    for (const [key, name] of omniFree) add(key, name);
-    add("claudecode", "Claude Code");
-    for (const api of apis)
-        if (
-            !omniFree.has(api.service) &&
-            !["hymt-local", "claudecode"].includes(api.service) &&
-            omniApi(api)
-        )
-            add(api.service, label(api));
+    const choices = omniServiceOptions(
+        apis,
+        getString("omni-auto"),
+        getString("omni-local"),
+        preferred,
+        getString("omni-choose-service"),
+    );
+    for (const [key, name] of choices) add(key, name);
     if (
         current &&
         !excludedOmniService(current) &&
-        !omniFree.has(current) &&
-        !["hymt-local", "claudecode"].includes(current) &&
-        !apis.some((api) => api.service === current && omniApi(api))
+        !choices.some(([key]) => key === current)
     )
         add(current, "⚠ " + current);
     select.value = current;
@@ -1208,14 +1275,17 @@ function updateServiceConfigHint() {
             ? omniService(
                   Array.from(addon.data.llmApis?.map.values() || []),
                   String(getPref("omniService") || ""),
-                  [
-                      String(getPref("next_service") || ""),
-                      String(getPref("service") || ""),
-                  ],
+                  [String(getPref("next_service") || "")],
               )
             : undefined;
     const omniLocal =
         engine === "omni_paper" && resolvedOmni?.service === "hymt-local";
+    const provider = resolvedOmni ? omniApi(resolvedOmni)?.provider : undefined;
+    const streamRow = doc?.getElementById("omni-stream-row");
+    if (streamRow) streamRow.hidden = !resolvedOmni || !!provider;
+    const poolRow = doc?.getElementById("pdf2zh-pool-row");
+    if (poolRow)
+        poolRow.hidden = engine === "omni_paper" && provider === "pdf2zh_next";
     // Hide ineffective controls without changing preferences used by other services.
     const local = engine === "pdf2zh_next" && service === "hymt-local";
     for (const id of [
@@ -1228,7 +1298,9 @@ function updateServiceConfigHint() {
         );
         if (row)
             row.style.display =
-                local || (engine !== "pdf2zh_next" && id !== "next-rate-row")
+                local ||
+                omniLocal ||
+                (engine !== "pdf2zh_next" && id !== "next-rate-row")
                     ? "none"
                     : "";
     }
@@ -1276,14 +1348,16 @@ function updateServiceConfigHint() {
         "xinference",
         "claudecode",
     ].includes(service.toLowerCase());
-    hint.style.display =
-        engine === "omni_paper"
-            ? resolvedOmni
+    if (engine === "omni_paper") {
+        const route = String(getPref("omniService") || service);
+        hint.style.display =
+            !route || excludedOmniService(route) || resolvedOmni
                 ? "none"
-                : "block"
-            : !service || noKey || configured?.apiKey?.trim()
-              ? "none"
-              : "block";
+                : "block";
+    } else {
+        hint.style.display =
+            !service || noKey || configured?.apiKey?.trim() ? "none" : "block";
+    }
 }
 
 function refreshServiceOptions() {
@@ -1681,7 +1755,8 @@ export function refreshOpenPrefsPane(): boolean {
     for (const [suffix, checked] of [
         ["mono", isBoolTrue(getPref("mono"))],
         ["mono-open", monoOpen],
-        ["omni-mono-open", monoOpen],
+        ["bilingual-open", isBoolTrue(getPref("bilingual-open"))],
+        ["omniBilingual", isBoolTrue(getPref("omniBilingual"))],
         ["wenyi-mono-open", monoOpen],
         ["dual", isBoolTrue(getPref("dual"))],
         ["dual-open", dualOpen],
@@ -1734,7 +1809,10 @@ function handleEngineChange(engine: string) {
         "omni-config": engine === "omni_paper",
         "glossary-csv-config":
             engine === "pdf2zh_next" || engine === "omni_paper",
-        "legacy-pdf-config": engine !== "wenyi" && engine !== "omni_paper",
+        "skip-pages-config": engine === "pdf2zh" || engine === "pdf2zh_next",
+        "request-rate-config":
+            engine === "pdf2zh_next" || engine === "omni_paper",
+        "legacy-pdf-config": engine !== "wenyi",
     })) {
         for (const element of window.document.querySelectorAll(
             `.${className}`,

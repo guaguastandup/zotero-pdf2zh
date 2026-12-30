@@ -83,6 +83,12 @@ declare namespace _ZoteroTypes {
       "dialog-service": string;
       "dialog-serviceSelect": string;
       "mathCompatibility": boolean;
+      "bilingual-open": boolean;
+      "omniTimeout": number;
+      "omniRetries": number;
+      "omniRpm": number;
+      "omniTpm": number;
+      "omniStream": boolean;
     };
   }
 }

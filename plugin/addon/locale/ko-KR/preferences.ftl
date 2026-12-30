@@ -160,6 +160,7 @@ pref-hymt-rate-note = 기본 QPS는 10입니다. Pool Size를 0으로 설정하�
 
 pref-changelog = 변경 내역 및 Server 업데이트
 pref-update-both = 플러그인을 업데이트해도 Server는 자동으로 업데이트되지 않습니다. 번역이 끝나면 둘 다 업데이트하세요.
+pref-changes-443 = 4.4.3 · OmniPaper에서 여러 형식의 PDF를 한 번에 생성할 수 있습니다. Zotero에서 요청 설정과 캐시를 관리하세요. Server도 업데이트해 주세요.
 pref-changes-442 = 4.4.2 · 무료 서비스와 다국어 조판 추가. 중국어 기본 글꼴은 명조체입니다. TeX 준비와 Windows 진단을 개선했습니다.
 pref-changes-441 = 4.4.1 · pdf2zh_next에서 LaTeX 소스가 있는 arXiv 논문에 OmniPaper를 우선 사용할 수 있습니다. 기본값은 꺼짐입니다.
 pref-changes-440 = 4.4.0 · OmniPaper에서 arXiv 조판과 문단별 대역을 지원합니다. Server도 업데이트하세요.
@@ -172,7 +173,14 @@ pref-all-releases = 전체 변경 내역
 
 pref-omni-service = OmniPaper 번역 서비스
 
-pref-omni-workbench = 요청 설정, 작업 및 캐시
+pref-omni-requests = 요청 및 캐시
+pref-omni-timeout = 시간 제한(초)
+pref-omni-retries = 재시도 횟수
+pref-omni-rpm = RPM (0은 무제한)
+pref-omni-tpm = TPM (0은 무제한)
+pref-omni-stream = 스트리밍 응답
+pref-omni-refresh = 캐시 보기
+pref-omni-clear = 선택한 캐시 삭제
 pref-quick-shortcut-label = 빠른 설정 단축키
 pref-quick-shortcut-reset = 기본값 복원
 pref-quick-shortcut-clear = 비활성화

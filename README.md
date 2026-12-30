@@ -23,7 +23,7 @@
 
 📝 **Other Languages:** [English](./i18n/README.en.md) | [日本語](./i18n/README.ja.md) | [한국어](./i18n/README.ko.md) | [Italiano](./i18n/README.it.md) | [Français](./i18n/README.fr.md)
 
-**4.4.2 为 [OmniPaper](#omnipaper) 增加免费翻译服务和多语言排版，改进 TeX 宏包安装和 Windows 环境自检。请[同时更新插件与 Server](#update)。**
+**4.4.3 支持 [OmniPaper](#omnipaper) 一次生成多种 PDF，并可直接在 Zotero 中设置请求参数、管理缓存。请[同时更新插件与 Server](#update)。**
 
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
 
@@ -154,13 +154,15 @@ OmniPaper 从 arXiv 获取论文的 LaTeX 源码，翻译后重新编译成 PDF�
 
 在 **pdf2zh_next** 设置中可勾选「arXiv 论文有 LaTeX 源码时优先使用 OmniPaper」。默认关闭。开启后逐篇判断，找不到可用源码或当前翻译服务不兼容时，仍用 pdf2zh_next。
 
-1. 在 **设置 → PDF2zh** 中选择 **OmniPaper**。可直接选 Hybrid Free、Bing、哔哩哔哩等免费服务，也可复用已配置的翻译服务。需要上下对照时，勾选「段落双语对照」。
+1. 在 **设置 → PDF2zh** 中选择 **OmniPaper**。可直接选 Hybrid Free、Bing、哔哩哔哩等免费服务，也可复用已配置的翻译服务。模型以「LLM API 配置」中激活的配置为准。
 2. 右键论文条目或附件，选择「用 OmniPaper 翻译 arXiv 论文」。未识别到论文时，可输入 arXiv 编号或链接。
 3. 首次使用会优先检测本机 TeX。若未安装，按任务面板提示安装 TinyTeX 即可，无需另装 Docker。Linux 还需安装 `bubblewrap`。
 
 中文正文默认使用宋体，可在插件设置中切换为黑体或霞鹜文楷。日文和韩文自动匹配字体。
 
-默认生成单语译文。开启段落双语后，每段原文下方紧跟译文，标题、图片和图注只保留一份。译文会自动添加到原条目下。
+勾选「段落双语对照」后，每段原文下方紧跟译文，标题、图片和图注只保留一份。
+
+在「默认生成文件」中可同时勾选 Mono、Dual、单栏、拼接和段落对照。所选文件会一并添加到原条目下。请配套更新插件和 Server。
 
 如果翻译已完成但 PDF 排版失败，修复环境后点「仅重试排版」，无需再次调用翻译模型。
 

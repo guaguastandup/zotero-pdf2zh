@@ -4,6 +4,8 @@ import {
     arxivCandidates,
     omniApi,
     omniService,
+    omniServiceOptions,
+    omniOutput,
     translateArxiv,
     omniTarget,
 } from "../src/modules/omniPaper.ts";
@@ -72,6 +74,66 @@ const opts = {
     choose: () => undefined,
     ignoreCache: false,
 };
+test("Service names stay independent of the active API model", () => {
+    const other = { ...profile, key: "2", model: "another-user-model" };
+    for (const active of [profile, other]) {
+        const apis = [profile, other].map((api) => ({
+            ...api,
+            activate: api === active,
+        }));
+        const options = new Map(
+            omniServiceOptions(apis, "Follow", "Local", ["deepseek"], "Choose"),
+        );
+        assert.equal(options.get("deepseek"), "DeepSeek");
+        assert.equal(options.get(""), "Follow · DeepSeek");
+        assert.equal(options.has("siliconflowfree"), false);
+        assert.equal(options.has("google"), false);
+        for (const selected of ["", "deepseek"])
+            assert.equal(
+                omniApi(omniService(apis, selected, ["deepseek"]))?.model,
+                active.model,
+            );
+    }
+    assert.equal(
+        new Map(
+            omniServiceOptions(
+                [profile],
+                "Follow",
+                "Local",
+                ["siliconflowfree"],
+                "Choose",
+            ),
+        ).get(""),
+        "Choose",
+    );
+    assert.equal(omniService([profile], "", ["google"]), undefined);
+    assert.equal(omniService([profile], "", ["openai", "deepseek"]), undefined);
+});
+
+test("An older Server cannot silently drop Dual or start a partial translation", async (t) => {
+    const pdfOutput = omniOutput({
+        mono: true,
+        dual: true,
+        dualMode: "TB",
+        transFirst: true,
+        omniBilingual: true,
+    });
+    assert.deepEqual(pdfOutput, {
+        kinds: ["mono", "dual", "bilingual"],
+        dualMode: "TB",
+        transFirst: true,
+    });
+    const mock = t.mock.method(globalThis, "fetch", async () =>
+        Response.json({ proof: opts.pair.proof }),
+    );
+    await assert.rejects(
+        translateArxiv({ ...opts, pdfOutput }),
+        /omni-update-outputs/,
+    );
+    assert.equal(mock.mock.calls.length, 1);
+    assert.equal(mock.mock.calls[0].arguments[1]?.method, "GET");
+});
+
 test("Startup retries only session GET and never duplicates preview", async (t) => {
     const calls: string[] = [];
     t.mock.method(
@@ -321,8 +383,9 @@ test("An old format review never opens a modal or resends a model request", asyn
 test("Local Hy-MT3 is opt-in and cannot inherit a cloud key or URL", () => {
     const local = omniService([profile], "hymt-local", []);
     assert.equal(local?.service, "hymt-local");
-    assert.equal(omniService([local!], "", ["hymt-local"]), undefined);
-    assert.equal(omniService([local!, profile], "", ["hymt-local"]), profile);
+    assert.deepEqual(omniService([local!], "", ["hymt-local"]), local);
+    assert.deepEqual(omniService([local!, profile], "", ["hymt-local"]), local);
+    assert.equal(omniService([profile], "", ["missing"]), undefined);
     const api = omniApi({
         ...profile,
         service: "hymt-local",

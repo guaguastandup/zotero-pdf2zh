@@ -6,8 +6,8 @@ import type { LLMApiData } from "./llmApiManager";
 import {
     excludedOmniService,
     omniFree,
-    omniLabel,
-    omniApi,
+    omniServiceOptions,
+    SERVICES_PDF2X,
     omniService,
     omniTarget,
 } from "./omniPaper";
@@ -29,36 +29,6 @@ import {
     wenyiPipelineOptions,
     wenyiPromptGenre,
 } from "./wenyiConfig";
-
-const SERVICES_PDF2X: ReadonlyArray<[string, string]> = [
-    ["siliconflowfree", "SiliconFlow Free"],
-    ["hymt-local", "Hy-MT3 Local"],
-    ["hybrid-free", "Hybrid Free"],
-    ["index-translate", "Bilibili Index-Translate"],
-    ["opencode-go", "OpenCode Go"],
-    ["bing", "Bing"],
-    ["google", "Google"],
-    ["deepseek", "DeepSeek"],
-    ["openai", "OpenAI"],
-    ["gemini", "Gemini"],
-    ["silicon", "SiliconFlow"],
-    ["zhipu", "Zhipu"],
-    ["AliyunDashScope", "AliyunDashScope"],
-    ["qwen-mt", "Qwen-MT"],
-    ["modelscope", "ModelScope"],
-    ["openailiked", "OpenAI-compatible"],
-    ["grok", "Grok"],
-    ["groq", "Groq"],
-    ["ollama", "Ollama"],
-    ["xinference", "XInference"],
-    ["anythingllm", "AnythingLLM"],
-    ["dify", "Dify"],
-    ["deepl", "DeepL"],
-    ["tencent", "Tencent"],
-    ["azure-openai", "Azure OpenAI"],
-    ["azure", "Azure"],
-    ["claudecode", "claudecode"],
-];
 
 const SERVICES_PDF1X: ReadonlyArray<[string, string]> = [
     ["bing", "Bing"],
@@ -402,12 +372,8 @@ export class QuickConfigManager {
         byId("lbl-skip-refs").textContent = t("quick-label-skip-refs");
         byId("lbl-table-text").textContent = t("quick-label-table-text");
         byId("lbl-ignore-cache").textContent = t("quick-label-ignore-cache");
-        byId("lbl-omni-desc").textContent = t("quick-omni-desc");
         byId("lbl-omni-bilingual").textContent = t("quick-omni-bilingual");
         byId("lbl-omni-open").textContent = t("quick-label-open");
-        byId("lbl-omni-ignore-cache").textContent = t(
-            "quick-label-ignore-cache",
-        );
         byId("lbl-wenyi-genre").textContent = t("quick-label-wenyi-genre");
         byId("opt-wenyi-academic").textContent = t("quick-wenyi-academic");
         byId("opt-wenyi-literary").textContent = t("quick-wenyi-literary");
@@ -446,9 +412,6 @@ export class QuickConfigManager {
         const ignoreCacheEl = byId<HTMLInputElement>("qc-ignore-cache");
         const omniBilingualEl = byId<HTMLInputElement>("qc-omni-bilingual");
         const omniOpenEl = byId<HTMLInputElement>("qc-omni-open");
-        const omniIgnoreCacheEl = byId<HTMLInputElement>(
-            "qc-omni-ignore-cache",
-        );
         const wenyiGenreEl = byId<HTMLSelectElement>("qc-wenyi-genre");
         const wenyiMonoEl = byId<HTMLInputElement>("qc-wenyi-mono");
         const wenyiMonoOpenEl = byId<HTMLInputElement>("qc-wenyi-mono-open");
@@ -570,29 +533,13 @@ export class QuickConfigManager {
                 serviceEl.disabled = true;
             } else if (engine === "omni_paper") {
                 serviceEl.disabled = false;
-                const auto = omniService(apis, "", [
-                    draftServices.pdf2zh_next,
-                    draftServices.pdf2zh,
-                ]);
-                const opts: Array<[string, string]> = [
-                    [
-                        "",
-                        t("omni-auto") +
-                            (auto ? ` · ${omniLabel(auto)}` : " —"),
-                    ],
-                    ["hymt-local", t("omni-local")],
-                    ...Array.from(omniFree),
-                    ["claudecode", "Claude Code"],
-                ];
-                for (const api of apis) {
-                    if (
-                        !omniFree.has(api.service) &&
-                        !["hymt-local", "claudecode"].includes(api.service) &&
-                        omniApi(api)
-                    ) {
-                        opts.push([api.service, omniLabel(api)]);
-                    }
-                }
+                const opts = omniServiceOptions(
+                    apis,
+                    t("omni-auto"),
+                    t("omni-local"),
+                    [draftServices.pdf2zh_next],
+                    t("omni-choose-service"),
+                );
                 populateSelect(serviceEl, opts, draftServices.omni_paper);
             } else {
                 serviceEl.disabled = false;
@@ -623,7 +570,6 @@ export class QuickConfigManager {
             if (engine === "omni_paper") {
                 const resolved = omniService(apis, draftServices.omni_paper, [
                     draftServices.pdf2zh_next,
-                    draftServices.pdf2zh,
                 ]);
                 if (resolved) {
                     statusBox.setAttribute("data-state", "ok");
@@ -632,11 +578,20 @@ export class QuickConfigManager {
                         omniFree.has(resolved.service)
                             ? t("quick-status-nokey")
                             : t("quick-status-ready", {
-                                  model: omniLabel(resolved),
+                                  model:
+                                      resolved.service === "tencent"
+                                          ? "Tencent"
+                                          : resolved.model || resolved.service,
                               });
                 } else {
                     statusBox.setAttribute("data-state", "warn");
-                    statusText.textContent = t("quick-status-missing");
+                    const route =
+                        draftServices.omni_paper || draftServices.pdf2zh_next;
+                    statusText.textContent = t(
+                        !route || excludedOmniService(route)
+                            ? "omni-choose-service"
+                            : "quick-status-missing",
+                    );
                 }
             } else {
                 const svc =
@@ -697,9 +652,11 @@ export class QuickConfigManager {
 
         const syncEngineCards = () => {
             const engine = engineEl.value;
-            byId("qc-options-pdf").hidden =
-                engine === "omni_paper" || engine === "wenyi";
-            byId("qc-next-extras").hidden = engine !== "pdf2zh_next";
+            byId("qc-options-pdf").hidden = engine === "wenyi";
+            byId("qc-next-extras").hidden =
+                engine !== "pdf2zh_next" && engine !== "omni_paper";
+            byId("qc-refs-row").hidden = engine !== "pdf2zh_next";
+            byId("qc-table-row").hidden = engine !== "pdf2zh_next";
             byId("qc-options-omni").hidden = engine !== "omni_paper";
             byId("qc-options-wenyi").hidden = engine !== "wenyi";
             refreshServiceAndStatus();
@@ -741,8 +698,7 @@ export class QuickConfigManager {
         ignoreCacheEl.checked = getPref("ignoreCache") === true;
 
         omniBilingualEl.checked = getPref("omniBilingual") === true;
-        omniOpenEl.checked = isTrue(getPref("mono-open"));
-        omniIgnoreCacheEl.checked = getPref("ignoreCache") === true;
+        omniOpenEl.checked = isTrue(getPref("bilingual-open"));
 
         wenyiGenreEl.value = wenyiPromptGenre(getPref);
         const wenyiOut = wenyiExportOptions(getPref);
@@ -775,13 +731,10 @@ export class QuickConfigManager {
 
         // Keep shared checkboxes synced when switching engine tabs inside the popup
         monoOpenEl.addEventListener("change", () => {
-            omniOpenEl.checked = wenyiMonoOpenEl.checked = monoOpenEl.checked;
-        });
-        omniOpenEl.addEventListener("change", () => {
-            monoOpenEl.checked = wenyiMonoOpenEl.checked = omniOpenEl.checked;
+            wenyiMonoOpenEl.checked = monoOpenEl.checked;
         });
         wenyiMonoOpenEl.addEventListener("change", () => {
-            monoOpenEl.checked = omniOpenEl.checked = wenyiMonoOpenEl.checked;
+            monoOpenEl.checked = wenyiMonoOpenEl.checked;
         });
         dualOpenEl.addEventListener("change", () => {
             wenyiDualOpenEl.checked = dualOpenEl.checked;
@@ -789,13 +742,6 @@ export class QuickConfigManager {
         wenyiDualOpenEl.addEventListener("change", () => {
             dualOpenEl.checked = wenyiDualOpenEl.checked;
         });
-        ignoreCacheEl.addEventListener("change", () => {
-            omniIgnoreCacheEl.checked = ignoreCacheEl.checked;
-        });
-        omniIgnoreCacheEl.addEventListener("change", () => {
-            ignoreCacheEl.checked = omniIgnoreCacheEl.checked;
-        });
-
         engineEl.addEventListener("change", () => {
             syncEngineCards();
         });
@@ -811,7 +757,10 @@ export class QuickConfigManager {
             const eng = engineEl.value;
             if (
                 validateOutputs &&
-                (eng === "pdf2zh_next" || eng === "pdf2zh") &&
+                (eng === "pdf2zh_next" ||
+                    eng === "pdf2zh" ||
+                    eng === "omni_paper") &&
+                !(eng === "omni_paper" && omniBilingualEl.checked) &&
                 !monoEl.checked &&
                 !dualEl.checked &&
                 !isTrue(getPref("mono-cut")) &&
@@ -847,9 +796,10 @@ export class QuickConfigManager {
 
             if (eng === "omni_paper") {
                 setPref("omniBilingual", omniBilingualEl.checked);
-                setPref("mono-open", omniOpenEl.checked);
-                setPref("ignoreCache", omniIgnoreCacheEl.checked);
-            } else if (eng === "wenyi") {
+                setPref("bilingual-open", omniOpenEl.checked);
+                setPref("ignoreCache", ignoreCacheEl.checked);
+            }
+            if (eng === "wenyi") {
                 setPref("wenyi.prompt_genre", wenyiGenreEl.value);
                 setPref("wenyi.mono", String(wenyiMonoEl.checked));
                 setPref("wenyi.bilingual", String(wenyiDualEl.checked));

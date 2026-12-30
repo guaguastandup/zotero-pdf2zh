@@ -1139,6 +1139,8 @@ def project(paper, completed, lang, *, require_complete=False, preflight=False, 
 \\renewcommand{{\\refname}}{{{ref_lbl}}}
 """
             )
+            if preflight:
+                cjk_block = cascade  # Keep source captions on the original side of Dual.
             # Insert CJK package loading at brace-depth 0 (avoiding stray unclosed '{' at end of preamble).
             depth = 0
             unclosed_at: list[int] = []

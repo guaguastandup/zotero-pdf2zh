@@ -2308,6 +2308,7 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
     Object.assign(prefs, {
         engine: "pdf2zh_next",
         next_service: "openailiked",
+        mono: true,
         targetLang: "zh-CN",
     });
     const parent = {
@@ -2410,6 +2411,7 @@ test("Omni shortcut deduplicates parent and PDF, skips uploads and imports a nat
     assert.equal(prefs.engine, "pdf2zh_next");
     assert.ok(!JSON.stringify(logs).includes("fixture-key"));
     assert.equal(imports[0].type, "mono");
+    prefs.mono = false;
     prefs.omniBilingual = true;
     await helper.processWorker("translate", true);
     assert.equal(imports[1].type, "bilingual");
@@ -2652,6 +2654,7 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
         targetLang: "zh-CN",
         mono: false,
         dual: false,
+        omniBilingual: true,
         noMono: true,
     });
     selectedItems.splice(0, selectedItems.length, nonArxivParent as any);
@@ -2763,7 +2766,7 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     assert.deepEqual(alerts, ["omni-target"]);
     alerts.length = 0;
 
-    // Wenyi user with multiple active profiles (deepseek + zhipu) right-clicking "Translate arXiv paper with OmniPaper" auto-picks deepseek
+    // Wenyi user with multiple active profiles (deepseek + zhipu) right-clicking "Translate arXiv paper with OmniPaper" keeps the selected provider
     submittedTasks = [];
     apis.set("ds", {
         key: "ds",
@@ -2784,7 +2787,7 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     Object.assign(prefs, {
         engine: "wenyi",
         omniService: "",
-        next_service: "siliconflowfree",
+        next_service: "zhipu",
         service: "bing",
         targetLang: "zh-CN",
     });
@@ -2810,7 +2813,7 @@ test("OmniPaper coexistence: non-arXiv fallback to pdf2zh_next, crop/bilingual r
     assert.deepEqual(alerts, []);
     assert.equal(submittedTasks.length, 1);
     assert.equal(submittedTasks[0].engine, "omni_paper");
-    assert.equal(submittedTasks[0].omniService, "deepseek");
+    assert.equal(submittedTasks[0].omniService, "zhipu");
     assert.equal(prefs.engine, "wenyi");
 });
 
@@ -2897,7 +2900,11 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
             requests.push(action);
             const data = JSON.parse(String(options.body || "{}"));
             if (action === "session")
-                return Response.json({ proof: pair.proof, nextServices: true });
+                return Response.json({
+                    proof: pair.proof,
+                    nextServices: true,
+                    pdfOutputs: true,
+                });
             if (action === "preview") {
                 assert.deepEqual(data, { arxiv: "1706.03762v3" });
                 if (mode === "timeout") throw new Error("network");
@@ -2919,6 +2926,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
                     assert.equal(data.api.service, "hybrid-free");
                 } else assert.equal(data.api.apiKey, "openailiked");
                 assert.equal(data.bilingual, true);
+                assert.deepEqual(data.pdfOutput.kinds, ["mono", "bilingual"]);
                 job = data.job;
                 if (mode === "rejected")
                     return Response.json({ error: "api" }, { status: 422 });
@@ -2932,9 +2940,16 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
                     state: "complete",
                     done: 12,
                     total: 12,
-                    bilingual: true,
+                    pdfOutput: {
+                        kinds: ["mono", "bilingual"],
+                        dualMode: "LR",
+                        transFirst: false,
+                    },
+                    bilingual: false,
                     issues: {},
                     files: {
+                        bilingual:
+                            "/paper/files/" + "e".repeat(32) + "/bilingual.pdf",
                         pdf:
                             "/paper/files/" +
                             "e".repeat(32) +
@@ -2958,6 +2973,7 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
         "translate",
         "result",
         "translated.pdf",
+        "bilingual.pdf",
     ]);
     requests.length = 0;
     config.next_service = "openailiked";
@@ -3008,10 +3024,12 @@ test("pdf2zh_next prefers verified arXiv source per PDF, without changing the sa
         "translate",
         "result",
         "translated.pdf",
+        "bilingual.pdf",
     ]);
     assert.equal(calls.files, before + 1);
     assert.equal(imports[0].item, parent);
-    assert.equal(imports[0].fileName, "arXiv-1706.03762v3.zh-CN.bilingual.pdf");
+    assert.equal(imports[0].fileName, "arXiv-1706.03762v3.zh-CN.mono.pdf");
+    assert.equal(imports[1].fileName, "arXiv-1706.03762v3.zh-CN.bilingual.pdf");
     assert.equal(prefs.engine, "pdf2zh_next");
     assert.deepEqual(alerts, []);
     selectedItems.pop();

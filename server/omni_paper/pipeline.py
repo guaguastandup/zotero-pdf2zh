@@ -338,6 +338,7 @@ class Engine:
         font="serif",
         bilingual=False,
         allow_pdf_fallback=False,
+        pdf_output=None,
     ):
         with self.lock:
             if self.active:
@@ -369,7 +370,8 @@ class Engine:
                 partialProject=partial_project,
                 allowPdfFallback=allow_pdf_fallback,
                 font=font,
-                bilingual=bilingual,
+                pdfOutput=pdf_output,
+                bilingual=pdf_output["kinds"] == ["bilingual"] if pdf_output else bilingual,
                 slotVersion=paper.slot_version,
                 profile=identity(api, source, target, terms),
                 parameters=parameters(api.get("extraData", {})),
@@ -464,7 +466,8 @@ class Engine:
                 packageIssue=None,
                 revision=revision + 1,
                 font=(cfg or {}).get("font", state.get("font", "serif")),
-                bilingual=(cfg or {}).get("bilingual", state.get("bilingual", False)),
+                bilingual=(state["bilingual"] if state.get("pdfOutput") else
+                           (cfg or {}).get("bilingual", state.get("bilingual", False))),
                 state="queued",
                 error=None,
                 run=usage(),
@@ -473,7 +476,7 @@ class Engine:
             self.store.save(state)
             self.active, self.signal, self.fault = job, None, None
 
-    def run(self, job, api, publish, progress=None, cancel=lambda: None):
+    def run(self, job, api, publish, progress=None, cancel=lambda: None, *, render_outputs=None):
         state = None
         try:
             state = self.store.get(job)
@@ -524,11 +527,15 @@ class Engine:
                 and not (state.get("preflightPassed") and state["done"] > 0)
             )
             self.store.save(state)
+            plan = state.get("pdfOutput")
+            kinds = set(plan["kinds"]) if plan else set()
+            needs_original = bool(kinds & {"dual", "dual-cut", "compare", "crop-compare"})
+            original = None
             if state["preflight"]:
                 log.info("task=%s checking original LaTeX before model requests", job[:8])
                 try:
                     check()
-                    _, files, _, chosen_engine = _typeset_with_fallback(
+                    _, files, original, chosen_engine = _typeset_with_fallback(
                         paper,
                         [],
                         state["target"],
@@ -539,6 +546,8 @@ class Engine:
                         preferred_engine=state.get("texEngine", "xelatex"),
                     )
                     del files
+                    if not needs_original:
+                        original = None
                     check()
                     state["preflightPassed"] = True
                     state["texEngine"] = chosen_engine
@@ -605,8 +614,32 @@ class Engine:
                         preferred_engine=preferred_eng,
                     )
                     result["main"] = main
-                    result["pdf"] = pdf_bytes
                     state["texEngine"] = chosen_engine
+                    if not plan:
+                        result["pdf"] = pdf_bytes
+                    elif state["bilingual"]:
+                        result["bilingual"] = pdf_bytes
+                    else:
+                        if needs_original and original is None:
+                            # A resumed job no longer has its in-memory preflight PDF.
+                            _, _, original, _ = _typeset_with_fallback(
+                                paper, [], state["target"], check, job[:8], preflight=True,
+                                preferred_engine=chosen_engine, font=state.get("font", "serif"),
+                            )
+                        check()
+                        try:
+                            result.update(render_outputs(plan, original, pdf_bytes, check))
+                        except Halt:
+                            raise
+                        except Exception as exc:
+                            log.warning("task=%s export failed: %s", job[:8], type(exc).__name__)
+                            raise RuntimeError("native_export_failed") from exc
+                        if "bilingual" in kinds:
+                            check()
+                            _, _, result["bilingual"], _ = _typeset_with_fallback(
+                                paper, done, state["target"], check, job[:8], require_complete=req_complete,
+                                preferred_engine=chosen_engine, font=state.get("font", "serif"), bilingual=True,
+                            )
                 except (OSError, RuntimeError, TimeoutError) as exc:
                     code = str(exc)
                     log.warning(
@@ -624,7 +657,7 @@ class Engine:
                     check()
                     result["zip"] = project_zip(files)
                     state["files"] = publish(result)
-                    state["state"] = "complete" if "pdf" in result else "compile_failed"
+                    state["state"] = "compile_failed" if state["error"] else "complete"
         except Halt:
             self._recover(state)
             state["state"] = "stopped" if self.signal == "stop" else "paused"

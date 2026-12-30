@@ -24,7 +24,13 @@
     .pdf2zh-advanced-details[open] > summary { margin-bottom: 4px; }
     .pref-notice { display: block; margin: 0 0 2px; text-align: start;
     line-height: 1.6; } .pdf2zh-notice-link { color: LinkText; cursor: pointer;
-    text-decoration: underline; white-space: nowrap; }
+    text-decoration: underline; white-space: nowrap; } .omni-limits { display:
+    grid; grid-template-columns: auto 7em auto 7em; gap: 6px 8px; align-items:
+    center; justify-content: start; margin: 6px 0; } .omni-limits input {
+    min-width: 0; } .omni-cache { display: flex; align-items: center; gap: 6px;
+    margin: 6px 0; } .omni-cache select { flex: 1; min-width: 0; max-width:
+    100%; } @media (max-width: 680px) { .omni-limits { grid-template-columns:
+    auto 8em; } .omni-cache { flex-wrap: wrap; } }
 </html:style>
 
 <groupbox
@@ -75,84 +81,6 @@
             "
             role="status"
         />
-        <!-- 快速配置弹窗快捷键 -->
-        <hbox
-            align="center"
-            flex="1"
-            style="flex-wrap: wrap; margin: 2px 0 2px"
-        >
-            <html:label
-                for="zotero-prefpane-__addonRef__-quickConfigShortcut"
-                data-l10n-id="pref-quick-shortcut-label"
-            />
-            <html:input
-                id="zotero-prefpane-__addonRef__-quickConfigShortcut"
-                type="text"
-                readonly="readonly"
-                style="
-                    width: 140px;
-                    text-align: center;
-                    cursor: pointer;
-                    font-weight: 600;
-                    margin-left: 8px;
-                "
-            />
-            <html:button
-                id="zotero-prefpane-__addonRef__-quickConfigShortcut-reset"
-                type="button"
-                data-l10n-id="pref-quick-shortcut-reset"
-                style="margin-left: 8px"
-            />
-            <html:button
-                id="zotero-prefpane-__addonRef__-quickConfigShortcut-clear"
-                type="button"
-                data-l10n-id="pref-quick-shortcut-clear"
-                style="margin-left: 6px"
-            />
-            <html:button
-                id="zotero-prefpane-__addonRef__-openQuickConfig"
-                type="button"
-                data-l10n-id="pref-open-quick-config"
-                style="margin-left: 8px"
-            />
-        </hbox>
-        <html:p
-            class="pref-note"
-            style="margin-left: 0"
-            data-l10n-id="pref-quick-shortcut-note"
-        />
-        <html:details
-            class="pdf2zh-advanced-details"
-            id="zotero-prefpane-__addonRef__-changelog"
-        >
-            <html:summary data-l10n-id="pref-changelog" />
-            <html:p class="pref-notice" data-l10n-id="pref-update-both" />
-            <html:ul
-                style="
-                    margin: 6px 0;
-                    padding-inline-start: 20px;
-                    line-height: 1.6;
-                "
-            >
-                <html:li data-l10n-id="pref-changes-442" />
-                <html:li data-l10n-id="pref-changes-441" />
-                <html:li data-l10n-id="pref-changes-440" />
-                <html:li data-l10n-id="pref-changes-436" />
-                <html:li data-l10n-id="pref-changes-435" />
-                <html:li data-l10n-id="pref-changes-434" />
-            </html:ul>
-            <html:a
-                class="pdf2zh-notice-link"
-                href="https://github.com/guaguastandup/zotero-pdf2zh#update"
-                data-l10n-id="pref-upgrade-guide"
-            />
-            <html:a
-                class="pdf2zh-notice-link"
-                style="margin-inline-start: 12px"
-                href="https://github.com/guaguastandup/zotero-pdf2zh/releases"
-                data-l10n-id="pref-all-releases"
-            />
-        </html:details>
         <!-- 设置翻译的目标语言和源语言 -->
         <hbox align="center" flex="1">
             <html:label
@@ -227,8 +155,13 @@
             </hbox>
         </hbox>
         <vbox class="omni-config" style="display: none" flex="1">
-            <html:label for="omni-service" data-l10n-id="pref-omni-service" />
-            <html:select id="omni-service" style="max-width: 100%" />
+            <hbox align="center">
+                <html:label for="omni-service" data-l10n-id="pref-service" />
+                <html:select
+                    id="omni-service"
+                    style="min-width: 180px; max-width: 75%"
+                />
+            </hbox>
             <hbox align="center">
                 <html:label
                     data-l10n-id="pref-omni-font"
@@ -258,36 +191,6 @@
                     </menupopup>
                 </menulist>
             </hbox>
-            <checkbox
-                id="zotero-prefpane-__addonRef__-omniBilingual"
-                preference="extensions.zotero.__addonRef__.omniBilingual"
-                data-l10n-id="pref-omni-bilingual"
-            />
-            <hbox align="center" flex="1" style="margin: 4px 0">
-                <checkbox
-                    id="zotero-prefpane-__addonRef__-omni-mono-open"
-                    preference="extensions.zotero.__addonRef__.mono-open"
-                />
-                <html:label
-                    for="zotero-prefpane-__addonRef__-omni-mono-open"
-                    data-l10n-id="pref-open"
-                />
-            </hbox>
-            <hbox align="center" flex="1" style="margin: 4px 0 8px">
-                <checkbox
-                    id="zotero-prefpane-__addonRef__-omni-ignoreCache"
-                    preference="extensions.zotero.__addonRef__.ignoreCache"
-                />
-                <html:label
-                    for="zotero-prefpane-__addonRef__-omni-ignoreCache"
-                    data-l10n-id="pref-ignoreCache"
-                />
-            </hbox>
-            <html:button
-                id="omni-workbench"
-                type="button"
-                data-l10n-id="pref-omni-workbench"
-            />
         </vbox>
         <!-- 设置翻译服务 -->
         <hbox
@@ -523,7 +426,7 @@
                         style="width: 50px; text-align: center"
                     />
                 </hbox>
-                <hbox class="pdf2x-config" style="display: none">
+                <hbox class="request-rate-config" style="display: none">
                     <hbox align="center">
                         <html:label
                             for="zotero-prefpane-__addonRef__-qps"
@@ -536,7 +439,7 @@
                             style="width: 50px; text-align: center"
                         />
                     </hbox>
-                    <hbox align="center">
+                    <hbox align="center" id="pdf2zh-pool-row">
                         <html:label
                             for="zotero-prefpane-__addonRef__-poolSize"
                             data-l10n-id="pref-poolSize"
@@ -550,7 +453,101 @@
                     </hbox>
                 </hbox>
             </hbox>
-            <hbox class="legacy-pdf-config" align="center" flex="1">
+            <vbox class="omni-config" style="display: none">
+                <html:details class="pdf2zh-advanced-details">
+                    <html:summary data-l10n-id="pref-omni-requests" />
+                    <html:div class="omni-limits">
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-omniTimeout"
+                            data-l10n-id="pref-omni-timeout"
+                        />
+                        <html:input
+                            id="zotero-prefpane-__addonRef__-omniTimeout"
+                            preference="extensions.zotero.__addonRef__.omniTimeout"
+                            type="number"
+                            min="30"
+                            max="1800"
+                        />
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-omniRetries"
+                            data-l10n-id="pref-omni-retries"
+                        />
+                        <html:input
+                            id="zotero-prefpane-__addonRef__-omniRetries"
+                            preference="extensions.zotero.__addonRef__.omniRetries"
+                            type="number"
+                            min="0"
+                            max="6"
+                        />
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-omniRpm"
+                            data-l10n-id="pref-omni-rpm"
+                        />
+                        <html:input
+                            id="zotero-prefpane-__addonRef__-omniRpm"
+                            preference="extensions.zotero.__addonRef__.omniRpm"
+                            type="number"
+                            min="0"
+                            max="1000000"
+                        />
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-omniTpm"
+                            data-l10n-id="pref-omni-tpm"
+                        />
+                        <html:input
+                            id="zotero-prefpane-__addonRef__-omniTpm"
+                            preference="extensions.zotero.__addonRef__.omniTpm"
+                            type="number"
+                            min="0"
+                            max="1000000000"
+                        />
+                    </html:div>
+                    <hbox align="center" id="omni-stream-row">
+                        <checkbox
+                            id="zotero-prefpane-__addonRef__-omniStream"
+                            preference="extensions.zotero.__addonRef__.omniStream"
+                        />
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-omniStream"
+                            data-l10n-id="pref-omni-stream"
+                        />
+                    </hbox>
+                    <hbox align="center">
+                        <checkbox
+                            id="zotero-prefpane-__addonRef__-omni-ignoreCache"
+                            preference="extensions.zotero.__addonRef__.ignoreCache"
+                        />
+                        <html:label
+                            for="zotero-prefpane-__addonRef__-omni-ignoreCache"
+                            data-l10n-id="pref-ignoreCache"
+                        />
+                    </hbox>
+                    <html:div class="omni-cache">
+                        <html:button
+                            id="omni-cache-refresh"
+                            type="button"
+                            data-l10n-id="pref-omni-refresh"
+                        />
+                        <html:select
+                            id="omni-cache-jobs"
+                            disabled="disabled"
+                            aria-labelledby="omni-cache-refresh"
+                        />
+                        <html:button
+                            id="omni-cache-clear"
+                            type="button"
+                            disabled="disabled"
+                            data-l10n-id="pref-omni-clear"
+                        />
+                    </html:div>
+                    <html:div
+                        id="omni-cache-status"
+                        class="pref-note"
+                        role="status"
+                    />
+                </html:details>
+            </vbox>
+            <hbox class="skip-pages-config" align="center" flex="1">
                 <html:label
                     for="zotero-prefpane-__addonRef__-skipLastPages"
                     data-l10n-id="pref-skipLastPages"
@@ -1247,6 +1244,27 @@
                 />
             </hbox>
         </hbox>
+        <vbox class="omni-config" style="display: none">
+            <hbox align="center">
+                <hbox align="center" flex="1">
+                    <checkbox
+                        id="zotero-prefpane-__addonRef__-omniBilingual"
+                        preference="extensions.zotero.__addonRef__.omniBilingual"
+                        data-l10n-id="pref-omni-bilingual"
+                    />
+                </hbox>
+                <hbox align="center" flex="1">
+                    <checkbox
+                        id="zotero-prefpane-__addonRef__-bilingual-open"
+                        preference="extensions.zotero.__addonRef__.bilingual-open"
+                    />
+                    <html:label
+                        for="zotero-prefpane-__addonRef__-bilingual-open"
+                        data-l10n-id="pref-open"
+                    />
+                </hbox>
+            </hbox>
+        </vbox>
         <hbox>
             <hbox align="center" flex="1">
                 <checkbox
@@ -1406,6 +1424,87 @@
             >
         </html:p>
         <html:p class="pref-notice" data-l10n-id="pref-notice-free" />
+    </vbox>
+    <vbox>
+        <!-- 快速配置弹窗快捷键 -->
+        <hbox
+            align="center"
+            flex="1"
+            style="flex-wrap: wrap; margin: 2px 0 2px"
+        >
+            <html:label
+                for="zotero-prefpane-__addonRef__-quickConfigShortcut"
+                data-l10n-id="pref-quick-shortcut-label"
+            />
+            <html:input
+                id="zotero-prefpane-__addonRef__-quickConfigShortcut"
+                type="text"
+                readonly="readonly"
+                style="
+                    width: 140px;
+                    text-align: center;
+                    cursor: pointer;
+                    font-weight: 600;
+                    margin-left: 8px;
+                "
+            />
+            <html:button
+                id="zotero-prefpane-__addonRef__-quickConfigShortcut-reset"
+                type="button"
+                data-l10n-id="pref-quick-shortcut-reset"
+                style="margin-left: 8px"
+            />
+            <html:button
+                id="zotero-prefpane-__addonRef__-quickConfigShortcut-clear"
+                type="button"
+                data-l10n-id="pref-quick-shortcut-clear"
+                style="margin-left: 6px"
+            />
+            <html:button
+                id="zotero-prefpane-__addonRef__-openQuickConfig"
+                type="button"
+                data-l10n-id="pref-open-quick-config"
+                style="margin-left: 8px"
+            />
+        </hbox>
+        <html:p
+            class="pref-note"
+            style="margin-left: 0"
+            data-l10n-id="pref-quick-shortcut-note"
+        />
+        <html:details
+            class="pdf2zh-advanced-details"
+            id="zotero-prefpane-__addonRef__-changelog"
+        >
+            <html:summary data-l10n-id="pref-changelog" />
+            <html:p class="pref-notice" data-l10n-id="pref-update-both" />
+            <html:ul
+                style="
+                    margin: 6px 0;
+                    padding-inline-start: 20px;
+                    line-height: 1.6;
+                "
+            >
+                <html:li data-l10n-id="pref-changes-443" />
+                <html:li data-l10n-id="pref-changes-442" />
+                <html:li data-l10n-id="pref-changes-441" />
+                <html:li data-l10n-id="pref-changes-440" />
+                <html:li data-l10n-id="pref-changes-436" />
+                <html:li data-l10n-id="pref-changes-435" />
+                <html:li data-l10n-id="pref-changes-434" />
+            </html:ul>
+            <html:a
+                class="pdf2zh-notice-link"
+                href="https://github.com/guaguastandup/zotero-pdf2zh#update"
+                data-l10n-id="pref-upgrade-guide"
+            />
+            <html:a
+                class="pdf2zh-notice-link"
+                style="margin-inline-start: 12px"
+                href="https://github.com/guaguastandup/zotero-pdf2zh/releases"
+                data-l10n-id="pref-all-releases"
+            />
+        </html:details>
     </vbox>
 </groupbox>
 

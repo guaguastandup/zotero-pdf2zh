@@ -131,6 +131,54 @@ class LoggingSetupTests(unittest.TestCase):
             root = logging.getLogger("zotero_pdf2zh")
             self.assertEqual(len(root.handlers), 2)
 
+    def test_omni_console_progress_preserves_diagnostics(self):
+        from omni_local import ForwardLog, _PassageProgress
+
+        job = "6a048e4d" * 5
+        with self.close_test_handlers(), redirect_stdout(io.StringIO()) as terminal:
+            terminal.isatty = lambda: True
+            setup_logging(enable_file=False)
+            engine = logging.Logger("test.omni")
+            detail = io.StringIO()
+            engine.addHandler(logging.StreamHandler(detail))
+            engine.addHandler(ForwardLog())
+            progress = _PassageProgress(engine, job)
+            with patch.dict(os.environ, COLUMNS="64"):
+                for n in range(1, 146):
+                    engine.info("task=%s passage=%d HTTP 200 · received=73 chars", job, n)
+                    progress(n, 145, "OmniPaper")
+                    if n == 70:
+                        engine.warning("task=%s passage=71 reason=http http=429", job)
+                engine.info("task=%s typesetting 145 passages", job)
+            out = terminal.getvalue()
+            self.assertEqual(detail.getvalue().count("HTTP 200"), 145)
+            self.assertNotIn("HTTP 200", out)
+            self.assertNotIn(job, out)
+            self.assertIn("OmniPaper [6a048e4d]", out)
+            self.assertIn("100%  145/145", out)
+            self.assertIn("http=429", out)
+            self.assertIn("typesetting", out)
+            self.assertGreaterEqual(out.count("\r"), 5)
+            self.assertEqual(out.count("\n"), 4)
+            self.assertTrue(all(len(line) < 64 for line in out.splitlines() if line.startswith("OmniPaper")))
+
+    def test_omni_redirected_progress_is_sparse_and_debug_opt_in(self):
+        from omni_local import ForwardLog, _PassageProgress
+
+        with self.close_test_handlers(), redirect_stdout(io.StringIO()) as output:
+            setup_logging(enable_file=False)
+            engine = logging.Logger("test.omni")
+            engine.addHandler(ForwardLog())
+            progress = _PassageProgress(engine, "a" * 40)
+            for n in range(1, 1001):
+                progress(n, 1000, "OmniPaper")
+            self.assertEqual(output.getvalue().count("progress="), 5)
+            self.assertIn("progress=1000/1000", output.getvalue())
+            self.assertNotIn("\r", output.getvalue())
+            setup_logging(enable_file=False, level="DEBUG")
+            engine.info("task=%s passage=50 HTTP 200 · received=38 chars", "a" * 40)
+            self.assertIn("passage=50 HTTP 200", output.getvalue())
+
     def test_context_isolation_across_threads(self):
         with tempfile.TemporaryDirectory() as tmp, self.close_test_handlers():
             log_path = setup_logging(log_dir=tmp, level="INFO")

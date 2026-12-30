@@ -995,28 +995,31 @@ test("all 4 engines switch cards, populate dynamic + custom openai-compatible se
     assert.equal(doc.getElementById("qc-service")?.value, "bing");
     selectValue(doc, "qc-service", "my-vllm-cluster");
 
-    // 2. omni_paper: only Omni card visible; offers Automatic, hymt-local, and active omniApi-eligible services
+    // 2. omni_paper: shared PDF outputs and the paragraph option; offers Automatic, hymt-local, and active omniApi-eligible services
     selectValue(doc, "qc-engine", "omni_paper");
-    assert.equal(doc.getElementById("qc-options-pdf")?.hidden, true);
+    assert.equal(doc.getElementById("qc-options-pdf")?.hidden, false);
     assert.equal(doc.getElementById("qc-options-omni")?.hidden, false);
+    assert.equal(doc.getElementById("qc-refs-row")?.hidden, true);
+    assert.equal(doc.getElementById("qc-table-row")?.hidden, true);
     assert.equal(doc.getElementById("qc-options-wenyi")?.hidden, true);
 
     const omniOpts = doc
         .getElementById("qc-service")!
         .options.map((o) => [o.value, o.textContent]);
     assert.deepEqual(
-        omniOpts.map(([v]) => v),
+        omniOpts.map(([id]) => id),
         [
             "",
-            "hymt-local",
-            "hybrid-free",
-            "index-translate",
-            "bing",
-            "claudecode",
+            ...omni.SERVICES_PDF2X.map(([id]) => id).filter(
+                (id) => id !== "google" && id !== "siliconflowfree",
+            ),
             "my-vllm-cluster",
         ],
     );
-    assert.match(omniOpts[0][1], /my-vllm-cluster · Qwen2\.5-72B-Instruct/);
+    assert.equal(omniOpts.find(([id]) => id === "deepseek")?.[1], "DeepSeek");
+    assert.match(omniOpts[0][1], /my-vllm-cluster/);
+    assert.equal(omniOpts.at(-1)?.[1], "my-vllm-cluster");
+    assert.doesNotMatch(JSON.stringify(omniOpts), /Qwen2/);
     selectValue(doc, "qc-service", "hymt-local");
 
     // 3. wenyi: only Wenyi card visible; service locked to DeepSeek
@@ -1114,7 +1117,7 @@ test("live API status pill distinguishes keyless services, active keys, missing 
     assert.equal(statusBox.getAttribute("data-state"), "ok");
     assert.equal(
         statusText.textContent,
-        'quick-status-ready:{"model":"openai · gpt-4.1-mini"}',
+        'quick-status-ready:{"model":"gpt-4.1-mini"}',
     );
 
     // OmniPaper explicit hymt-local -> ok / quick-status-nokey
@@ -1375,14 +1378,11 @@ test("Save only vs Save & translate now, output validation guard, shared checkbo
 
     // Re-enable mono, sync shared checkboxes across cards, change 2.x options, and click "Save only"
     first.doc.getElementById("qc-mono")!.click(); // false -> true
-    first.doc.getElementById("qc-mono-open")!.click(); // syncs omni-open & wenyi-mono-open
-    first.doc.getElementById("qc-ignore-cache")!.click(); // syncs omni-ignore-cache
-    assert.equal(first.doc.getElementById("qc-omni-open")?.checked, true);
+    first.doc.getElementById("qc-mono-open")!.click(); // shares mono, not paragraph output
+    first.doc.getElementById("qc-ignore-cache")!.click();
+    assert.equal(first.doc.getElementById("qc-omni-open")?.checked, false);
     assert.equal(first.doc.getElementById("qc-wenyi-mono-open")?.checked, true);
-    assert.equal(
-        first.doc.getElementById("qc-omni-ignore-cache")?.checked,
-        true,
-    );
+    assert.equal(first.doc.getElementById("qc-ignore-cache")?.checked, true);
 
     first.doc.getElementById("qc-skip-refs")!.click();
     first.doc.getElementById("qc-table-text")!.click();
@@ -2021,7 +2021,7 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     for (const chk of [
         "mono",
         "mono-open",
-        "omni-mono-open",
+        "bilingual-open",
         "wenyi-mono-open",
         "dual",
         "dual-open",
@@ -2226,7 +2226,7 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     selectValue(qc1.doc, "qc-target-lang", "fr");
     qc1.doc.getElementById("qc-omni-bilingual")!.click();
     qc1.doc.getElementById("qc-omni-open")!.click();
-    qc1.doc.getElementById("qc-omni-ignore-cache")!.click();
+    qc1.doc.getElementById("qc-ignore-cache")!.click();
     qc1.doc.getElementById("qc-save")!.click();
 
     assert.equal(prefEngineInput.value, "omni_paper");
@@ -2237,8 +2237,8 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     assert.equal(prefOmniService.value, "hymt-local");
     assert.equal(prefTargetLang.value, "fr");
     assert.equal(prefTargetLangSelect.value, "fr");
-    assert.equal(prefDoc.getElementById(p("omni-mono-open"))?.checked, true);
-    assert.equal(prefDoc.getElementById(p("mono-open"))?.checked, true);
+    assert.equal(prefDoc.getElementById(p("bilingual-open"))?.checked, true);
+    assert.equal(prefDoc.getElementById(p("mono-open"))?.checked, false);
     assert.equal(prefDoc.getElementById(p("omni-ignoreCache"))?.checked, true);
     assert.equal(prefServiceHint.style.display, "none");
 

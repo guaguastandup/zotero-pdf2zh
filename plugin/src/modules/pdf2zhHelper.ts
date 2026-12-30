@@ -35,6 +35,8 @@ import {
     OmniSourceUnavailable,
     arxivCandidates,
     omniApi,
+    omniOutput,
+    findOmniPair,
     omniService,
     omniTarget,
     translateArxiv,
@@ -193,10 +195,11 @@ export class PDF2zhHelperFactory {
             }
             if (config.engine === "omni_paper") {
                 loadLLMApisFromPrefs();
-                const preferred =
-                    getPref("engine") === "wenyi"
-                        ? ["deepseek", config.next_service, config.service]
-                        : [config.next_service, config.service];
+                if (!omniOutput(config).kinds.length)
+                    throw new Error(
+                        getString("operation-error-no-output-selected"),
+                    );
+                const preferred = [config.next_service];
                 const service = omniService(
                     Array.from(addon.data.llmApis.map.values()),
                     String(getPref("omniService") || ""),
@@ -923,21 +926,14 @@ export class PDF2zhHelperFactory {
     private static readonly omniActive = new Set<string>();
     private static async readOmniPair(): Promise<OmniPair> {
         const homes = resolveUserHomeCandidates((_globalThis as any).omniHome);
-        for (const home of homes) {
-            for (const file of ["omni-active.json", "omni-8920.json"]) {
-                try {
-                    const pair = (await IOUtils.readJSON(
-                        PathUtils.join(home, ".zotero-pdf2zh", file),
-                    )) as OmniPair;
-                    if (pair?.token && pair?.proof) {
-                        omniBase(pair);
-                        return pair;
-                    }
-                } catch {
-                    /* legacy local launcher may still be in use */
-                }
-            }
-        }
+        const pair = await findOmniPair(
+            homes,
+            async (home, file) =>
+                (await IOUtils.readJSON(
+                    PathUtils.join(home, ".zotero-pdf2zh", file),
+                )) as OmniPair,
+        );
+        if (pair) return pair;
         throw await this.omniConnectionError();
     }
 
@@ -1091,31 +1087,45 @@ export class PDF2zhHelperFactory {
             const isLocalHy =
                 (api as { provider?: string } | undefined)?.provider ===
                 "hymt-local";
-            const rawHyQps = isLocalHy ? Number(getPref("hymtQps")) : NaN;
-            const rawHyPool = isLocalHy ? Number(getPref("hymtPoolSize")) : NaN;
-            const omniQps =
-                isLocalHy && Number.isSafeInteger(rawHyQps) && rawHyQps > 0
-                    ? Math.min(20, rawHyQps)
-                    : undefined;
-            const omniConcurrency =
-                isLocalHy && Number.isSafeInteger(rawHyPool) && rawHyPool > 0
-                    ? Math.min(20, rawHyPool)
-                    : undefined;
-            let bilingual = config.omniBilingual === true;
-            const bytes = await translateArxiv({
+            const numberPref = (
+                key: string,
+                fallback: number,
+                min: number,
+                max: number,
+            ) => {
+                const value = getPref(key);
+                const n = typeof value === "number" ? value : fallback;
+                if (!Number.isSafeInteger(n) || n < min || n > max)
+                    throw new Error(getString("omni-settings"));
+                return n;
+            };
+            const qps = Math.min(
+                20,
+                Number(isLocalHy ? getPref("hymtQps") : config.qps) || 10,
+            );
+            const pool =
+                Number(isLocalHy ? getPref("hymtPoolSize") : config.poolSize) ||
+                qps;
+            const outputs = await translateArxiv({
                 automatic: !!autoPair,
                 diagnose: () => this.omniConnectionError(config.serverUrl),
-                onOutput: (actual) => {
-                    bilingual = actual;
+                pdfOutput: omniOutput(config),
+                limits: {
+                    timeoutSec: numberPref("omniTimeout", 600, 30, 1800),
+                    retries: numberPref("omniRetries", 2, 0, 6),
+                    rpm: numberPref("omniRpm", 0, 0, 1000000),
+                    tpm: numberPref("omniTpm", 0, 0, 1000000000),
+                    stream: !api?.provider && getPref("omniStream") === true,
                 },
                 font: config.omniFont,
-                bilingual,
+                bilingual: config.omniBilingual,
                 host: Zotero.getMainWindow() as unknown as typeof globalThis,
                 pair,
                 api,
                 glossaryCsv: config.glossaryCsv || undefined,
-                qps: omniQps,
-                concurrency: omniConcurrency,
+                qps,
+                concurrency:
+                    api?.provider === "pdf2zh_next" ? 1 : Math.min(20, pool),
                 previous: String(getPref(pref) || ""),
                 retry: config.omniRetry,
                 offer: !JobProgressPopup.shouldShow()
@@ -1261,36 +1271,37 @@ export class PDF2zhHelperFactory {
                     return root;
                 },
             });
-            if (!bytes) {
+            if (!outputs) {
                 report({ phase: "file-cancelled", detail: saved, omniAction });
                 return "cancelled" as const;
             }
             report({ phase: "importing" });
             const reader = new ReaderReport();
-            const outputType = bilingual ? PDFType.BILINGUAL : PDFType.MONO;
-            fileName = fileName.replace(
-                /\.(?:mono|bilingual)\.pdf$/i,
-                "." + outputType + ".pdf",
-            );
-            validatePDFBytes(bytes, fileName);
-            const filePath = await this.writeTempPdf(bytes);
-            try {
-                const attached = await this.addAttachment({
-                    item,
-                    fileName,
-                    filePath,
-                    service,
-                    type: outputType,
-                    options: this.getPDFOptions(outputType),
-                    reader,
-                    attachKeys: new Set(),
-                });
-                if (!attached)
-                    throw new Error(
-                        getString("operation-error-import-no-item"),
-                    );
-            } finally {
-                await IOUtils.remove(filePath).catch(() => {});
+            const attachKeys = new Set<string>();
+            for (const { bytes } of outputs) validatePDFBytes(bytes, fileName);
+            for (const { type, suffix, bytes } of outputs) {
+                const filePath = await this.writeTempPdf(bytes);
+                try {
+                    const attached = await this.addAttachment({
+                        item,
+                        fileName: fileName.replace(
+                            /\.(?:mono|bilingual)\.pdf$/i,
+                            "." + suffix + ".pdf",
+                        ),
+                        filePath,
+                        service,
+                        type,
+                        options: this.getPDFOptions(type),
+                        reader,
+                        attachKeys,
+                    });
+                    if (!attached)
+                        throw new Error(
+                            getString("operation-error-import-no-item"),
+                        );
+                } finally {
+                    await IOUtils.remove(filePath).catch(() => {});
+                }
             }
             clearPref(pref);
             report({ phase: "file-done", detail: reader.summary() });
@@ -2505,11 +2516,7 @@ export class PDF2zhHelperFactory {
     static getPDFOptions(type: string): PDFOperationOptions {
         return {
             rename: this.isTrue(getPref("rename")),
-            openAfterProcess: this.isTrue(
-                getPref(
-                    `${type === PDFType.BILINGUAL ? PDFType.MONO : type}-open`,
-                ),
-            ),
+            openAfterProcess: this.isTrue(getPref(`${type}-open`)),
         };
     }
     // *************** PDF文件类型管理 ***************

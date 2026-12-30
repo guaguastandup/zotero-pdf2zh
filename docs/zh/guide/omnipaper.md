@@ -4,14 +4,14 @@
 
 OmniPaper 从 arXiv 获取 LaTeX 源码，按作者模板重新排版。只有 PDF 或扫描件时，请用 pdf2zh_next。其他引擎无需安装 TeX。
 
-从插件 4.4.1 起，在 **pdf2zh_next** 设置中可勾选「arXiv 论文有 LaTeX 源码时优先使用 OmniPaper」。默认关闭。开启后逐篇判断，找不到可用源码或当前翻译服务不兼容时，仍用 pdf2zh_next。 自动切换只使用当前服务，沿用 OmniPaper 的字体和双语设置。已提交的任务若失败，请在任务面板处理，插件不会自动再翻译一遍。
+从插件 4.4.1 起，在 **pdf2zh_next** 设置中可勾选「arXiv 论文有 LaTeX 源码时优先使用 OmniPaper」。默认关闭。开启后逐篇判断，找不到可用源码或当前翻译服务不兼容时，仍用 pdf2zh_next。自动切换只使用当前服务，沿用 OmniPaper 的字体和双语设置。已提交的任务若失败，请在任务面板处理，插件不会自动再翻译一遍。
 
 ## 在 Zotero 中使用
 
 1. 按原方式启动本机 Server。OmniPaper 仅在监听 `127.0.0.1` 且未开启调试时可用。
 2. 在 PDF2zh 设置或按下 **`Alt+P`**（Windows / Linux）/ **`Option+P`**（macOS）打开「快速翻译配置」弹窗（支持在 Zotero 主界面、内置 PDF 阅读器标签页及独立阅读器窗口一键呼出，并支持录制自定义快捷键），将翻译引擎切换为 OmniPaper，选择翻译服务：
    - 免费服务可直接选择 Hybrid Free、哔哩哔哩或 Bing。不会自动使用付费 Key。另支持 DeepL、腾讯翻译、Azure、Azure OpenAI、AnythingLLM、Dify 和本机 Claude Code（需安装并登录）。请同时更新插件和 Server。
-   - 选择「自动」会优先复用 `pdf2zh_next`、其次复用 `pdf2zh` 已激活的兼容服务；内置支持 OpenAI、DeepSeek、Google Gemini（`/v1beta/openai`）、SiliconFlow、智谱 GLM、阿里云百炼 / DashScope（含 `qwen-mt`）、ModelScope、xAI Grok、Groq、OpenRouter、OpenCode Go 以及本机免密钥的 Ollama / Xinference 预设与自定义 `openai-compatible` 接口。
+   - 选择「跟随 pdf2zh_next」时，使用该引擎当前选定的兼容服务。使用 DeepSeek 等服务时，模型以「LLM API 配置」中该服务已激活的配置为准。
    - 在 PDF2zh 设置中配置的 **CSV 术语表（Glossary）** 会自动按目标语言（`tgt_lng`）过滤，并仅在段落命中词条时注入系统提示词（在线兼容接口与本地混元 `Hy-MT3` 均生效）。
    - 在线模型会收到待译文本，可能产生费用。只想在本地离线翻译时，请明确选择「腾讯混元 Hy-MT3（本地）」，首次使用约需下载 2 GB 模型。
 3. 右键论文条目或 PDF 附件，选择「用 OmniPaper 翻译 arXiv 论文」（或在快捷配置弹窗中点「保存并立即翻译」）。无法识别时可输入编号或链接。若存在多个主文件，请选择正文对应的文件（首项 `★` 为自动推荐入口）。
@@ -19,11 +19,19 @@ OmniPaper 从 arXiv 获取 LaTeX 源码，按作者模板重新排版。只有 P
 
 未识别到 arXiv 编号时，有本地附件的条目可保留输入框里的 PDF 并确定，改用 pdf2zh_next。批量选择时统一询问一次，不会修改默认引擎。
 
+## 输出与缓存（插件和 Server 均需 4.4.3 或更高版本）
+
+在 Zotero 的「默认生成文件」中，可同时选择 Mono、Dual、单栏、拼接和段落对照。所有文件共用同一份译文，分别设置是否自动打开。
+
+Dual 可选左右对照或按页交替，也可让译文在前。原稿和译文按页码配对，重新排版后内容可能错页。需要逐段阅读时，请选「段落双语对照」。
+
+在「请求与缓存」中可设置超时、重试和限速，或查看、清除指定任务的段落缓存。清除缓存会保留已导出的文件。
+
 ## 排版环境
 
 已有本地 TeX 的用户可以直接翻译。缺少环境时，在 Zotero 任务面板点击「安装 TinyTeX 并继续翻译」，或在 `/paper` 工作台安装后继续。首次下载约 150–270 MB，建议预留 2 GB 空间。安装仅对当前用户生效，无需 Docker，不改系统 PATH。Linux 还需安装 bubblewrap。下载中断后可直接重试，Server 会保留已下载的部分并尝试换源续传，校验通过后才启用。
 
-勾选「段落双语对照」后，PDF 正文按段落先排原文、再排译文。标题和图注只排一次，图片不重复。默认只输出译文。段落对照附件以 .bilingual.pdf 结尾，单语附件以 .mono.pdf 结尾。左右对照请使用 pdf2zh_next。
+勾选「段落双语对照」后，正文先排原文、再排译文。标题和图注只排一次，图片不重复。
 
 4.4.2 支持从英语译为简体中文、繁体中文、日语、韩语、法语、德语、西班牙语、意大利语、葡萄牙语（含巴西葡萄牙语）、荷兰语和瑞典语，也可选择英语。具体语种取决于翻译服务。
 
@@ -62,6 +70,8 @@ Use matching versions of the plugin and local Server (4.4.0 or later) on `127.0.
 
 When TeX is missing, install TinyTeX from the task panel (150–270 MB download, 2 GB free space). Interrupted downloads can resume across mirrors. Set `OMNI_TEX_OFFICIAL_ONLY=1` to disable the gh-proxy.com fallback for public TinyTeX archives. Recompile failed output in Zotero to attach the PDF without another model call.
 
-In PDF2zh settings, select OmniPaper and choose Sans (default) or Serif for Chinese. Both are bundled derivatives of Noto SC licensed under SIL OFL 1.1. Keep the license files when sharing the exported fonts. Templates with their own CJK setup may retain their own fonts and licensing terms.
+In Zotero, select OmniPaper and choose Serif (default), Sans or LXGW WenKai for Chinese. Keep the font licenses with exported projects. Templates with their own CJK setup may retain their own fonts and licensing terms.
+
+With version 4.4.3 or later of both the plugin and Server, select multiple PDF outputs in Zotero. Dual pairs the recompiled original and the translation by page number. Choose parallel paragraphs for closer alignment. Configure the model in LLM API settings and manage requests and cache in the plugin.
 
 macOS uses BasicTeX, TinyTeX, or MacTeX (`sandbox-exec`) and automatically fetches missing checksum-pinned CTAN packages into `server/.cache/omni-texmf`. Linux uses local TeX Live / TinyTeX with `bubblewrap` (`--unshare-all`). Windows prioritizes native local TeX Live, TinyTeX, or MiKTeX inside a 64-bit Win32 Job Object sandbox with an isolated persistent font/config cache (`server/.cache/omni-win-profile`, avoiding repeated `C:\Windows\Fonts` scans), 8.3 short-path normalization, Ghostscript EPS caching, and checksum-verified CTAN package fetching, falling back to WSL `bubblewrap` and optional local Docker. When a pdfTeX-specific template fails under XeLaTeX, filesystem-sandboxed environments automatically retry with `LuaLaTeX + luatex85` (rejecting raw `\directlua`). Keep `.omni-data` private.

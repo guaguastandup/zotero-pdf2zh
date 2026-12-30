@@ -97,3 +97,9 @@ pref("__prefsPrefix__.dialog-service", "openaliked");
 pref("__prefsPrefix__.dialog-serviceSelect", "openaliked");
 
 pref("__prefsPrefix__.mathCompatibility", false);
+pref("__prefsPrefix__.bilingual-open", false);
+pref("__prefsPrefix__.omniTimeout", 600);
+pref("__prefsPrefix__.omniRetries", 2);
+pref("__prefsPrefix__.omniRpm", 0);
+pref("__prefsPrefix__.omniTpm", 0);
+pref("__prefsPrefix__.omniStream", false);

@@ -419,7 +419,8 @@ pool-server-required = Mettez à jour le Server local ou désactivez les options
 
 prefs-menu-omni = Traduire avec OmniPaper (arXiv)
 
-omni-auto = Automatique
+omni-choose-service = Choisir un service de traduction
+omni-auto = Comme pdf2zh_next
 
 omni-only = Sélectionnez un article ou un PDF à traduire.
 
@@ -498,7 +499,7 @@ omni-pdf-only = Le projet ne contient qu’un PDF intégré. Traduisez le PDF av
 omni-plain-tex = Cet article ancien utilise Plain TeX au lieu de LaTeX. Traduisez le PDF avec pdf2zh_next.
 omni-fallback-pdf2zh = Voulez-vous traduire immédiatement la pièce jointe PDF locale avec pdf2zh_next ?
 omni-no-arxiv = Aucun identifiant arXiv détecté pour cet élément (OmniPaper compile les sources LaTeX arXiv).
-omni-bilingual-fallback = Utiliser pdf2zh_next pour le côte à côte ? Pour alterner les paragraphes, activez Paragraphes bilingues dans OmniPaper puis traduisez.
+omni-bilingual-fallback = Traiter ce PDF avec pdf2zh_next ?
 omni-transport = httpx est manquant. Relancez avec le nouveau Start-Server puis reprenez la tâche.
 
 prefs-menu-quick-config = Configuration rapide…
@@ -572,3 +573,8 @@ engine-LAYOUT_MODEL-title = Échec du chargement ou de l’exécution du modèle
 engine-LAYOUT_MODEL-hint = Joignez l’étape [layout] et le code de sortie du journal du serveur.
 engine-LAYOUT_TIMEOUT-title = Délai du test de mise en page dépassé.
 engine-LAYOUT_TIMEOUT-hint = Joignez l’étape [layout] et le code de sortie du journal du serveur.
+omni-cache-confirm = Effacer les passages en cache de cette tâche ? Les fichiers exportés seront conservés.
+omni-cache-cleared = Cache vidé.
+omni-cache-count = { $count } passages en cache
+omni-cache-error = Cache inaccessible. Vérifiez le serveur local.
+omni-update-outputs = Mettez à jour le module et le serveur pour ces formats PDF.

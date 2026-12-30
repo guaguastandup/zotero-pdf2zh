@@ -420,7 +420,8 @@ pool-server-required = Update your local Server or disable optional pool service
 
 prefs-menu-omni = Translate arXiv paper with OmniPaper
 
-omni-auto = Automatic
+omni-choose-service = Select a translation service
+omni-auto = Follow pdf2zh_next
 
 omni-only = OmniPaper supports translation only. Select a paper or PDF attachment.
 
@@ -499,7 +500,7 @@ omni-pdf-only = The project only embeds a PDF. Translate the PDF with pdf2zh_nex
 omni-plain-tex = This legacy paper uses Plain TeX rather than LaTeX. Translate the PDF with pdf2zh_next instead.
 omni-fallback-pdf2zh = Translate this item's local PDF attachment with pdf2zh_next right now instead?
 omni-no-arxiv = No arXiv ID was detected for this item (OmniPaper compiles arXiv LaTeX sources).
-omni-bilingual-fallback = Use pdf2zh_next for side-by-side comparison? For stacked paragraphs, enable Bilingual paragraphs in OmniPaper and choose Translate.
+omni-bilingual-fallback = Process this PDF with pdf2zh_next?
 omni-transport = Missing httpx. Restart using the updated Start-Server and resume this job.
 
 prefs-menu-quick-config = Quick translation setup…
@@ -573,3 +574,8 @@ engine-LAYOUT_MODEL-title = Layout model loading or inference failed.
 engine-LAYOUT_MODEL-hint = Include the [layout] stage and exit code from the Server log.
 engine-LAYOUT_TIMEOUT-title = Layout self-test timed out.
 engine-LAYOUT_TIMEOUT-hint = Include the [layout] stage and exit code from the Server log.
+omni-cache-confirm = Clear cached passages for the selected task? Exported files will be kept.
+omni-cache-cleared = Cleared.
+omni-cache-count = { $count } cached passages
+omni-cache-error = Cannot manage the cache. Check your local Server and retry.
+omni-update-outputs = Update the plugin and Server to use the selected PDF formats.
