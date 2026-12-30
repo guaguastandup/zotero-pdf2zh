@@ -386,7 +386,7 @@ docker compose up -d
 
 - **Homebrew / Linuxbrew（macOS / Linux）**：[NightWatcher314/zotero-pdf2zh-server](https://github.com/NightWatcher314/zotero-pdf2zh-server)（见 [#187](https://github.com/guaguastandup/zotero-pdf2zh/issues/187)）
 - **不使用托管虚拟环境（`--enable_venv=False`）**：仅适用于自行维护 Python 3.12 与 `pdf2zh_next` 依赖的用户，在安装完依赖的环境中启动并追加 `--enable_venv=False`。
-- **Windows 独立 EXE**：从 [PDFMathTranslate-next Releases](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 下载 `with-assets` 的 win64 压缩包解压到 `server/` 下，使用 `--enable_winexe=True --winexe_path="..."` 启动，详见 [完整安装指南](./docs/zh/guide/installation.md)。
+- **Windows 独立 EXE**：从 [PDFMathTranslate-next Releases](https://github.com/PDFMathTranslate-next/PDFMathTranslate-next/releases) 下载 `with-assets` 的 win64 压缩包解压到 `server/` 下，使用 `--enable_winexe=True --winexe_path="..."` 启动，详见 [完整安装指南](./docs/zh/guide/installation.md)。
 - **常用命令行参数**（追加在 `server.py` 后，如 `--port=9999`）：
 
 | 参数 | 说明 | 默认值 |
@@ -506,7 +506,7 @@ docker compose up -d
 ## 💬 QQ 交流群与提问须知
 
 - **GitHub Issues**：[提交 Bug / 功能建议](https://github.com/guaguastandup/zotero-pdf2zh/issues)
-- **QQ 交流群**（入群口令 **`github`**，建议优先加入 **15 群 `1132903834`**，其他群有空位时也可加入）：
+- **QQ 交流群**（入群口令 **`github`或`好`**，建议优先加入 **15 群 `1132903834`**，其他群有空位时也可加入）：
 
 | 群 | 群号 | 群 | 群号 |
 | --- | --- | --- | --- |
