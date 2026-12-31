@@ -126,7 +126,11 @@ pref-wenyi-annotation-alignment-description = Attempt to align annotation and li
 
 pref-rename-template-fields = { $title } full title · { $prefix } title prefix · { $short } short title · { $author } author · { $year } year · { $service } service · { $type } output type. { $count } takes 5 words.
 
-pref-service-config-hint = Add and activate an API Key below in LLM API Configuration. Ignore this reminder if configured on the Server.
+pref-configure-service = Configure API
+pref-more-outputs = More output options
+pref-request-settings = Request and processing settings
+pref-omni-service-config-hint = Check and activate the selected service configuration.
+pref-service-config-hint = Configure and activate an API key unless already set on the Server.
 pref-dual-input-hint = Choose common values from the dropdown on the right. Type a special language code or custom service name in the box on the left.
 pref-next-output-advanced = Advanced output toggles (keep defaults unless needed)
 pref-llmapi-title = LLM API Configuration
@@ -160,6 +164,7 @@ pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tunin
 
 pref-changelog = Release notes and Server updates
 pref-update-both = Updating the plugin does not update the Server. Update both after your translations finish.
+pref-changes-445 = 4.4.5 · Common output options appear first. Configure the selected translation service directly. All settings and features are preserved.
 pref-changes-444 = 4.4.4 · OmniPaper respects attachment names, source language, concurrency and table settings. Skip references and confirm retries in Zotero.
 pref-changes-443 = 4.4.3 · OmniPaper can export multiple PDF layouts at once. Manage request limits and cache in Zotero. Update the Server too. Improved TeX font setup and recovery of missing attachments.
 pref-changes-442 = 4.4.2 · OmniPaper adds free services, more languages and a serif default for Chinese. Improved TeX setup and Windows layout checks.

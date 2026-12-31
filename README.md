@@ -23,7 +23,7 @@
 
 📝 **Other Languages:** [English](./i18n/README.en.md) | [日本語](./i18n/README.ja.md) | [한국어](./i18n/README.ko.md) | [Italiano](./i18n/README.it.md) | [Français](./i18n/README.fr.md)
 
-**4.4.4 修复了 [OmniPaper](#omnipaper) 附件标题和并发设置问题，支持跳过参考文献、按需翻译表格文字。请[同时更新插件与 Server](#update)。**
+**4.4.5 精简了插件设置，可直接配置当前翻译服务。原有设置和功能均保留。[更新说明](#update)**
 
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
 

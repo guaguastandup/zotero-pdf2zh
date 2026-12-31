@@ -126,7 +126,11 @@ pref-wenyi-annotation-alignment-description = 주석과 링크의 위치를 맞�
 
 pref-rename-template-fields = { $title } 제목 · { $prefix } 앞부분 · { $short } 짧은 제목 · { $author } 저자 · { $year } 연도 · { $service } 서비스 · { $type } 유형. { $count }는 처음 5개 단어입니다.
 
-pref-service-config-hint = 아래 LLM API 설정에서 API 키를 추가하고 활성화하세요. 서버에서 이미 설정했다면 이 안내를 무시해도 됩니다.
+pref-configure-service = API 설정
+pref-more-outputs = 추가 출력 옵션
+pref-request-settings = 요청 및 처리 설정
+pref-omni-service-config-hint = 선택한 서비스의 설정을 확인하고 활성화하세요.
+pref-service-config-hint = 서버에 설정하지 않은 경우 API 키를 설정하고 활성화하세요.
 pref-dual-input-hint = 오른쪽 목록에서 선택하거나 왼쪽 칸에 언어 코드나 사용자 지정 서비스 이름을 입력하세요.
 pref-next-output-advanced = 고급 출력 설정 (기본값 권장)
 pref-llmapi-title = LLM API 설정
@@ -160,6 +164,7 @@ pref-hymt-rate-note = 기본 QPS는 10입니다. Pool Size를 0으로 설정하�
 
 pref-changelog = 변경 내역 및 Server 업데이트
 pref-update-both = 플러그인을 업데이트해도 Server는 자동으로 업데이트되지 않습니다. 번역이 끝나면 둘 다 업데이트하세요.
+pref-changes-445 = 4.4.5 · 자주 쓰는 출력 옵션을 위로 옮겼습니다. 선택한 번역 서비스를 바로 설정할 수 있으며 기존 설정과 기능은 유지됩니다.
 pref-changes-444 = 4.4.4 · OmniPaper에서 첨부 파일 이름, 원문 언어, 동시 요청 수 및 표 번역 설정을 공유합니다. 참고문헌을 건너뛰고 Zotero에서 재시도를 확인할 수 있습니다.
 pref-changes-443 = 4.4.3 · OmniPaper에서 여러 형식의 PDF를 한 번에 생성할 수 있습니다. Zotero에서 요청 설정과 캐시를 관리하세요. Server도 업데이트해 주세요. TeX 글꼴 설치와 누락된 첨부 파일 복구를 개선했습니다.
 pref-changes-442 = 4.4.2 · 무료 서비스와 다국어 조판 추가. 중국어 기본 글꼴은 명조체입니다. TeX 준비와 Windows 진단을 개선했습니다.

@@ -126,7 +126,11 @@ pref-wenyi-annotation-alignment-description = Ajoute une étape pour repositionn
 
 pref-rename-template-fields = { $title } titre · { $prefix } début du titre · { $short } titre court · { $author } auteur · { $year } année · { $service } service · { $type } type. { $count } garde 5 mots.
 
-pref-service-config-hint = Ajoutez une clé API et activez-la dans la section API ci-dessous. Ignorez ce rappel si elle est déjà configurée sur le serveur.
+pref-configure-service = Configurer l’API
+pref-more-outputs = Autres options de sortie
+pref-request-settings = Requêtes et traitement
+pref-omni-service-config-hint = Vérifiez et activez la configuration du service sélectionné.
+pref-service-config-hint = Configurez et activez une clé API si le serveur n’en possède pas.
 pref-dual-input-hint = Choisissez une valeur dans la liste à droite ou saisissez un code de langue ou un nom de service à gauche.
 pref-next-output-advanced = Options avancées de sortie (garder les valeurs par défaut)
 pref-llmapi-title = Configuration des API de modèles
@@ -160,6 +164,7 @@ pref-hymt-rate-note = QPS par défaut 10. Pour Pool Size, indiquez 0 pour le ré
 
 pref-changelog = Notes de version et mise à jour du serveur
 pref-update-both = La mise à jour de l’extension ne met pas à jour le serveur. Mettez les deux à jour après les traductions.
+pref-changes-445 = 4.4.5 · Les options de sortie courantes sont regroupées en haut. Configurez directement le service sélectionné. Vos réglages et toutes les fonctionnalités sont conservés.
 pref-changes-444 = 4.4.4 · OmniPaper reprend les réglages de nommage, de langue source, de concurrence et de traduction des tableaux. Vous pouvez ignorer les références et confirmer les nouvelles tentatives dans Zotero.
 pref-changes-443 = 4.4.3 · OmniPaper peut générer plusieurs formats PDF à la fois. Gérez les limites de requêtes et le cache dans Zotero. Mettez aussi le serveur à jour. Installation des polices TeX et récupération des pièces jointes améliorées.
 pref-changes-442 = 4.4.2 · Nouveaux services gratuits et langues supplémentaires. Police chinoise avec empattement par défaut. Amélioration de TeX et du diagnostic Windows.

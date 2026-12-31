@@ -126,7 +126,11 @@ pref-wenyi-annotation-alignment-description = 尝试对齐注释和链接的位�
 
 pref-rename-template-fields = { $title } 完整标题 · { $prefix } 标题前缀 · { $short } 短标题 · { $author } 作者 · { $year } 年份 · { $service } 服务 · { $type } 输出类型。{ $count } 取前 5 词。
 
-pref-service-config-hint = 请在下方「LLM API 配置管理」中填写此服务的 API Key 并激活；已在 Server 配置的可忽略。
+pref-configure-service = 配置 API
+pref-more-outputs = 更多输出选项
+pref-request-settings = 请求与处理设置
+pref-omni-service-config-hint = 请检查并激活所选服务的配置。
+pref-service-config-hint = 请配置并激活此服务的 API Key。已在 Server 配置的可忽略。
 pref-dual-input-hint = 常用项用右侧下拉选择。特殊语言码或自定义服务名，写在左侧输入框。
 pref-next-output-advanced = 高级输出开关（一般保持默认）
 pref-llmapi-title = LLM API 配置管理
@@ -160,6 +164,7 @@ pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整�
 
 pref-changelog = 更新日志与 Server 升级
 pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-445 = 4.4.5 · 精简设置页，常用输出前移，支持直接配置当前翻译服务。原有设置和功能均保留。
 pref-changes-444 = 4.4.4 · OmniPaper 沿用附件命名、源语言、并发和表格翻译设置，支持跳过参考文献。可在 Zotero 中确认重试。
 pref-changes-443 = 4.4.3 · OmniPaper 可同时生成单语、双语及段落对照 PDF，支持在 Zotero 内设置请求参数、管理缓存。请同步更新 Server。改进 TeX 字体安装，支持补导缺失译文。
 pref-changes-442 = 4.4.2 · OmniPaper 新增免费翻译服务和多语言排版，默认使用宋体。改进 TeX 宏包准备和 Windows 版面分析自检。

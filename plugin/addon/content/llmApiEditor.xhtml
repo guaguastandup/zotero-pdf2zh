@@ -1691,12 +1691,6 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             function checkAllDeleteButtons() {
                 const serviceInput = document.getElementById("service");
                 const s = serviceInput.value.trim();
-                if (!s) {
-                    alert(t("serviceName"));
-                    serviceInput.focus();
-                    return;
-                }
-                serviceInput.value = s;
                 const m = document.getElementById("model").value;
                 const u = document.getElementById("apiUrl").value;
                 const k = document.getElementById("apiKey").value;
@@ -1748,11 +1742,13 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 if (currentData.apiKey)
                     document.getElementById("apiKey").value =
                         currentData.apiKey;
-                if (currentData.apiUrl)
-                    document.getElementById("apiUrl").value =
-                        currentData.apiUrl;
-
                 const currentService = document.getElementById("service").value;
+                // A new preset uses the provider default, never a URL from another profile.
+                document.getElementById("apiUrl").value =
+                    currentData.apiUrl ||
+                    (!isEditMode &&
+                        DEFAULT_SERVICES[currentService]?.urls?.[0]) ||
+                    "";
                 updateModelOptions(currentService);
                 updateUrlSelectOptions(
                     currentService,

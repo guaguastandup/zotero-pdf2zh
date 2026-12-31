@@ -126,7 +126,11 @@ pref-wenyi-annotation-alignment-description = 注釈とリンクの位置を合�
 
 pref-rename-template-fields = { $title } タイトル · { $prefix } 冒頭 · { $short } 短縮タイトル · { $author } 著者 · { $year } 年 · { $service } サービス · { $type } 種類。{ $count } は先頭 5 語。
 
-pref-service-config-hint = 下の LLM API 設定で API キーを追加して有効にしてください。サーバーに設定済みの場合は不要です。
+pref-configure-service = API 設定
+pref-more-outputs = その他の出力設定
+pref-request-settings = リクエストと処理の設定
+pref-omni-service-config-hint = 選択したサービスの設定を確認し、有効にしてください。
+pref-service-config-hint = サーバー側で設定していない場合は API キーを設定し、有効にしてください。
 pref-dual-input-hint = 右のリストから選ぶか、左の欄に言語コードや独自のサービス名を入力します。
 pref-next-output-advanced = 出力の詳細設定（通常は変更不要）
 pref-llmapi-title = LLM API 設定
@@ -160,6 +164,7 @@ pref-hymt-rate-note = QPS の初期値は 10 です。Pool Size は 0 で自動�
 
 pref-changelog = 更新履歴と Server の更新
 pref-update-both = プラグインを更新しても Server は更新されません。翻訳が終わったら両方を更新してください。
+pref-changes-445 = 4.4.5 · よく使う出力設定を上部にまとめ、選択中の翻訳サービスを直接設定できるようにしました。既存の設定と機能は保持されます。
 pref-changes-444 = 4.4.4 · OmniPaper で添付ファイル名、原文言語、並列数、表の翻訳設定を共用。参考文献のスキップと Zotero 内での再試行確認に対応。
 pref-changes-443 = 4.4.3 · OmniPaper で複数の形式の PDF を同時に出力できます。リクエスト設定とキャッシュ管理も Zotero 内で行えます。Server も更新してください。 TeX フォントの準備と添付ファイルの復元を改善しました。
 pref-changes-442 = 4.4.2 · 無料サービスと多言語組版を追加。中国語は明朝体が既定です。TeX の準備と Windows の診断を改善。

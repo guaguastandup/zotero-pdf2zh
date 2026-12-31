@@ -223,3 +223,62 @@ test("DashScope chat presets omit retired and translation-only models", () => {
         ["qwen-mt-plus", "qwen-mt-flash", "qwen-mt-lite"],
     );
 });
+
+test("choosing a custom API never interrupts typing or validates before save", () => {
+    const update = source.slice(
+        source.indexOf("function checkAllDeleteButtons()"),
+        source.indexOf("function toggleBtn("),
+    );
+    for (const name of ["", "Lab ", "Lab Model"]) {
+        const service = { value: name };
+        const context = vm.createContext({
+            document: {
+                getElementById: (id: string) =>
+                    id === "service" ? service : { value: "" },
+            },
+            DEFAULT_SERVICES: {},
+            toggleBtn() {},
+            alert: () => assert.fail("unexpected alert while editing"),
+        });
+        vm.runInContext(update + "\ncheckAllDeleteButtons()", context);
+        assert.equal(service.value, name);
+    }
+});
+
+test("new presets use provider defaults and editing a profile preserves its URL", () => {
+    const form = source.slice(
+        source.indexOf("function initializeForm()"),
+        source.indexOf("function bindEvents()"),
+    );
+    for (const [isEdit, apiUrl, expected] of [
+        [false, "", "https://provider.test/v1"],
+        [true, "", ""],
+        [true, "https://custom.test/v1", "https://custom.test/v1"],
+    ] as const) {
+        const vals: Record<string, { value: string }> = {};
+        const el = (id: string) => (vals[id] ??= { value: "" });
+        const context = vm.createContext({
+            document: { getElementById: el },
+            window: {
+                arguments: [{ isEdit, data: { service: "provider", apiUrl } }],
+            },
+            t: (key: string) => key,
+            bindInputSelectValue: (value: string, key: string) =>
+                (el(key).value = value),
+            DEFAULT_SERVICES: {
+                provider: { urls: ["https://provider.test/v1"] },
+            },
+            populateServiceOptions() {},
+            updateModelOptions() {},
+            updateUrlSelectOptions() {},
+            updateApiKeyOptions() {},
+            updateDocLink() {},
+            updateCustomServiceHint() {},
+            syncThinkingFields() {},
+            refreshExtraFieldSuggestions() {},
+            checkAllDeleteButtons() {},
+        });
+        vm.runInContext(form + "\ninitializeForm()", context);
+        assert.equal(el("apiUrl").value, expected);
+    }
+});

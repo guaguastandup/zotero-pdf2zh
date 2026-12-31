@@ -1,3 +1,4 @@
+import { omniApi, omniService } from "../src/modules/omniPaper.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import fs from "node:fs";
@@ -9,7 +10,7 @@ const source = fs.readFileSync(
     "utf8",
 );
 const body = source.slice(
-    source.indexOf("function updateServiceConfigHint()"),
+    source.indexOf("function currentApiService()"),
     source.indexOf("function refreshServiceOptions()"),
 );
 function visible(
@@ -97,5 +98,74 @@ test("Local rate inputs appear for standalone and opted-in Hybrid Free only", ()
     ] as const) {
         visible(service, undefined, "pdf2zh_next", rates, enabled);
         assert.equal(rates.style.display, expected);
+    }
+});
+
+test("the API shortcut and OmniPaper hint use the selected route, including follow mode", () => {
+    const prefs = {
+        engine: "omni_paper",
+        omniService: "",
+        next_service: "bing",
+        service: "deepseek",
+    };
+    const button = { hidden: false };
+    const hint = {
+        style: { display: "" },
+        message: "",
+        setAttribute(key: string, value: string) {
+            if (key === "data-l10n-id") this.message = value;
+        },
+    };
+    const doc = {
+        getElementById(id: string) {
+            if (id === "pdf2zh-configure-service") return button;
+            if (id.endsWith("serviceConfigHint")) return hint;
+            return null;
+        },
+    };
+    const context = vm.createContext({
+        addon: {
+            data: {
+                prefs: { window: { document: doc } },
+                llmApis: { map: new Map() },
+            },
+        },
+        config: { addonRef: "pdf2zh" },
+        renderComponents() {},
+        renderOmniServices() {},
+        getPref: (name: keyof typeof prefs) => prefs[name],
+        llmApiManager: { getActiveLLMApiByService: () => undefined },
+        omniApi,
+        omniService,
+    });
+    vm.runInContext(ts.transpileModule(body, {}).outputText, context);
+    for (const [engine, next, omni, expected, visibleButton, showHint] of [
+        ["omni_paper", "bing", "", "bing", false, false],
+        ["omni_paper", "deepseek", "bing", "bing", false, false],
+        ["omni_paper", "bing", "deepseek", "deepseek", true, true],
+        ["omni_paper", "deepseek", "ollama", "ollama", true, true],
+        ["omni_paper", "google", "", "google", false, false],
+        ["omni_paper", "deepseek", "", "deepseek", true, true],
+        ["pdf2zh_next", "ollama", "deepseek", "ollama", true, false],
+        ["pdf2zh", "bing", "", "deepseek", true, true],
+        ["wenyi", "bing", "", "deepseek", true, true],
+    ] as const) {
+        Object.assign(prefs, { engine, next_service: next, omniService: omni });
+        assert.equal(
+            vm.runInContext(
+                "updateServiceConfigHint();currentApiService()",
+                context,
+            ),
+            expected,
+        );
+        assert.equal(!button.hidden, visibleButton);
+        assert.equal(hint.style.display === "block", showHint);
+        if (showHint)
+            assert.equal(
+                hint.message,
+                engine === "omni_paper"
+                    ? "pdf2zh-pref-omni-service-config-hint"
+                    : "pdf2zh-pref-service-config-hint",
+            );
     }
 });

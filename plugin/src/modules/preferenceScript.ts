@@ -507,6 +507,31 @@ function bindPrefEvents() {
         }
     });
 
+    const manager = doc.getElementById(
+        "pdf2zh-api-management",
+    ) as HTMLDetailsElement | null;
+    manager?.addEventListener("toggle", () => {
+        // The collapsed table has no viewport. Opening it only needs a redraw.
+        if (manager.open)
+            addon.data.prefs?.tableHelper?.treeInstance?.invalidate();
+    });
+    const configure = doc.getElementById(
+        "pdf2zh-configure-service",
+    ) as HTMLButtonElement | null;
+    configure?.addEventListener("click", async () => {
+        const service = currentApiService();
+        if (!service || configure.hidden || configure.disabled) return;
+        const active = llmApiManager.getActiveLLMApiByService(service);
+        configure.disabled = true;
+        try {
+            await openLLMApiEditDialog(
+                active?.key,
+                active ? undefined : service,
+            );
+        } finally {
+            if (isPrefsWindowOpen(window)) configure.disabled = false;
+        }
+    });
     // 绑定 LLM API 相关按钮事件
     const addButton = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-llmapi-add`,
@@ -732,19 +757,19 @@ function updateCachedLLMApiKeys() {
 }
 
 // 打开 LLM API 编辑对话框
-async function openLLMApiEditDialog(key?: string) {
+async function openLLMApiEditDialog(key?: string, preset?: string) {
     const llmApi = key ? addon.data.llmApis?.map.get(key) : emptyLLMApi;
     if (!llmApi) {
         return false;
     }
 
     const dialogData = {
-        service: llmApi.service || "openai",
+        service: preset || llmApi.service || "openai",
         apiType: llmApi.apiType,
         model: llmApi.model || "",
         apiKey: llmApi.apiKey || "",
         apiUrl: llmApi.apiUrl || "",
-        activate: llmApi.activate || false,
+        activate: preset ? true : llmApi.activate || false,
         extraData: llmApi.extraData || {},
     };
 
@@ -1254,6 +1279,17 @@ function renderOmniServices(doc: Document | undefined) {
     };
 }
 
+function currentApiService() {
+    const engine = getPref("engine");
+    if (engine === "wenyi") return "deepseek";
+    if (engine === "pdf2zh") return String(getPref("service") || "").trim();
+    return String(
+        (engine === "omni_paper" && getPref("omniService")) ||
+            getPref("next_service") ||
+            "",
+    ).trim();
+}
+
 function updateServiceConfigHint() {
     const doc = addon.data.prefs?.window?.document;
     renderComponents();
@@ -1263,19 +1299,13 @@ function updateServiceConfigHint() {
         `zotero-prefpane-${config.addonRef}-serviceConfigHint`,
     ) as HTMLElement | null;
     if (!hint) return;
-    const service =
-        engine === "wenyi"
-            ? "deepseek"
-            : String(
-                  getPref(engine === "pdf2zh" ? "service" : "next_service") ||
-                      "",
-              );
+    const service = currentApiService();
     const resolvedOmni =
         engine === "omni_paper"
             ? omniService(
                   Array.from(addon.data.llmApis?.map.values() || []),
-                  String(getPref("omniService") || ""),
-                  [String(getPref("next_service") || "")],
+                  service,
+                  [],
               )
             : undefined;
     const omniLocal =
@@ -1335,7 +1365,8 @@ function updateServiceConfigHint() {
                     ? "block"
                     : "none";
     }
-    const noKey = [
+    const apiButton = doc?.getElementById("pdf2zh-configure-service");
+    const builtin = [
         "hymt-local",
         "hybrid-free",
         "index-translate",
@@ -1344,20 +1375,25 @@ function updateServiceConfigHint() {
         "bing",
         "google",
         "argos",
-        "ollama",
-        "xinference",
-        "claudecode",
     ].includes(service.toLowerCase());
-    if (engine === "omni_paper") {
-        const route = String(getPref("omniService") || service);
-        hint.style.display =
-            !route || excludedOmniService(route) || resolvedOmni
-                ? "none"
-                : "block";
-    } else {
-        hint.style.display =
-            !service || noKey || configured?.apiKey?.trim() ? "none" : "block";
-    }
+    const hideConfiguration = !service || builtin;
+    if (apiButton) apiButton.hidden = hideConfiguration;
+    const omni = engine === "omni_paper";
+    hint.setAttribute?.(
+        "data-l10n-id",
+        config.addonRef +
+            (omni
+                ? "-pref-omni-service-config-hint"
+                : "-pref-service-config-hint"),
+    );
+    const optionalKey = ["ollama", "xinference", "claudecode"].includes(
+        service.toLowerCase(),
+    );
+    const configuredService = omni
+        ? resolvedOmni
+        : optionalKey || configured?.apiKey?.trim();
+    hint.style.display =
+        hideConfiguration || configuredService ? "none" : "block";
 }
 
 function refreshServiceOptions() {
