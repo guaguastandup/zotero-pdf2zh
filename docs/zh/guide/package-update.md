@@ -109,7 +109,7 @@ python manage_packages.py status --engine wenyi
 不再需要通过 GitHub 查询版本，也不必为每次发包向插件仓库提交版本同步 PR。
 
 正常使用只核对声明的安装包是否存在，以及 `wenyi-cli`、`wenyi-core` 是否不低于插件
-要求的 1.9.0；满足后直接复用，不检查或安装更新，低于该版本时按修复流程升级。
+要求的 1.11.0；满足后直接复用，不检查或安装更新，低于该版本时按修复流程升级。
 依赖解析交给包管理器；Server 不额外导入 Wenyi 运行时、探测入口，也不套用
 `bitstring` 等 PDF2zh 专用检查。启动失败由实际运行的 CLI/bridge 报告。
 Server 配置迁移会把托管 Wenyi 包换成当前的最低版本要求，移除旧的版本锁定，

@@ -26,8 +26,8 @@ class WenyiEnvironmentTests(unittest.TestCase):
             self.assertEqual(
                 requirements,
                 [
-                    "wenyi-cli>=1.9.0",
-                    "wenyi-core>=1.9.0",
+                    "wenyi-cli>=1.11.0",
+                    "wenyi-core>=1.11.0",
                     "wenyi-babeldoc-bridge",
                 ],
             )
@@ -51,8 +51,8 @@ class WenyiEnvironmentTests(unittest.TestCase):
                 self.assertEqual(
                     packages,
                     [
-                        "wenyi-cli>=1.9.0",
-                        "wenyi-core>=1.9.0",
+                        "wenyi-cli>=1.11.0",
+                        "wenyi-core>=1.11.0",
                         "wenyi-babeldoc-bridge",
                         "my-helper==1",
                     ],
@@ -164,7 +164,7 @@ class WenyiEnvironmentTests(unittest.TestCase):
         self.assertEqual(validate.call_args.args[0], "wenyi")
         self.assertEqual(
             validate.call_args.args[2],
-            ["wenyi-cli>=1.9.0", "wenyi-core>=1.9.0", "wenyi-babeldoc-bridge"],
+            ["wenyi-cli>=1.11.0", "wenyi-core>=1.11.0", "wenyi-babeldoc-bridge"],
         )
 
     def test_healthy_wenyi_is_reused_without_checking_for_updates(self):

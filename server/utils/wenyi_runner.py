@@ -4,9 +4,11 @@ This module executes only in the selected Wenyi Python, not in the Flask Server.
 It does not import BabelDOC, mutate saved state or change the standalone CLI.
 """
 
+import json
 import os
 import sys
 from contextlib import ExitStack
+from pathlib import Path
 from urllib.parse import urlsplit
 
 # A non-HTTP identity fails closed if used without the host's resolver. It must
@@ -31,13 +33,24 @@ def main() -> None:
         from wenyi_core.formats.pdf_bridge.connection import (
             BridgeConnection, resolve_connection, use_bridge_connection,
         )
+        from wenyi_core.i18n import require_source_language, require_target_language
         from wenyi_cli.main import main as cli_main
     except ImportError as error:
         raise SystemExit(
-            "This Wenyi Python lacks CLI/runtime bridge connection support. Update wenyi-cli "
-            "and wenyi-core to 1.9.0 or newer in the dedicated environment, or select their "
+            "This Wenyi Python lacks CLI, bridge connection or language support. Update wenyi-cli "
+            "and wenyi-core to 1.11.0 or newer in the dedicated environment, or select their "
             f"Python with --wenyi-python. Interpreter: {sys.executable}. Missing: {error.name}"
         ) from None
+
+    # The CLI replaces settings it cannot validate with defaults: an unknown target
+    # would become Chinese and still succeed. Reject it before any model request.
+    settings = Path(sys.argv[sys.argv.index("--config") + 1])
+    language = json.loads(settings.read_text(encoding="utf-8"))["language"]
+    try:
+        require_source_language(language["source"], allow_auto=True)
+        require_target_language(language["target"])
+    except ValueError as error:
+        raise SystemExit(str(error)) from None
 
     # This invocation owns exactly one bridge. Resolve saved addresses as well as
     # new extraction requests to it, without changing session IDs or PDF mappings.

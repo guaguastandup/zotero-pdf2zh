@@ -63,16 +63,16 @@
         "conda": {
             "python_version": "3.12",
             "packages": [
-                "wenyi-cli>=1.9.0",
-                "wenyi-core>=1.9.0",
+                "wenyi-cli>=1.11.0",
+                "wenyi-core>=1.11.0",
                 "wenyi-babeldoc-bridge"
             ]
         },
         "uv": {
             "python_version": "3.12",
             "packages": [
-                "wenyi-cli>=1.9.0",
-                "wenyi-core>=1.9.0",
+                "wenyi-cli>=1.11.0",
+                "wenyi-core>=1.11.0",
                 "wenyi-babeldoc-bridge"
             ]
         }
