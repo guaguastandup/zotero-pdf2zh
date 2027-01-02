@@ -380,6 +380,34 @@ docker compose up -d
 
 <a id="homebrew"></a>
 <a id="winexe"></a>
+
+### Windows 预编译 EXE
+
+独立 EXE 自带翻译引擎，仍需启动 Server，部分 Python 增强选项不可用。
+
+1. 按上面的步骤准备好 Server 的 Python 环境。
+2. 从 [pdf2zh_next Release](https://github.com/PDFMathTranslate/PDFMathTranslate-next/releases) 下载带 `with-assets` 的 win64 压缩包。
+3. 解压到 `server/` 目录下。
+4. 将下方示例路径换成实际的 `pdf2zh.exe` 路径，再执行命令。
+
+```shell
+python server.py --enable_winexe=True --winexe_path="./pdf2zh-v2.x.x-BabelDOC-v0.x.x-win64/pdf2zh/pdf2zh.exe"
+```
+
+如果出现 DLL 报错，请安装 [Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe)。
+
+将命令里的示例路径替换成实际的 `pdf2zh.exe` 路径。
+
+**一体化 WinEXE（内置 Server，无需 uv/conda）**
+
+Server 仓库提供 `zotero_pdf2zh` 内置包和 PyStand 启动脚本。维护者可将上游 `pdf2zh-*-with-assets-win64.zip` 解压后运行：
+
+```shell
+python tools/package_winexe.py <解压目录或上游 zip> --output dist/zotero-pdf2zh-winexe.zip
+```
+
+生成的整合包会保留上游引擎，并新增 `zotero_pdf2zh_console.exe`。用户双击该 exe 即可直接启动 Server，不会创建 uv/conda 环境，也不会自动覆盖内置源码。
+
 <a id="arguments"></a>
 <a id="manual-env"></a>
 <a id="dependencies"></a>
