@@ -155,7 +155,7 @@ class _ProgressLine:
 
 _VALUE_ERROR_RE = re.compile(r'(?m)^ValueError:\s*(?P<msg>.+)$')
 
-__version__ = "4.4.5"
+__version__ = "4.4.6"
 update_log = "远程/Docker 优先 HTTP 挂附件；新旧插件协议兼容；进度条显示翻译百分比；加固附件文件名；补齐额外字段白名单，可从下拉添加 *_enable_json_mode（默认关闭）。请同时更新插件和 Server。"
 
 ############# config file #########
@@ -1819,6 +1819,7 @@ class PDFTranslator:
         ('-compare.pdf', 'compare'), ('.compare.pdf', 'compare'),
         ('-cut.pdf', 'origin-cut'), ('.cut.pdf', 'origin-cut'),
         ('-mono.pdf', 'mono'), ('.mono.pdf', 'mono'),
+        ('-bilingual.pdf', 'bilingual'), ('.bilingual.pdf', 'bilingual'),
         ('-dual.pdf', 'dual'), ('.dual.pdf', 'dual'),
         ('.lr_dual.pdf', 'dual'), ('.tb_dual.pdf', 'dual'),
     )
@@ -1916,7 +1917,7 @@ class PDFTranslator:
         logger.info("🔍 获取文件类型: %s from %s", filetype, path)
         if filetype == 'origin':
             return 'origin-cut'
-        if filetype == 'mono':
+        if filetype in ('mono', 'bilingual'):
             return 'mono-cut'
         if filetype == 'dual':
             return 'dual-cut'

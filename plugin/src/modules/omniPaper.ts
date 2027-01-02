@@ -62,6 +62,21 @@ const defaults = new Map([
     ["xinference", "http://127.0.0.1:9997/v1"],
 ]);
 
+const defaultModels = new Map([
+    ["deepseek", "deepseek-v4-flash"],
+    ["openai", "gpt-5-mini"],
+    ["gemini", "gemini-2.5-flash"],
+    ["silicon", "deepseek-ai/DeepSeek-V3.2"],
+    ["siliconflow", "deepseek-ai/DeepSeek-V3.2"],
+    ["zhipu", "glm-4-flash"],
+    ["AliyunDashScope", "qwen-plus"],
+    ["qwen-mt", "qwen-mt-plus"],
+    ["modelscope", "Qwen/Qwen3-8B"],
+    ["ModelScope", "Qwen/Qwen3-8B"],
+    ["grok", "grok-3-mini"],
+    ["groq", "llama-3.3-70b-versatile"],
+]);
+
 // Never reinterpret a retired free selection as a saved paid profile.
 export function excludedOmniService(service?: string) {
     return ["siliconflowfree", "google"].includes(
@@ -189,7 +204,12 @@ export function omniApi(api?: LLMApiData | null) {
             extraData: {},
         };
     }
-    if (!api.model?.trim()) return;
+    const resolvedModel =
+        api.model?.trim() ||
+        (api.apiType !== "openai-compatible"
+            ? defaultModels.get(api.service) || ""
+            : "");
+    if (!resolvedModel) return;
     if (
         !defaults.has(api.service) &&
         api.apiType !== "openai-compatible" &&
@@ -246,12 +266,19 @@ export function omniApi(api?: LLMApiData | null) {
         api.service === "opencode-go" && typeof fields.go_reasoning === "string"
             ? fields.go_reasoning
             : "";
-    const mode =
+    const rawMode =
         fields.deepseek_thinking_mode ??
         fields.thinking?.type ??
         fields.thinking ??
         (goChoice === "disabled" || goChoice === "enabled"
             ? goChoice
+            : undefined);
+    const mode =
+        rawMode ??
+        (api.service === "deepseek" &&
+        (resolvedModel === "deepseek-flash" ||
+            /^deepseek-v4-/i.test(resolvedModel))
+            ? "disabled"
             : undefined);
     if (mode === "disabled" || mode === "enabled") extraData.thinking = mode;
     else {
@@ -284,7 +311,7 @@ export function omniApi(api?: LLMApiData | null) {
     return {
         apiUrl,
         apiKey,
-        model: api.model.trim(),
+        model: resolvedModel,
         extraData,
         ...(["qwen-mt", "opencode-go"].includes(service)
             ? {

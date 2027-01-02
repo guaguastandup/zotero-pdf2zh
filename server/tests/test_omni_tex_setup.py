@@ -372,3 +372,64 @@ class BaselineTests(unittest.TestCase):
             self.assertIn("/historic/", urls[0])
             self.assertEqual(digest, pn._CTAN_ARCHIVES["hypernat"])
             self.assertFalse(list(Path(folder).rglob("*.sty")))
+
+    def test_windows_arm64_asset_and_stale_root_directory_replacement(self):
+        with (
+            patch.object(tex.sys, "platform", "win32"),
+            patch.object(tex.platform, "machine", return_value="ARM64"),
+        ):
+            self.assertEqual(tex._asset(), tex.ASSETS["win32"])
+
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for name in ("xelatex", "xdvipdfmx"):
+                z.writestr("TinyTeX/bin/windows/" + name + ".exe", b"test")
+        data = buf.getvalue()
+        asset = ("tiny.zip", len(data), hashlib.sha256(data).hexdigest())
+        with (
+            TemporaryDirectory() as tmp,
+            patch.object(tex, "_root", return_value=Path(tmp) / "tex"),
+            patch.object(tex, "_status", dict(stage="idle")),
+            patch.object(tex.sys, "platform", "win32"),
+            patch.object(tex.platform, "machine", return_value="ARM64"),
+            patch.dict(tex.os.environ, {"OMNI_TEX_AUTO": "1"}),
+            patch.object(
+                tex.urllib.request, "urlopen", return_value=Download(data)
+            ),
+        ):
+            stale_root = tex._root()
+            stale_root.mkdir(parents=True, exist_ok=True)
+            (stale_root / "stale.tmp").write_bytes(b"leftover")
+            tex._worker(asset)
+            self.assertEqual(tex.setup()["stage"], "ready")
+            self.assertFalse((stale_root / "stale.tmp").exists())
+            self.assertEqual(tex.managed_bin().name, "windows")
+
+    def test_macos_prepare_script_hashes_match_ctan_archives(self):
+        import re
+        from omni_paper.paper_native import _CTAN_ARCHIVES, package_for
+
+        script = (
+            Path(__file__).resolve().parents[1] / "Prepare-Omni-Paper-macOS.command"
+        ).read_text(encoding="utf-8")
+        entries = re.findall(
+            r"^prepare_package\s+([A-Za-z0-9_-]+)\s+([A-Za-z0-9_.-]+)\s+([0-9a-f]{64,128})$",
+            script,
+            flags=re.M,
+        )
+        self.assertGreater(len(entries), 30)
+        for pkg, target_file, digest in entries:
+            catalog_entry = package_for(target_file)
+            valid = {
+                d
+                for d in (
+                    _CTAN_ARCHIVES.get(pkg),
+                    catalog_entry[1] if catalog_entry else None,
+                )
+                if d
+            }
+            self.assertIn(
+                digest,
+                valid,
+                f"Stale CTAN checksum in Prepare-Omni-Paper-macOS.command for {pkg} ({target_file})",
+            )

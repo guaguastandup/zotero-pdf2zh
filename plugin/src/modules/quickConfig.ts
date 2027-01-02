@@ -5,16 +5,18 @@ import { isWindowAlive } from "../utils/window";
 import type { LLMApiData } from "./llmApiManager";
 import {
     excludedOmniService,
+    omniApi,
     omniFree,
-    omniServiceOptions,
-    SERVICES_PDF2X,
     omniService,
+    omniServiceOptions,
     omniTarget,
+    SERVICES_PDF2X,
 } from "./omniPaper";
 import { PDF2zhHelperFactory } from "./pdf2zhHelper";
 import {
     loadLLMApisFromPrefs,
     refreshOpenPrefsPane,
+    requestOpenLLMApiEditor,
     setQuickConfigLiveRefresh,
 } from "./preferenceScript";
 import {
@@ -372,6 +374,10 @@ export class QuickConfigManager {
         byId("lbl-skip-refs").textContent = t("quick-label-skip-refs");
         byId("lbl-table-text").textContent = t("quick-label-table-text");
         byId("lbl-ignore-cache").textContent = t("quick-label-ignore-cache");
+        byId("lbl-omni-font").textContent = t("quick-omni-font");
+        byId("opt-omni-serif").textContent = t("quick-omni-serif");
+        byId("opt-omni-sans").textContent = t("quick-omni-sans");
+        byId("opt-omni-kai").textContent = t("quick-omni-kai");
         byId("lbl-omni-bilingual").textContent = t("quick-omni-bilingual");
         byId("lbl-omni-open").textContent = t("quick-label-open");
         byId("lbl-wenyi-genre").textContent = t("quick-label-wenyi-genre");
@@ -410,8 +416,11 @@ export class QuickConfigManager {
         const skipRefsEl = byId<HTMLInputElement>("qc-skip-refs");
         const tableTextEl = byId<HTMLInputElement>("qc-table-text");
         const ignoreCacheEl = byId<HTMLInputElement>("qc-ignore-cache");
+        const omniFontEl = byId<HTMLSelectElement>("qc-omni-font");
         const omniBilingualEl = byId<HTMLInputElement>("qc-omni-bilingual");
         const omniOpenEl = byId<HTMLInputElement>("qc-omni-open");
+        const normalizeOmniFont = (v: unknown): "serif" | "sans" | "kai" =>
+            v === "sans" ? "sans" : v === "kai" ? "kai" : "serif";
         const wenyiGenreEl = byId<HTMLSelectElement>("qc-wenyi-genre");
         const wenyiMonoEl = byId<HTMLInputElement>("qc-wenyi-mono");
         const wenyiMonoOpenEl = byId<HTMLInputElement>("qc-wenyi-mono-open");
@@ -572,6 +581,10 @@ export class QuickConfigManager {
                     draftServices.pdf2zh_next,
                 ]);
                 if (resolved) {
+                    const resolvedModel =
+                        omniApi(resolved)?.model ||
+                        resolved.model ||
+                        resolved.service;
                     statusBox.setAttribute("data-state", "ok");
                     statusText.textContent =
                         resolved.service === "hymt-local" ||
@@ -581,7 +594,7 @@ export class QuickConfigManager {
                                   model:
                                       resolved.service === "tencent"
                                           ? "Tencent"
-                                          : resolved.model || resolved.service,
+                                          : resolvedModel,
                               });
                 } else {
                     statusBox.setAttribute("data-state", "warn");
@@ -703,6 +716,7 @@ export class QuickConfigManager {
         tableTextEl.checked = isTrue(getPref("translateTableText"));
         ignoreCacheEl.checked = getPref("ignoreCache") === true;
 
+        omniFontEl.value = normalizeOmniFont(getPref("omniFont"));
         omniBilingualEl.checked = getPref("omniBilingual") === true;
         omniOpenEl.checked = isTrue(getPref("bilingual-open"));
 
@@ -801,6 +815,7 @@ export class QuickConfigManager {
             setPref("quickConfigShortcut", draftShortcut);
 
             if (eng === "omni_paper") {
+                setPref("omniFont", normalizeOmniFont(omniFontEl.value));
                 setPref("omniBilingual", omniBilingualEl.checked);
                 setPref("bilingual-open", omniOpenEl.checked);
             }
@@ -838,8 +853,17 @@ export class QuickConfigManager {
         };
 
         byId("qc-manage-api").addEventListener("click", () => {
+            const targetService =
+                engineEl.value === "wenyi"
+                    ? "deepseek"
+                    : engineEl.value === "omni_paper"
+                      ? serviceEl.value || draftServices.pdf2zh_next
+                      : serviceEl.value;
             saveDraftToPrefs(false);
             win.close();
+            if (typeof requestOpenLLMApiEditor === "function") {
+                requestOpenLLMApiEditor(targetService);
+            }
             openFullPdf2zhPreferences();
         });
         byId("qc-open-prefs").addEventListener("click", () => {
@@ -900,6 +924,9 @@ export class QuickConfigManager {
             draftShortcut = normalizeShortcutSetting(
                 getPref("quickConfigShortcut"),
             );
+            omniFontEl.value = normalizeOmniFont(getPref("omniFont"));
+            omniBilingualEl.checked = getPref("omniBilingual") === true;
+            omniOpenEl.checked = isTrue(getPref("bilingual-open"));
             renderShortcutInput();
             updateShortcutBadge();
             refreshServiceAndStatus();
@@ -912,6 +939,9 @@ export class QuickConfigManager {
             draftShortcut = normalizeShortcutSetting(
                 getPref("quickConfigShortcut"),
             );
+            omniFontEl.value = normalizeOmniFont(getPref("omniFont"));
+            omniBilingualEl.checked = getPref("omniBilingual") === true;
+            omniOpenEl.checked = isTrue(getPref("bilingual-open"));
             renderShortcutInput();
             updateShortcutBadge();
             refreshSelectionBanner();

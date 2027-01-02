@@ -213,6 +213,23 @@ def pdf_output(data):
     return output
 
 
+def _local_tex_ready() -> bool:
+    if sys.platform == "darwin":
+        from omni_paper.paper_native import _discover_macos_tex
+
+        return Path("/usr/bin/sandbox-exec").is_file() and _discover_macos_tex() is not None
+    if sys.platform == "win32":
+        from omni_paper.runtime import discover_windows_tex
+
+        return discover_windows_tex() is not None
+    if sys.platform.startswith("linux"):
+        import shutil
+        from omni_paper.runtime import _discover_linux_tex
+
+        return bool(shutil.which("bwrap") and _discover_linux_tex()[0])
+    return False
+
+
 def register(app):
     root = Path(app.config.get("OMNI_DATA_DIR", HERE / ".omni-data"))
     engine = Engine(root, preflight=True)
@@ -435,7 +452,12 @@ def register(app):
             "native_compiler_unavailable", "native_runtime_missing", "native_runtime_unavailable", "native_setup_failed"
         ) and not state.get("running"):
             from omni_paper.tex_setup import setup
-            state["texSetup"] = setup()["stage"]
+            stage = setup()["stage"]
+            state["texSetup"] = (
+                "ready"
+                if stage not in ("download", "extract", "fonts") and _local_tex_ready()
+                else stage
+            )
         if state.get("installing"):
             from omni_paper.tex_setup import setup
             state["installation"] = setup()
@@ -512,6 +534,8 @@ def register(app):
                         return jsonify(job=job, revision=data["revision"] + 1, stage="checking"), 202
                     if row["state"] != "compile_failed" and not row.get("compileOnly"):
                         raise ValueError("stale")
+                    if row["texSetup"] == "ready":
+                        return jsonify(stage="ready")
                     return jsonify(setup(True))
                 return jsonify(setup())
             if action == "delivery":

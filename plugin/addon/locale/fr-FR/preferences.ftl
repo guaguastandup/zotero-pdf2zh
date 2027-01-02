@@ -164,6 +164,7 @@ pref-hymt-rate-note = QPS par défaut 10. Pour Pool Size, indiquez 0 pour le ré
 
 pref-changelog = Notes de version et mise à jour du serveur
 pref-update-both = La mise à jour de l’extension ne met pas à jour le serveur. Mettez les deux à jour après les traductions.
+pref-changes-446 = 4.4.6 · La configuration API présélectionne le service actif et affiche les diagnostics HTTP 422 complets. Menus allégés, recadrage sur une colonne des PDF bilingues, installation TinyTeX renforcée et glisser-déposer sur /paper.
 pref-changes-445 = 4.4.5 · Les options de sortie courantes sont regroupées en haut. Configurez directement le service sélectionné. Vos réglages et toutes les fonctionnalités sont conservés.
 pref-changes-444 = 4.4.4 · OmniPaper reprend les réglages de nommage, de langue source, de concurrence et de traduction des tableaux. Vous pouvez ignorer les références et confirmer les nouvelles tentatives dans Zotero.
 pref-changes-443 = 4.4.3 · OmniPaper peut générer plusieurs formats PDF à la fois. Gérez les limites de requêtes et le cache dans Zotero. Mettez aussi le serveur à jour. Installation des polices TeX et récupération des pièces jointes améliorées.

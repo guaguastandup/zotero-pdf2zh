@@ -164,6 +164,7 @@ pref-hymt-rate-note = QPS 默认 10。Pool Size 填 0 自动调速，填正整�
 
 pref-changelog = 更新日志与 Server 升级
 pref-update-both = 更新插件不会自动更新 Server。请在翻译结束后同步更新两者。
+pref-changes-446 = 4.4.6 · 一键配置自动选中当前翻译服务并完整显示 HTTP 422 连接诊断，精简右键菜单并附快捷键提示，段落对照 PDF 支持单栏裁剪，增强 TinyTeX 跨平台准备与 /paper 拖拽体验。
 pref-changes-445 = 4.4.5 · 精简设置页，常用输出前移，支持直接配置当前翻译服务。原有设置和功能均保留。
 pref-changes-444 = 4.4.4 · OmniPaper 沿用附件命名、源语言、并发和表格翻译设置，支持跳过参考文献。可在 Zotero 中确认重试。
 pref-changes-443 = 4.4.3 · OmniPaper 可同时生成单语、双语及段落对照 PDF，支持在 Zotero 内设置请求参数、管理缓存。请同步更新 Server。改进 TeX 字体安装，支持补导缺失译文。

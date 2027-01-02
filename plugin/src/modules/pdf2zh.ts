@@ -1,5 +1,7 @@
 import { MenuitemOptions } from "zotero-plugin-toolkit";
 import { getString } from "../utils/locale";
+import { getPref } from "../utils/prefs";
+import { formatShortcutForDisplay, isMacPlatform } from "./quickConfigShortcut";
 
 export class PDF2zhBasicFactory {
     static registerPrefs() {
@@ -35,6 +37,22 @@ export class PDF2zhUIFactory {
         if (existing && registeredMenus.has(existing)) return;
         existing?.remove();
         const menuIcon = `chrome://${addon.data.config.addonRef}/content/icons/favicon@0.5x.svg`;
+        const formatQuickConfigLabel = () => {
+            const base = getString("prefs-menu-quick-config");
+            if (
+                typeof getPref !== "function" ||
+                typeof formatShortcutForDisplay !== "function"
+            ) {
+                return base;
+            }
+            const mac =
+                typeof isMacPlatform === "function" ? isMacPlatform() : false;
+            const shortcut = formatShortcutForDisplay(
+                getPref("quickConfigShortcut"),
+                mac,
+            );
+            return shortcut ? `${base} (${shortcut})` : base;
+        };
         const MENU_ITEMS = [
             {
                 id: "translate-pdf",
@@ -68,7 +86,7 @@ export class PDF2zhUIFactory {
             },
             {
                 id: "quick-config",
-                label: getString("prefs-menu-quick-config"),
+                label: formatQuickConfigLabel(),
                 command: "openQuickConfig",
             },
         ];
@@ -80,13 +98,21 @@ export class PDF2zhUIFactory {
             children: MENU_ITEMS.map(({ id, label, command }) => ({
                 tag: "menuitem",
                 id: `zotero-itemmenu-${id}`,
-                label: `PDF2zh: ${label}`,
+                label,
                 commandListener: () => addon.hooks.onDialogEvents(command),
             })),
         };
         ztoolkit.Menu.register(popup, pdf2zhMenu);
         const menu = win.document.querySelector("#zotero-itemmenu-pdf2zh");
-        if (menu) registeredMenus.add(menu);
+        if (menu) {
+            registeredMenus.add(menu);
+            (menu as any).addEventListener?.("popupshowing", () => {
+                const qcItem = win.document.querySelector(
+                    "#zotero-itemmenu-quick-config",
+                );
+                qcItem?.setAttribute?.("label", formatQuickConfigLabel());
+            });
+        }
         patchMenuCompat(menu, menuIcon);
     }
 }

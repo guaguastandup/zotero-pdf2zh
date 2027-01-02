@@ -252,6 +252,24 @@ class UxProgressAndCropTests(unittest.TestCase):
             self.assertEqual(wenyi_resp.status_code, 400)
             self.assertIn("supports translation only", wenyi_resp.get_json()["message"])
 
+            # 5. OmniPaper stacked .bilingual.pdf crops into single-column .mono-cut.pdf
+            bi_resp = client.post(
+                "/crop",
+                json={
+                    "fileName": "arXiv-1706.03762.zh-CN.bilingual.pdf",
+                    "fileContent": encoded,
+                    "engine": "pdf2zh_next",
+                },
+            )
+            self.assertEqual(bi_resp.status_code, 200, bi_resp.get_json())
+            self.assertEqual(
+                bi_resp.get_json()["fileList"],
+                ["arXiv-1706.03762.zh-CN.mono-cut.pdf"],
+            )
+            self.assertTrue(
+                (out_dir / "arXiv-1706.03762.zh-CN.mono-cut.pdf").is_file()
+            )
+
     def test_log_tee_sanitizes_ansi_and_secrets_and_rotates(self):
         from utils.log_tee import _RotatingLogSink, sanitize_log_text
 

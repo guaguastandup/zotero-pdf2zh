@@ -341,18 +341,117 @@
         return { status: response.status, rawText, json };
     }
 
+    function redactProbeSecrets(text) {
+        return String(text || "")
+            .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+            .replace(/\bsk-[A-Za-z0-9_-]{10,}\b/g, "sk-***");
+    }
+
+    function extractProbeErrorText(rawText, parsedJson = null) {
+        let obj = parsedJson;
+        if (obj === null || obj === undefined) {
+            const trimmed = String(rawText || "").trim();
+            if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+                try {
+                    obj = JSON.parse(trimmed);
+                } catch {
+                    obj = null;
+                }
+            }
+        }
+        let extracted = "";
+        if (obj && typeof obj === "object") {
+            const err = obj.error;
+            if (err && typeof err === "object" && !Array.isArray(err)) {
+                const msg = String(
+                    err.message ?? err.msg ?? err.detail ?? "",
+                ).trim();
+                const meta = [err.code, err.type, err.param]
+                    .filter(
+                        (v) =>
+                            (typeof v === "string" || typeof v === "number") &&
+                            String(v).trim() &&
+                            !msg
+                                .toLowerCase()
+                                .includes(String(v).trim().toLowerCase()),
+                    )
+                    .map((v) => String(v).trim());
+                extracted = msg
+                    ? meta.length
+                        ? `${msg} (${meta.join(", ")})`
+                        : msg
+                    : meta.join(", ");
+            } else if (typeof err === "string" && err.trim()) {
+                const extraMsg =
+                    typeof obj.message === "string" &&
+                    obj.message.trim() &&
+                    obj.message.trim() !== err.trim()
+                        ? `: ${obj.message.trim()}`
+                        : "";
+                extracted = `${err.trim()}${extraMsg}`;
+            }
+            if (!extracted) {
+                for (const key of ["message", "msg", "error_msg"]) {
+                    if (typeof obj[key] === "string" && obj[key].trim()) {
+                        extracted = obj[key].trim();
+                        break;
+                    }
+                }
+            }
+            if (!extracted) {
+                if (typeof obj.detail === "string" && obj.detail.trim()) {
+                    extracted = obj.detail.trim();
+                } else if (Array.isArray(obj.detail) && obj.detail.length) {
+                    extracted = obj.detail
+                        .map((item) => {
+                            if (typeof item === "string") return item.trim();
+                            if (!item || typeof item !== "object") return "";
+                            const loc = Array.isArray(item.loc)
+                                ? item.loc
+                                      .filter((part) => part !== "body")
+                                      .join(".")
+                                : "";
+                            const msg = String(
+                                item.msg ?? item.message ?? "",
+                            ).trim();
+                            return loc && msg
+                                ? `${loc}: ${msg}`
+                                : msg || JSON.stringify(item);
+                        })
+                        .filter(Boolean)
+                        .join("; ");
+                }
+            }
+        }
+        const candidate = extracted || String(rawText || "");
+        return redactProbeSecrets(candidate).replace(/\s+/g, " ").trim();
+    }
+
     async function requestJson(url, headers) {
         const res = await requestRaw("GET", url, headers);
         if (res.status < 200 || res.status >= 300) {
-            throw new Error(`HTTP ${res.status}`);
+            const detail = extractProbeErrorText(res.rawText, res.json).slice(
+                0,
+                320,
+            );
+            throw new Error(
+                detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`,
+            );
         }
         if (res.json !== null) return res.json;
         return JSON.parse(res.rawText || "{}");
     }
 
-    function diagnoseProbeFailure(status, rawText, model, service) {
+    function diagnoseProbeFailure(
+        status,
+        rawText,
+        model,
+        service,
+        parsedJson = null,
+    ) {
         if (service === "opencode-go" && status === 403) return t("goDenied");
-        const lower = `${status} ${rawText || ""}`.toLowerCase();
+        const readable = extractProbeErrorText(rawText, parsedJson);
+        const lower = `${status} ${rawText || ""} ${readable}`.toLowerCase();
         if (
             status === 402 ||
             lower.includes("insufficient_quota") ||
@@ -393,14 +492,12 @@
         if (lower.includes("<!doctype html") || lower.includes("<html")) {
             return t("testHtmlEndpoint");
         }
-        const compact = String(rawText || "")
-            .replace(/\s+/g, " ")
-            .trim()
-            .slice(0, 90);
+        const compact =
+            readable.length > 360 ? `${readable.slice(0, 357)}...` : readable;
         return t(
             "testNetworkFailed",
             status
-                ? `HTTP ${status}${compact ? " " + compact : ""}`
+                ? `HTTP ${status}${compact ? ": " + compact : ""}`
                 : compact || "Network error",
         );
     }
@@ -669,6 +766,7 @@
                 errBody,
                 targetModel,
                 lowerService,
+                res.json,
             ),
         };
     }
@@ -712,7 +810,12 @@
         if (kind === "error") statusEl.classList.add("error");
         if (kind === "ok") statusEl.classList.add("ok");
         statusEl.textContent = message;
-        statusEl.title = tooltip || message;
+        statusEl.title =
+            tooltip && tooltip !== message
+                ? message
+                    ? `${message}\n${tooltip}`
+                    : tooltip
+                : message;
     }
 
     function installModelFetchControls() {
@@ -741,10 +844,15 @@
         button.textContent = t("fetchModels");
         left.insertBefore(button, link);
 
-        const status = document.createElement("span");
+        const status = document.createElement("div");
         status.id = "fetch-models-status";
         status.className = "model-fetch-status";
-        left.appendChild(status);
+        status.setAttribute("role", "status");
+        if (footer.parentNode) {
+            footer.parentNode.insertBefore(status, footer.nextSibling);
+        } else {
+            left.appendChild(status);
+        }
 
         const style = document.createElement("style");
         style.textContent = `
@@ -762,18 +870,35 @@
                 white-space: nowrap;
             }
             .model-fetch-status {
-                max-width: 340px;
-                overflow: hidden;
-                text-overflow: ellipsis;
-                white-space: nowrap;
-                color: #666;
-                font-size: 12px;
+                margin-top: 10px;
+                padding: 8px 11px;
+                border-radius: 6px;
+                border: 1px solid #e2e8f0;
+                background-color: #f8fafc;
+                color: #475569;
+                font-size: 12.5px;
+                line-height: 1.5;
+                white-space: pre-wrap;
+                overflow-wrap: anywhere;
+                word-break: break-word;
+                max-height: 120px;
+                overflow-y: auto;
+                user-select: text;
+                -moz-user-select: text;
+                cursor: text;
+            }
+            .model-fetch-status:empty {
+                display: none;
             }
             .model-fetch-status.error {
-                color: #c0392b;
+                background-color: #fdf2f2;
+                border-color: #f5c6cb;
+                color: #b42318;
             }
             .model-fetch-status.ok {
-                color: #1e8449;
+                background-color: #eefbf3;
+                border-color: #c3e6cb;
+                color: #166534;
                 font-weight: 600;
             }
         `;

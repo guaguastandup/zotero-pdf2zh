@@ -1,9 +1,15 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-bin=/Library/TeX/texbin
-if [ ! -x "$bin/xelatex" ] || [ ! -x "$bin/xdvipdfmx" ]; then
-    echo '未检测到本机 XeLaTeX，请先安装 BasicTeX 或 MacTeX。 Install BasicTeX or MacTeX.'
+bin=""
+for candidate in "${OMNI_TEXBIN:-}" /Library/TeX/texbin "$HOME/.zotero-pdf2zh/tex"/*/*/bin/* "$HOME/Library/TinyTeX/bin"/* /usr/local/texlive/*/bin/* /opt/homebrew/bin /usr/local/bin /opt/local/bin; do
+    if [ -n "$candidate" ] && [ -x "$candidate/xelatex" ] && [ -x "$candidate/xdvipdfmx" ]; then
+        bin="$candidate"
+        break
+    fi
+done
+if [ -z "$bin" ]; then
+    echo '未检测到本机 XeLaTeX，请先安装 BasicTeX / MacTeX 或在 Zotero 中一键安装 TinyTeX。 Install BasicTeX, MacTeX, or TinyTeX.'
     exit 1
 fi
 export TEXMFHOME="${OMNI_TEXMF:-$PWD/.cache/omni-texmf}"
@@ -18,7 +24,7 @@ prepare_package() {
     echo "Downloading TeX package / 正在准备宏包 $1"
     algo=256
     if [ "${#3}" = 128 ]; then algo=512; fi
-    for mirror in https://mirrors.mit.edu/CTAN https://mirrors.ctan.org; do
+    for mirror in https://mirrors.tuna.tsinghua.edu.cn/CTAN https://mirrors.ustc.edu.cn/CTAN https://mirrors.mit.edu/CTAN https://mirrors.ctan.org; do
         if curl --proto '=https' --proto-redir '=https' -fsSL --connect-timeout 8 --max-time 45 --max-filesize 8000000 \
             "$mirror/systems/texlive/tlnet/archive/$1.tar.xz" -o "$tmp/package.tar.xz" &&
             [ "$(shasum -a "$algo" "$tmp/package.tar.xz" | cut -d ' ' -f1)" = "$3" ]; then

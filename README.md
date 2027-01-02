@@ -23,7 +23,7 @@
 
 📝 **Other Languages:** [English](./i18n/README.en.md) | [日本語](./i18n/README.ja.md) | [한국어](./i18n/README.ko.md) | [Italiano](./i18n/README.it.md) | [Français](./i18n/README.fr.md)
 
-**4.4.5 精简了插件设置，可直接配置当前翻译服务。原有设置和功能均保留。[更新说明](#update)**
+**4.4.6 优化了 API 密钥一键配置与连接诊断（完整显示 HTTP 422 详情）、右键菜单与快捷键提示、TinyTeX 跨平台准备及 `/paper` 工作台体验。请[同时更新插件与 Server](#update)。**
 
 <img src="./images/image4-3.png" alt="双语对照效果预览" width="680" />
 

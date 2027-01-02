@@ -10,13 +10,13 @@
     "markdown_translator.py": "a57e33f11331e0d74e93ca317c7d100b68bf1ad18c647920532c4ac75b364810",
     "network.py": "81b4e252c4fdcd08872ccd832b55b950df2eab1ecf377227b59d39906f75f185",
     "paper_markdown.py": "f607196ef79fb0260fd89c68c42c974ae5540d2d0fad3d4cf34e6dd73020fb5e",
-    "paper_native.py": "4e13e9cd9543b3b10cd64ffc35006131fbfce11c40ed690dbc4c2df95fcbdb01",
+    "paper_native.py": "421cfa72c49d70ede370be93a4b08119f87c64002b56bd17800c5e83b28b662e",
     "paper_source.py": "6454fc3c322e15fa07acaf7066f348774bb5e549ba15b0f94709187de5395ee0",
-    "pipeline.py": "f5a4c37c665271a63d6cb8f41fa9ee159e762e9c514569d8c649c3da33547c97",
+    "pipeline.py": "e6fdbe285b0b390397ddb08e96032f0738d08061d12bcd3b1ecaf55a021cc6f4",
     "repair.py": "006b16e065b66215fab15a8ee026053a19e5ee915abbfa3bea4fbb2a641d20a3",
     "runtime.py": "6e97f916b368e097c51528f67975e47b22b6ceae8db8b4c375da253f9f3d31ba",
     "storage.py": "442a8e53d4633e1b599c3defcafd9864ee235ac506616b78a00fca026152bf84",
-    "tex_setup.py": "93929477a9cf01a2b64c5f598593762acaec0fcf9236d6ffe7cb29c825ae2e1e"
+    "tex_setup.py": "56b1ef3907d6ce07f5b5da373ae76b0c66032a3f4664d436f8650cc5afc857ff"
   },
   "version": "0.4.0"
 }

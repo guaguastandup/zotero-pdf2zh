@@ -65,6 +65,10 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
             margin: 0;
             outline: none;
         }
+        .input-group-left::-ms-reveal,
+        .input-group-left::-ms-clear {
+            display: none;
+        }
         .input-group-select {
             flex: 0 0 32px;
             width: 32px;
@@ -526,7 +530,9 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 dify: { name: "Dify" },
                 groq: {
                     name: "Groq",
+                    models: ["llama-3.3-70b-versatile", "qwen/qwen3-32b"],
                     urls: ["https://api.groq.com/openai/v1"],
+                    modelListUrl: "https://console.groq.com/docs/models",
                 },
                 "azure-openai": {
                     name: "Azure OpenAI",
@@ -589,6 +595,7 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                 grok: {
                     name: "Grok",
                     models: ["grok-4-0709", "grok-3", "grok-3-mini"],
+                    urls: ["https://api.x.ai/v1"],
                 },
                 xinference: {
                     name: "XInference",

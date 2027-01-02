@@ -222,6 +222,12 @@ test("DashScope chat presets omit retired and translation-only models", () => {
         [...services["qwen-mt"].models],
         ["qwen-mt-plus", "qwen-mt-flash", "qwen-mt-lite"],
     );
+    assert.deepEqual(
+        [...services.groq.urls],
+        ["https://api.groq.com/openai/v1"],
+    );
+    assert.ok(services.groq?.models?.includes("llama-3.3-70b-versatile"));
+    assert.deepEqual([...services.grok.urls], ["https://api.x.ai/v1"]);
 });
 
 test("choosing a custom API never interrupts typing or validates before save", () => {

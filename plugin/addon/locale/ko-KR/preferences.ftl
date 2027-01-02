@@ -164,6 +164,7 @@ pref-hymt-rate-note = 기본 QPS는 10입니다. Pool Size를 0으로 설정하�
 
 pref-changelog = 변경 내역 및 Server 업데이트
 pref-update-both = 플러그인을 업데이트해도 Server는 자동으로 업데이트되지 않습니다. 번역이 끝나면 둘 다 업데이트하세요.
+pref-changes-446 = 4.4.6 · API 설정에서 현재 서비스를 자동 선택하고 HTTP 422 연결 진단을 전체 표시합니다. 우클릭 메뉴 정리, 문단 대역 PDF 단단 자르기, TinyTeX 설치 강화 및 /paper 드래그 앤 드롭을 지원합니다.
 pref-changes-445 = 4.4.5 · 자주 쓰는 출력 옵션을 위로 옮겼습니다. 선택한 번역 서비스를 바로 설정할 수 있으며 기존 설정과 기능은 유지됩니다.
 pref-changes-444 = 4.4.4 · OmniPaper에서 첨부 파일 이름, 원문 언어, 동시 요청 수 및 표 번역 설정을 공유합니다. 참고문헌을 건너뛰고 Zotero에서 재시도를 확인할 수 있습니다.
 pref-changes-443 = 4.4.3 · OmniPaper에서 여러 형식의 PDF를 한 번에 생성할 수 있습니다. Zotero에서 요청 설정과 캐시를 관리하세요. Server도 업데이트해 주세요. TeX 글꼴 설치와 누락된 첨부 파일 복구를 개선했습니다.

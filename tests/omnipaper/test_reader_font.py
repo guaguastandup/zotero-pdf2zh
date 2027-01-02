@@ -40,6 +40,27 @@ class ReaderFontTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "native_font_missing"):
                 native._font_setup("a.tex", {}, "xelatex", "sans")
 
+    def test_bundled_font_decompression_is_cached_across_calls(self):
+        native._FONT_BYTES_CACHE.clear()
+        real_open = native._ORIG_LZMA_OPEN
+        open_calls = 0
+
+        def counting_open(*args, **kwargs):
+            nonlocal open_calls
+            open_calls += 1
+            return real_open(*args, **kwargs)
+
+        with (
+            patch.object(native, "_ORIG_LZMA_OPEN", counting_open),
+            patch("omni_paper.paper_native.lzma.open", counting_open),
+        ):
+            native._font_setup("a.tex", {}, "xelatex", "serif")
+            native._font_setup("b.tex", {}, "xelatex", "serif")
+            native._font_setup("c.tex", {}, "lualatex", "serif")
+            native._font_setup("d.tex", {}, "xelatex", "kai")
+            native._font_setup("e.tex", {}, "xelatex", "kai")
+        self.assertEqual(open_calls, 2)
+
     def test_grouped_names_and_body_titles(self):
         for command in ("icmltitle", "title"):
             tex = r"""\documentclass{article}

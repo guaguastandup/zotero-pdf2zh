@@ -936,3 +936,45 @@ test("Only an explicit return and confirmation resends uncertain passages", asyn
         assert.equal(retries, Number(yes));
     }
 });
+
+test("Built-in providers with blank model resolve safe defaults while generic endpoints still require explicit model", () => {
+    const deepseekBlank = omniApi({
+        ...profile,
+        service: "deepseek",
+        model: "  ",
+    });
+    assert.equal(deepseekBlank?.model, "deepseek-v4-flash");
+    assert.equal(deepseekBlank?.apiUrl, "https://api.deepseek.com/v1");
+    assert.equal(deepseekBlank?.extraData.thinking, "disabled");
+
+    const zhipuBlank = omniApi({ ...profile, service: "zhipu", model: "" });
+    assert.equal(zhipuBlank?.model, "glm-4-flash");
+
+    const groqBlank = omniApi({ ...profile, service: "groq", model: "" });
+    assert.equal(groqBlank?.model, "llama-3.3-70b-versatile");
+    assert.equal(groqBlank?.apiUrl, "https://api.groq.com/openai/v1");
+
+    assert.equal(
+        omniApi({
+            ...profile,
+            service: "openailiked",
+            apiUrl: "https://example.org/v1",
+            model: "",
+        }),
+        undefined,
+    );
+    assert.equal(
+        omniApi({ ...profile, service: "opencode-go", model: "" }),
+        undefined,
+    );
+    assert.equal(
+        omniApi({
+            ...profile,
+            service: "deepseek",
+            apiType: "openai-compatible",
+            apiUrl: "https://gw.example.org/v1",
+            model: "",
+        }),
+        undefined,
+    );
+});

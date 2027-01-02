@@ -73,23 +73,12 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r server/requirements.txt
 
-      - name: Install TeX Live XeTeX, Chinese fonts, Ghostscript, and bubblewrap
+      - name: Install bubblewrap and Ghostscript for isolated first-use setup check
         run: |
           sudo apt-get update
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            texlive-xetex \
-            texlive-lang-chinese \
-            texlive-latex-recommended \
-            texlive-fonts-recommended \
-            texlive-bibtex-extra \
-            biber \
             ghostscript \
             bubblewrap
-          xelatex --version | sed -n '1,2p'
-          xdvipdfmx --version | sed -n '1,2p'
-          kpsewhich xeCJK.sty
-          kpsewhich FandolSong-Regular.otf
-          biber --version
           gs --version
           bwrap --version
 
@@ -107,8 +96,23 @@ jobs:
             --ro-bind-try /lib64 /lib64 --dev /dev --proc /proc --tmpfs /tmp \
             /bin/sh -c 'echo "Linux bubblewrap unprivileged userns verified"'
 
-      - name: Verify managed TinyTeX first use before other TeX checks
+      - name: Verify managed TinyTeX first use before system TeX installation
         run: python tools/check_omni_setup.py
+
+      - name: Install system TeX Live XeTeX, Chinese fonts, and Biber
+        run: |
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            texlive-xetex \
+            texlive-lang-chinese \
+            texlive-latex-recommended \
+            texlive-fonts-recommended \
+            texlive-bibtex-extra \
+            biber
+          xelatex --version | sed -n '1,2p'
+          xdvipdfmx --version | sed -n '1,2p'
+          kpsewhich xeCJK.sty
+          kpsewhich FandolSong-Regular.otf
+          biber --version
 
       - name: Run OmniPaper unit and local Server integration tests
         run: |

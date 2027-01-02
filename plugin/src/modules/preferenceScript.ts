@@ -61,6 +61,98 @@ export function maskApiKeyForDisplay(apiKey?: string): string {
 const initializedPanes = new WeakSet<Element>();
 let renderPrefsShortcut: (() => void) | undefined;
 let notifyOpenQuickConfig: (() => void) | null = null;
+let pendingEditorService: string | null = null;
+
+const NON_EDITOR_SERVICES = new Set([
+    "hymt-local",
+    "hybrid-free",
+    "index-translate",
+    "siliconflowfree",
+    "bing-edge",
+    "bing",
+    "google",
+    "argos",
+]);
+
+export function resolveDefaultEditorService(preferredService?: string): string {
+    const candidate = String(preferredService ?? "").trim();
+    if (
+        candidate.toLowerCase() === "hybrid-free" &&
+        getPref("poolEnableFlash") === true
+    ) {
+        return "zhipu";
+    }
+    if (candidate && !NON_EDITOR_SERVICES.has(candidate.toLowerCase())) {
+        return candidate;
+    }
+    const engine = String(getPref("engine") || "pdf2zh_next");
+    if (engine === "wenyi") return "deepseek";
+    if (engine === "omni_paper") {
+        for (const raw of [
+            getPref("omniService"),
+            getPref("next_service"),
+            getPref("service"),
+        ]) {
+            const val = String(raw || "").trim();
+            if (
+                val.toLowerCase() === "hybrid-free" &&
+                getPref("poolEnableFlash") === true
+            ) {
+                return "zhipu";
+            }
+            if (val && !NON_EDITOR_SERVICES.has(val.toLowerCase())) {
+                return val;
+            }
+        }
+        return "deepseek";
+    }
+    const svc = String(
+        getPref(engine === "pdf2zh" ? "service" : "next_service") || "",
+    ).trim();
+    if (
+        svc.toLowerCase() === "hybrid-free" &&
+        getPref("poolEnableFlash") === true
+    ) {
+        return "zhipu";
+    }
+    if (svc && !NON_EDITOR_SERVICES.has(svc.toLowerCase())) {
+        return svc;
+    }
+    return "openai";
+}
+
+export async function openLLMApiEditorForService(
+    preferredService?: string,
+): Promise<boolean> {
+    const target = resolveDefaultEditorService(preferredService);
+    const doc = addon.data?.prefs?.window?.document;
+    const manager = doc?.getElementById(
+        "pdf2zh-api-management",
+    ) as HTMLDetailsElement | null;
+    if (manager && !manager.open) manager.open = true;
+    const container = doc?.getElementById(
+        `zotero-prefpane-${config.addonRef}-llmapi-table-container`,
+    ) as HTMLElement | null;
+    container?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    const apis = Array.from(addon.data?.llmApis?.map.values() || []);
+    const existing =
+        apis.find((a) => a.activate && a.service === target) ??
+        apis.find((a) => a.service === target);
+    if (existing?.key) {
+        return openLLMApiEditDialog(existing.key);
+    }
+    return openLLMApiEditDialog(undefined, target);
+}
+
+export function requestOpenLLMApiEditor(preferredService?: string): void {
+    const target = resolveDefaultEditorService(preferredService);
+    if (isPrefsWindowOpen(addon.data?.prefs?.window)) {
+        pendingEditorService = null;
+        void openLLMApiEditorForService(target);
+    } else {
+        pendingEditorService = target;
+    }
+}
 
 export function setQuickConfigLiveRefresh(fn: (() => void) | null): void {
     notifyOpenQuickConfig = fn;
@@ -124,6 +216,15 @@ export async function registerPrefsScripts(_window: Window) {
     )
         return;
     updateServiceConfigHint();
+    if (pendingEditorService) {
+        const target = pendingEditorService;
+        pendingEditorService = null;
+        _window.setTimeout(() => {
+            if (!_window.closed && addon.data.prefs?.window === _window) {
+                void openLLMApiEditorForService(target);
+            }
+        }, 60);
+    }
     void previewComponents(_window);
 }
 
@@ -199,6 +300,20 @@ function bindPrefEvents() {
         ?.addEventListener("command", () =>
             window.setTimeout(updateServiceConfigHint, 0),
         );
+    doc
+        .getElementById(`zotero-prefpane-${config.addonRef}-serviceConfigHint`)
+        ?.addEventListener("click", () => {
+            void openLLMApiEditorForService(currentApiService());
+        });
+    const advancedDetails = doc.getElementById(
+        `zotero-prefpane-${config.addonRef}-nextOutputAdvanced`,
+    ) as HTMLDetailsElement | null;
+    if (advancedDetails) {
+        advancedDetails.open =
+            getPref("noDual") === true ||
+            getPref("noMono") === true ||
+            getPref("onlyIncludeTranslatedPage") === true;
+    }
     const disableGlossary = doc.getElementById(
         `zotero-prefpane-${config.addonRef}-disableGlossary`,
     ) as XUL.Checkbox | null;
@@ -521,13 +636,9 @@ function bindPrefEvents() {
     configure?.addEventListener("click", async () => {
         const service = currentApiService();
         if (!service || configure.hidden || configure.disabled) return;
-        const active = llmApiManager.getActiveLLMApiByService(service);
         configure.disabled = true;
         try {
-            await openLLMApiEditDialog(
-                active?.key,
-                active ? undefined : service,
-            );
+            await openLLMApiEditorForService(service);
         } finally {
             if (isPrefsWindowOpen(window)) configure.disabled = false;
         }
@@ -764,12 +875,14 @@ async function openLLMApiEditDialog(key?: string, preset?: string) {
     }
 
     const dialogData = {
-        service: preset || llmApi.service || "openai",
+        service: key
+            ? llmApi.service || "openai"
+            : resolveDefaultEditorService(preset),
         apiType: llmApi.apiType,
         model: llmApi.model || "",
         apiKey: llmApi.apiKey || "",
         apiUrl: llmApi.apiUrl || "",
-        activate: preset ? true : llmApi.activate || false,
+        activate: key ? Boolean(llmApi.activate) : true,
         extraData: llmApi.extraData || {},
     };
 
@@ -1762,6 +1875,14 @@ export function refreshOpenPrefsPane(): boolean {
             "dualMode",
             String(getPref("dualMode") || "LR") === "TB" ? "TB" : "LR",
         ],
+        [
+            "omniFont",
+            getPref("omniFont") === "sans"
+                ? "sans"
+                : getPref("omniFont") === "kai"
+                  ? "kai"
+                  : "serif",
+        ],
     ] as const) {
         const el = (doc.getElementById(`${prefix}${suffix}`) ??
             doc.querySelector(`#${prefix}${suffix}`)) as
@@ -1819,6 +1940,15 @@ export function refreshOpenPrefsPane(): boolean {
     if (mathCompat) mathCompat.disabled = ocr;
     const ocrConflict = doc.getElementById(`${prefix}ocrConflict`);
     if (ocrConflict) ocrConflict.hidden = !ocr;
+    const advancedDetails = doc.getElementById(
+        `${prefix}nextOutputAdvanced`,
+    ) as HTMLDetailsElement | null;
+    if (advancedDetails) {
+        advancedDetails.open =
+            getPref("noDual") === true ||
+            getPref("noMono") === true ||
+            getPref("onlyIncludeTranslatedPage") === true;
+    }
 
     syncWenyiControls(doc);
     renderOmniServices(doc);

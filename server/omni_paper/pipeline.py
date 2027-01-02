@@ -145,19 +145,23 @@ def _typeset_with_fallback(
     preferred_engine: str = "xelatex",
     font: str = "serif",
     bilingual: bool = False,
+    initial_project: tuple[str, dict[str, bytes]] | None = None,
 ) -> tuple[str, dict[str, bytes], bytes, str]:
     """Compile with primary engine (XeLaTeX) first; automatically fall back to sandboxed LuaLaTeX + luatex85 on template incompatibility."""
     primary = preferred_engine if preferred_engine in ("xelatex", "lualatex") else "xelatex"
-    main, files = project(
-        paper,
-        completed,
-        target,
-        require_complete=require_complete,
-        preflight=preflight,
-        font=font,
-        bilingual=bilingual,
-        engine=primary,
-    )
+    if initial_project is not None:
+        main, files = initial_project
+    else:
+        main, files = project(
+            paper,
+            completed,
+            target,
+            require_complete=require_complete,
+            preflight=preflight,
+            font=font,
+            bilingual=bilingual,
+            engine=primary,
+        )
     check()
     if preflight:
         prepare_declared(main, files, check)
@@ -600,6 +604,8 @@ class Engine:
                 state["state"] = "compiling"
                 self.store.save(state)
                 preferred_eng = state.get("texEngine", "xelatex")
+                if preferred_eng not in ("xelatex", "lualatex"):
+                    preferred_eng = "xelatex"
                 log.info("task=%s typesetting %d passages (engine=%s)", job[:8], len(done), preferred_eng)
                 req_complete = not state.get("partialProject")
                 main, files = project(
@@ -617,8 +623,10 @@ class Engine:
                         check,
                         job[:8],
                         require_complete=req_complete,
-                        font=state.get("font", "serif"), bilingual=state.get("bilingual", False),
+                        font=state.get("font", "serif"),
+                        bilingual=state.get("bilingual", False),
                         preferred_engine=preferred_eng,
+                        initial_project=(main, files),
                     )
                     result["main"] = main
                     state["texEngine"] = chosen_engine

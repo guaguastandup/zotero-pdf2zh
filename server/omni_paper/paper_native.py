@@ -994,31 +994,67 @@ _FONT_HASHES = {
 }
 
 
-def _font_setup(root, assets, engine, family):
-    """Only project-owned filenames can reach TeX. Include the license in source exports."""
-    if not isinstance(family, str) or family not in _FONT_HASHES:
-        raise SourceError("paper_invalid")
+_ORIG_LZMA_OPEN = lzma.open
+_FONT_BYTES_CACHE: dict[tuple[str, str, int, int, int, int], tuple[bytes, bytes]] = {}
+
+
+def _load_bundled_font(family: str) -> tuple[str, bytes, bytes]:
     face, digest = _FONT_HASHES[family]
     directory = Path(__file__).parent
     name = f"OmniPaper{face}SC.ttf" if family in ("sans", "serif") else face + ".ttf"
+    table = directory.parent / "utils" / f"omni_font_{family}.py"
+    use_table = family not in ("sans", "serif") and table.is_file()
     if family not in ("sans", "serif"):
         directory = directory.parent / "omni_fonts"
+    xz_path = directory / f"{face}.ttf.xz"
+    ofl_path = directory / f"{face}-OFL.txt"
+    cache_key = None
+    if lzma.open is _ORIG_LZMA_OPEN:
+        try:
+            if use_table:
+                tbl_st = table.stat()
+                cache_key = (family, "table", tbl_st.st_mtime_ns, tbl_st.st_size, 0, 0)
+            else:
+                xz_st = xz_path.stat()
+                ofl_st = ofl_path.stat()
+                cache_key = (
+                    family,
+                    "files",
+                    xz_st.st_mtime_ns,
+                    xz_st.st_size,
+                    ofl_st.st_mtime_ns,
+                    ofl_st.st_size,
+                )
+        except OSError as exc:
+            raise RuntimeError("native_font_missing") from exc
+        cached = _FONT_BYTES_CACHE.get(cache_key)
+        if cached is not None:
+            return name, cached[0], cached[1]
     try:
-        source = directory / f"{face}.ttf.xz"
-        table = directory.parent / "utils" / f"omni_font_{family}.py"
-        if family not in ("sans", "serif") and table.is_file():
+        if use_table:
             # Released updaters only accept new files in utils. Read as data, never import.
             raw, license_text = json.loads(table.read_text("utf-8").removeprefix("FONT = "))
-            source = io.BytesIO(base64.b64decode(raw, validate=True))
+            source: Path | io.BytesIO = io.BytesIO(base64.b64decode(raw, validate=True))
             notice = license_text.encode()
         else:
-            notice = (directory / f"{face}-OFL.txt").read_bytes()
+            source = xz_path
+            notice = ofl_path.read_bytes()
         with lzma.open(source) as stream:
             data = stream.read(32 * 1024**2)
     except (OSError, EOFError, ValueError, TypeError, lzma.LZMAError) as exc:
         raise RuntimeError("native_font_missing") from exc
     if hashlib.sha256(data).hexdigest() != digest or b"SIL OPEN FONT LICENSE" not in notice.upper():
         raise RuntimeError("native_font_missing")
+    if cache_key is not None:
+        _FONT_BYTES_CACHE[cache_key] = (data, notice)
+    return name, data, notice
+
+
+def _font_setup(root, assets, engine, family):
+    """Only project-owned filenames can reach TeX. Include the license in source exports."""
+    if not isinstance(family, str) or family not in _FONT_HASHES:
+        raise SourceError("paper_invalid")
+    name, data, notice = _load_bundled_font(family)
     for filename, contents in ((name, data), (name + "-OFL.txt", notice)):
         path = posixpath.join(posixpath.dirname(root), filename)
         if any(k.casefold() == path.casefold() for k in assets):

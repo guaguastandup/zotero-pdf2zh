@@ -164,6 +164,7 @@ pref-hymt-rate-note = QPS defaults to 10. Set Pool Size to 0 for automatic tunin
 
 pref-changelog = Release notes and Server updates
 pref-update-both = Updating the plugin does not update the Server. Update both after your translations finish.
+pref-changes-446 = 4.4.6 · One-click API setup pre-selects the active service and shows full HTTP 422 connection diagnostics. Decluttered menus, single-column crop for bilingual PDFs, hardened TinyTeX setup, and /paper drag-and-drop.
 pref-changes-445 = 4.4.5 · Common output options appear first. Configure the selected translation service directly. All settings and features are preserved.
 pref-changes-444 = 4.4.4 · OmniPaper respects attachment names, source language, concurrency and table settings. Skip references and confirm retries in Zotero.
 pref-changes-443 = 4.4.3 · OmniPaper can export multiple PDF layouts at once. Manage request limits and cache in Zotero. Update the Server too. Improved TeX font setup and recovery of missing attachments.

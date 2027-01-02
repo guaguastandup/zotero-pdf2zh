@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 export TEXMFHOME="${OMNI_TEXMF:-$PWD/.cache/omni-texmf}"
-for candidate in "${OMNI_TEXBIN:-}" /usr/local/texlive/*/bin/* /opt/texlive/*/bin/* "$HOME/.TinyTeX/bin"/*; do
+for candidate in "${OMNI_TEXBIN:-}" /usr/local/texlive/*/bin/* /opt/texlive/*/bin/* "$HOME/.zotero-pdf2zh/tex"/*/*/bin/* "$HOME/.TinyTeX/bin"/*; do
     if [ -n "$candidate" ] && [ -x "$candidate/xelatex" ] && [ -x "$candidate/xdvipdfmx" ]; then
         PATH="$candidate:$PATH"
         export PATH

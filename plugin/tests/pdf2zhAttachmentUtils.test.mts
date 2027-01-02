@@ -94,6 +94,12 @@ test("classifyPDFFileName recognizes real product suffixes", () => {
     // dual-mode layout variants, mixed case
     assert.equal(classifyPDFFileName("Paper.LR_Dual.pdf"), "dual");
     assert.equal(classifyPDFFileName("Paper.TB_DUAL.pdf"), "dual");
+    // OmniPaper stacked bilingual paragraphs
+    assert.equal(
+        classifyPDFFileName("arXiv-1706.03762.zh-CN.bilingual.pdf"),
+        "bilingual",
+    );
+    assert.equal(classifyPDFFileName("Paper-bilingual.pdf"), "bilingual");
 });
 
 test("classifyPDFFileName no longer misclassifies user papers (real report)", () => {

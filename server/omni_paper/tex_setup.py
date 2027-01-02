@@ -65,8 +65,10 @@ def _asset():
     arch = platform.machine().lower()
     if sys.platform == "linux":
         return ASSETS.get("linux-" + ("arm64" if arch == "aarch64" else arch))
-    if sys.platform == "darwin" or arch in ("amd64", "x86_64"):
-        return ASSETS.get(sys.platform)
+    if sys.platform == "darwin":
+        return ASSETS.get("darwin")
+    if sys.platform == "win32" and arch in ("amd64", "x86_64", "arm64", "aarch64"):
+        return ASSETS.get("win32")
 
 
 def _set(stage, **info):
@@ -225,11 +227,16 @@ def _install(asset):
     if shutil.disk_usage(root.parent).free < 2 * 1024**3:
         return "disk"
     cache = root.parent / (VERSION + ".downloads")
-    from utils.environment_lifecycle import _installation_lock
+    try:
+        from utils.environment_lifecycle import _installation_lock
+    except ImportError:
+        from contextlib import nullcontext as _installation_lock
 
     with (
         _installation_lock(root.parent),
-        tempfile.TemporaryDirectory(dir=root.parent) as temp,
+        tempfile.TemporaryDirectory(
+            dir=root.parent, ignore_cleanup_errors=True
+        ) as temp,
     ):
         if managed_bin():
             return "ready"
@@ -247,6 +254,10 @@ def _install(asset):
         if not folder:
             return "layout"
         if not managed_bin():
+            if root.is_symlink():
+                raise ValueError("path")
+            if root.exists():
+                shutil.rmtree(root)
             tree.rename(root)
         (cache / (digest + ".part")).unlink(missing_ok=True)
     return "ready"

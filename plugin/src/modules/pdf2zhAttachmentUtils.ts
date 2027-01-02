@@ -16,6 +16,7 @@ const PRODUCT_SUFFIXES: [suffix: string, type: string][] = [
     [".cut.pdf", "origin-cut"],
     ["-mono.pdf", "mono"],
     [".mono.pdf", "mono"],
+    ["-bilingual.pdf", "bilingual"],
     [".bilingual.pdf", "bilingual"],
     ["-dual.pdf", "dual"],
     [".dual.pdf", "dual"],

@@ -819,6 +819,69 @@
       $("urlLabel").textContent = native ? "API URL" : tr("OpenAI 兼容接口","OpenAI-compatible endpoint");
       $("reasoning").hidden = native || $("hyLocal").checked;
     }
+    const FORM_PREFS_KEY = "omni.formPrefs";
+    function saveFormPrefs() {
+      try {
+        localStorage.setItem(
+          FORM_PREFS_KEY,
+          JSON.stringify({
+            hyLocal: $("hyLocal").checked,
+            preset: $("preset").value,
+            url: $("url").value.trim(),
+            model: $("preset").value === "tencent" ? "" : $("model").value.trim(),
+            target: $("target").value,
+            omniFont: $("omniFont").value,
+            omniBilingual: $("omniBilingual").checked,
+            limit: $("limit").value,
+          }),
+        );
+      } catch {
+        // Ignore storage quota or private-mode errors
+      }
+    }
+    function restoreFormPrefs() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(FORM_PREFS_KEY) || "null");
+        if (!saved || typeof saved !== "object") return;
+        if (
+          typeof saved.preset === "string" &&
+          nextServices.has(saved.preset) &&
+          Array.from($("preset").options).some((o) => o.value === saved.preset)
+        ) {
+          $("preset").value = saved.preset;
+          serviceFields();
+          if (typeof saved.url === "string" && saved.url.trim()) $("url").value = saved.url.trim();
+          if (saved.preset !== "tencent" && typeof saved.model === "string" && saved.model.trim())
+            $("model").value = saved.model.trim();
+          syncKeyHint();
+        } else {
+          if (typeof saved.url === "string" && saved.url.trim()) $("url").value = saved.url.trim();
+          if (typeof saved.model === "string" && saved.model.trim()) $("model").value = saved.model.trim();
+          syncPresetFromUrl();
+          serviceFields();
+        }
+        if (
+          typeof saved.target === "string" &&
+          Array.from($("target").options).some((o) => o.value === saved.target)
+        )
+          $("target").value = saved.target;
+        if (["serif", "sans", "kai"].includes(saved.omniFont))
+          $("omniFont").value = saved.omniFont;
+        if (typeof saved.omniBilingual === "boolean")
+          $("omniBilingual").checked = saved.omniBilingual;
+        if (
+          typeof saved.limit === "string" &&
+          Array.from($("limit").options).some((o) => o.value === saved.limit)
+        )
+          $("limit").value = saved.limit;
+        if (typeof saved.hyLocal === "boolean") {
+          $("hyLocal").checked = saved.hyLocal;
+          $("hyLocal").onchange();
+        }
+      } catch {
+        // Ignore malformed localStorage entries
+      }
+    }
     $("preset").onchange = () => {
       $("key").value = "";
       const id = $("preset").value;
@@ -828,6 +891,7 @@
         $("model").value = id==="claudecode"?"sonnet":id==="qwen-mt"?"qwen-mt-plus":"";
         $("url").value = id==="opencode-go"?"https://opencode.ai/inference/go/openai/v1":id==="qwen-mt"?presets.dashscope[0]:"";
         syncKeyHint();
+        saveFormPrefs();
         return;
       }
       if ($("preset").value === "custom") {
@@ -835,16 +899,21 @@
         $("url").value = "";
       }
       const entry = presets[$("preset").value];
-      if (!entry) return;
+      if (!entry) {
+        saveFormPrefs();
+        return;
+      }
       const [nextUrl, nextModel] = entry;
       $("url").value = nextUrl;
       const curModel = $("model").value.trim();
       if (!curModel || presetModels.has(curModel) || curModel==="sonnet" || curModel==="qwen-mt-plus") $("model").value = nextModel;
       syncKeyHint();
+      saveFormPrefs();
     };
     $("url").oninput = () => {
       if (!nextServices.has($("preset").value)) syncPresetFromUrl();
       else syncKeyHint();
+      saveFormPrefs();
     };
     $("hyLabel").textContent = tr("本地混元 Hy-MT3（首次下载约 2 GB）", "Local Hy-MT3 (~2 GB on first use)");
     $("hyLocal").onchange = () => {
@@ -854,6 +923,9 @@
         $(id).disabled = $("hyLocal").checked;
       if (!$("hyLocal").checked) $("thinking").onchange();
     };
+    for (const id of ["hyLocal", "model", "target", "omniFont", "omniBilingual", "limit"]) {
+      $(id).addEventListener("change", saveFormPrefs);
+    }
     function model() {
       if ($("hyLocal").checked) return {provider:"hymt-local"};
       const service = $("preset").value;
@@ -882,7 +954,9 @@
       $("effort").disabled = ["disabled", "no"].includes($("thinking").value);
     };
     $("thinking").onchange();
-    syncPresetFromUrl();
+    restoreFormPrefs();
+    if (!nextServices.has($("preset").value)) syncPresetFromUrl();
+    serviceFields();
     $("apply").onclick = busy(async () => {
       await api("settings", options());
       $("settingsStatus").textContent = tr(
@@ -912,6 +986,27 @@
       $("arxiv").value = "";
       reset();
     };
+    const chooserCard = $("source").closest("article");
+    if (chooserCard) {
+      chooserCard.addEventListener("dragover", (e) => {
+        if (e.dataTransfer?.types?.includes("Files")) e.preventDefault();
+      });
+      chooserCard.addEventListener("drop", (e) => {
+        const dropped = e.dataTransfer?.files;
+        if (!dropped?.length) return;
+        e.preventDefault();
+        try {
+          const dt = new DataTransfer();
+          dt.items.add(dropped[0]);
+          $("source").files = dt.files;
+          $("arxiv").value = "";
+          reset();
+          $("read").click();
+        } catch {
+          // DataTransfer assignment unsupported in older webviews
+        }
+      });
+    }
     async function preview(action, data) {
       const current = selection;
       say(tr("正在读取论文…", "Reading the paper…"));
@@ -1432,6 +1527,7 @@
         background: true,
         ignoreCache: $("skip").checked,
       };
+      saveFormPrefs();
       try {
         await api("translate", payload);
       } catch (e) {

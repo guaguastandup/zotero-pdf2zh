@@ -441,19 +441,38 @@ href="chrome://zotero/skin/zotero.css" type="text/css"?>
                             <option value="TB" id="opt-dual-tb"></option>
                         </select>
                     </div>
-                    <div
-                        class="qc-check-row"
-                        id="qc-options-omni"
-                        hidden="hidden"
-                    >
-                        <label class="qc-chk">
-                            <input type="checkbox" id="qc-omni-bilingual" />
-                            <span id="lbl-omni-bilingual"></span>
-                        </label>
-                        <label class="qc-chk">
-                            <input type="checkbox" id="qc-omni-open" />
-                            <span id="lbl-omni-open"></span>
-                        </label>
+                    <div id="qc-options-omni" hidden="hidden">
+                        <div class="qc-check-row" style="margin-bottom: 6px">
+                            <label
+                                for="qc-omni-font"
+                                id="lbl-omni-font"
+                                style="font-size: 12.5px"
+                            ></label>
+                            <select
+                                id="qc-omni-font"
+                                style="width: 220px; height: 27px"
+                            >
+                                <option
+                                    value="serif"
+                                    id="opt-omni-serif"
+                                ></option>
+                                <option
+                                    value="sans"
+                                    id="opt-omni-sans"
+                                ></option>
+                                <option value="kai" id="opt-omni-kai"></option>
+                            </select>
+                        </div>
+                        <div class="qc-check-row">
+                            <label class="qc-chk">
+                                <input type="checkbox" id="qc-omni-bilingual" />
+                                <span id="lbl-omni-bilingual"></span>
+                            </label>
+                            <label class="qc-chk">
+                                <input type="checkbox" id="qc-omni-open" />
+                                <span id="lbl-omni-open"></span>
+                            </label>
+                        </div>
                     </div>
                     <div class="qc-check-group" id="qc-next-extras">
                         <label class="qc-chk" id="qc-refs-row">

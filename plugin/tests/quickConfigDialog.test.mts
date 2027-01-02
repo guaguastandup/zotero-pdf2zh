@@ -2015,6 +2015,7 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     const prefTargetLang = registerPrefEl("input", p("targetLang"));
     const prefTargetLangSelect = makeMenuList(p("targetLangSelect"), []);
     const prefDualMode = makeMenuList(p("dualMode"), ["LR", "TB"]);
+    const prefOmniFont = makeMenuList(p("omniFont"), ["serif", "sans", "kai"]);
     const prefOmniService = registerPrefEl("select", "omni-service");
     const prefServiceHint = registerPrefEl("p", p("serviceConfigHint"));
 
@@ -2022,6 +2023,7 @@ test("bidirectional live sync between open Preferences window and Quick Config d
         "mono",
         "mono-open",
         "bilingual-open",
+        "omniBilingual",
         "wenyi-mono-open",
         "dual",
         "dual-open",
@@ -2220,9 +2222,10 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     qc1.doc.getElementById("qc-shortcut-reset")!.click();
     assert.equal(prefShortcutInput.value, "Option+P");
 
-    // 2. Switching to OmniPaper + Hy-MT3 + French + Open/IgnoreCache in Quick Config live-syncs open Preferences
+    // 2. Switching to OmniPaper + Hy-MT3 + Kai + French + Bilingual + Open/IgnoreCache in Quick Config live-syncs open Preferences
     selectValue(qc1.doc, "qc-engine", "omni_paper");
     selectValue(qc1.doc, "qc-service", "hymt-local");
+    selectValue(qc1.doc, "qc-omni-font", "kai");
     selectValue(qc1.doc, "qc-target-lang", "fr");
     qc1.doc.getElementById("qc-omni-bilingual")!.click();
     qc1.doc.getElementById("qc-omni-open")!.click();
@@ -2233,7 +2236,10 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     assert.equal(prefEngineSelect.value, "omni_paper");
     assert.equal(sectionGroups.get("omni-config")![0].style.display, "block");
     assert.equal(sectionGroups.get("pdf2x-config")![0].style.display, "none");
+    assert.equal(prefs.omniFont, "kai");
+    assert.equal(prefOmniFont.value, "kai");
     assert.equal(prefs.omniBilingual, true);
+    assert.equal(prefDoc.getElementById(p("omniBilingual"))?.checked, true);
     assert.equal(prefOmniService.value, "hymt-local");
     assert.equal(prefTargetLang.value, "fr");
     assert.equal(prefTargetLangSelect.value, "fr");
@@ -2330,6 +2336,22 @@ test("bidirectional live sync between open Preferences window and Quick Config d
     deadWindows.delete(prefWin);
     prefWin.close();
     assert.equal(prefExports.refreshOpenPrefsPane(), false);
+
+    // 7. resolveDefaultEditorService pre-selects the active service instead of always "openai"
+    prefs.engine = "pdf2zh_next";
+    prefs.next_service = "groq";
+    assert.equal(prefExports.resolveDefaultEditorService(), "groq");
+    prefs.next_service = "hybrid-free";
+    prefs.poolEnableFlash = true;
+    assert.equal(prefExports.resolveDefaultEditorService(), "zhipu");
+    prefs.poolEnableFlash = false;
+    assert.equal(prefExports.resolveDefaultEditorService(), "openai");
+    prefs.engine = "wenyi";
+    assert.equal(prefExports.resolveDefaultEditorService(), "deepseek");
+    prefs.engine = "omni_paper";
+    prefs.omniService = "";
+    prefs.next_service = "siliconflowfree";
+    assert.equal(prefExports.resolveDefaultEditorService(), "deepseek");
 });
 
 test("Retired OmniPaper preferences never reappear as custom options or switch to a paid profile", () => {

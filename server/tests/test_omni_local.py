@@ -823,3 +823,14 @@ F(\theta) &= \mathbb{E}[x x^\top]
                     translator.wenyi.close()
                     translator.hymt.close()
                     translator.asset_warmup.close()
+
+    def test_workbench_persists_non_secret_form_prefs_without_storing_api_key(self) -> None:
+        html = (Path(__file__).resolve().parents[1] / "omni_local.html").read_text(encoding="utf-8")
+        self.assertIn("omni.formPrefs", html)
+        start = html.index("function saveFormPrefs()")
+        end = html.index("function restoreFormPrefs()")
+        save_block = html[start:end]
+        for expected in ("preset", "url", "model", "target", "omniFont", "omniBilingual", "limit"):
+            self.assertIn(expected, save_block)
+        self.assertNotIn("apiKey", save_block)
+        self.assertNotIn('$("key")', save_block)

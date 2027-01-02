@@ -726,7 +726,12 @@ export class PDF2zhHelperFactory {
     ): string | null {
         const allowed: Record<string, string[]> = {
             translate: [PDFType.ORIGIN],
-            crop: [PDFType.ORIGIN, PDFType.MONO, PDFType.DUAL],
+            crop: [
+                PDFType.ORIGIN,
+                PDFType.MONO,
+                PDFType.BILINGUAL,
+                PDFType.DUAL,
+            ],
             compare: [PDFType.ORIGIN, PDFType.DUAL],
             "crop-compare": [PDFType.ORIGIN, PDFType.DUAL, PDFType.DUAL_CUT],
         };
@@ -1586,14 +1591,32 @@ export class PDF2zhHelperFactory {
                                               : "omni-checking",
                                       ),
                                   );
+                                  const latestBilingual =
+                                      getPref("omniBilingual") === true;
+                                  const rawOmniFont = getPref("omniFont");
+                                  const latestFont =
+                                      rawOmniFont === "sans"
+                                          ? "sans"
+                                          : rawOmniFont === "kai"
+                                            ? "kai"
+                                            : "serif";
+                                  const retryFileName = fileName.replace(
+                                      /\.(?:mono|bilingual)\.pdf$/i,
+                                      latestBilingual
+                                          ? ".bilingual.pdf"
+                                          : ".mono.pdf",
+                                  );
                                   await this.runBatch(
                                       [
                                           {
                                               item,
-                                              fileName,
+                                              fileName: retryFileName,
                                               endpoint: "translate",
                                               config: {
                                                   ...config,
+                                                  omniFont: latestFont,
+                                                  omniBilingual:
+                                                      latestBilingual,
                                                   omniRetry: { ...retry, pref },
                                               },
                                           },

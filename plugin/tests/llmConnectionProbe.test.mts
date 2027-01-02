@@ -402,3 +402,45 @@ test("Go connection check sends validated sampling parameters with a short outpu
         await assert.rejects(run("glm-5.3", invalid), /goInvalid/);
     await assert.rejects(run("kimi-k3", { temperature: 1 }), /goInvalid/);
 });
+
+test("HTTP 422 gateway and Pydantic errors extract full readable details and redact secrets", async () => {
+    const longMsg =
+        "Model qwen3.5 requires thinking mode disabled or max_tokens >= 16 when calling chat/completions on uni-api gateway (auth Bearer test-key)";
+    const cst = await probe(
+        "qwen3.5",
+        [[422, { code: 422, message: longMsg }]],
+        "https://uni-api.cstcloud.cn/v1",
+        "openailiked",
+    );
+    assert.equal(cst.result.kind, "error");
+    assert.match(cst.result.message, /HTTP 422: Model qwen3\.5 requires/);
+    assert.match(cst.result.message, /uni-api gateway/);
+    assert.doesNotMatch(cst.result.message, /\{"code":422/);
+    assert.doesNotMatch(cst.result.message, /Bearer test-key/);
+    assert.match(cst.result.message, /Bearer \[REDACTED\]/);
+
+    const pydantic = await probe(
+        "qwen3.5",
+        [
+            [
+                422,
+                {
+                    detail: [
+                        {
+                            loc: ["body", "max_tokens"],
+                            msg: "Input should be greater than or equal to 16",
+                            type: "greater_than_equal",
+                        },
+                    ],
+                },
+            ],
+        ],
+        "https://uni-api.cstcloud.cn/v1",
+        "openailiked",
+    );
+    assert.equal(pydantic.result.kind, "error");
+    assert.match(
+        pydantic.result.message,
+        /HTTP 422: max_tokens: Input should be greater than or equal to 16/,
+    );
+});
